@@ -16,11 +16,9 @@
                 @endif
             </section>
 
-            @if (Laravel\Fortify\Features::canUpdateProfileInformation())
-                @livewire('account-profile')
+            @livewire('account-profile')
 
-                <x-section-border />
-            @endif
+            <x-section-border />
 
             @if (Laravel\Fortify\Features::enabled(Laravel\Fortify\Features::updatePasswords()))
                 <div class="mt-10 sm:mt-0">

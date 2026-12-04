@@ -13,6 +13,8 @@ it('renders role-specific clinic dashboard links', function () {
         ->assertSee('AI assistant')
         ->assertSee('Toggle navigation')
         ->assertSee('aria-controls="clinical-navigation"', false)
+        ->assertSee('Edit profile')
+        ->assertSee('href="'.route('profile.show').'"', false)
         ->assertSee('href="'.route('dashboard').'"', false)
         ->assertSee('href="'.route('patients').'"', false)
         ->assertSee('href="'.route('appointments').'"', false)
@@ -30,6 +32,21 @@ it('renders the mobile navigation toggle on clinic workspace pages', function ()
         ->assertSee('Toggle navigation')
         ->assertSee('aria-controls="clinical-navigation"', false)
         ->assertSee('x-data="{ mobileNavigationOpen: false }"', false);
+});
+
+it('allows clinic staff to open the profile editor from their sidebar name', function () {
+    $staff = User::factory()->create();
+
+    $this->actingAs($staff)
+        ->get('/dashboard')
+        ->assertSee('aria-label="Edit profile for '.$staff->name.'"', false)
+        ->assertSee('href="'.route('profile.show').'"', false);
+
+    $this->get(route('profile.show'))
+        ->assertOk()
+        ->assertSee('Personal information')
+        ->assertSee('Save profile')
+        ->assertSee('Changes to your name or email require administrator approval.');
 });
 
 it('shows a pending application message after registration', function () {

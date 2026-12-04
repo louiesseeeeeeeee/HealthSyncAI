@@ -53,10 +53,11 @@
 
     <div class="sidebar-user">
         <div class="user-icon">♙</div>
-        <div>
+        <a href="{{ route('profile.show') }}" class="min-w-0 flex-1 rounded-lg px-2 py-1 text-inherit no-underline hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Edit profile for {{ auth()->user()->name }}">
             <strong>{{ auth()->user()->name }}</strong>
             <small>{{ auth()->user()->roleLabel() }}</small>
-        </div>
+            <span class="block text-xs font-medium text-blue-700">Edit profile</span>
+        </a>
         <form method="POST" action="{{ route('logout') }}">
             @csrf
             <button type="submit" aria-label="Log out">⇥</button>
