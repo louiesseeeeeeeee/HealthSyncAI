@@ -17,7 +17,7 @@
             </section>
 
             @if (Laravel\Fortify\Features::canUpdateProfileInformation())
-                @livewire('profile.update-profile-information-form')
+                @livewire('account-profile')
 
                 <x-section-border />
             @endif

@@ -22,7 +22,15 @@ class Patients extends Component
 
     public bool $showForm = false;
 
+    public bool $showDeleted = false;
+
     public ?int $editingPatientId = null;
+
+    public ?int $removalPatientId = null;
+
+    public string $removalReason = '';
+
+    public string $patientNumber = '';
 
     public string $firstName = '';
 
@@ -82,7 +90,22 @@ class Patients extends Component
     public function openForm(): void
     {
         $this->resetForm();
+        $this->showDeleted = false;
         $this->showForm = true;
+    }
+
+    public function showDeletedPatients(): void
+    {
+        $this->showDeleted = true;
+        $this->selectedPatientId = null;
+        $this->resetPage();
+    }
+
+    public function showActivePatients(): void
+    {
+        $this->showDeleted = false;
+        $this->selectedPatientId = null;
+        $this->resetPage();
     }
 
     public function selectPatient(int $patientId): void
@@ -96,6 +119,7 @@ class Patients extends Component
 
         $this->selectedPatientId = $patient->id;
         $this->editingPatientId = $patient->id;
+        $this->patientNumber = $patient->patient_number;
         $this->firstName = $patient->first_name;
         $this->middleName = $patient->middle_name ?? '';
         $this->lastName = $patient->last_name;
@@ -127,6 +151,12 @@ class Patients extends Component
     public function savePatient(): void
     {
         $validated = $this->validate([
+            'patientNumber' => [
+                $this->editingPatientId === null ? 'nullable' : 'required',
+                'string',
+                'max:50',
+                Rule::unique('patients', 'patient_number')->ignore($this->editingPatientId),
+            ],
             'firstName' => ['required', 'string', 'max:100'],
             'middleName' => ['required', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
@@ -217,6 +247,7 @@ class Patients extends Component
             $this->selectedPatientId = $patient->id;
             session()->flash('status', "Patient {$patient->patient_number} was created.");
         } else {
+            $attributes['patient_number'] = $validated['patientNumber'];
             $patient = Patient::findOrFail($this->editingPatientId);
             $patient->update($attributes);
             $this->selectedPatientId = $patient->id;
@@ -230,6 +261,48 @@ class Patients extends Component
         $this->resetPage();
     }
 
+    public function beginPatientRemoval(int $patientId): void
+    {
+        Patient::query()->findOrFail($patientId);
+        $this->removalPatientId = $patientId;
+        $this->removalReason = '';
+        $this->resetValidation();
+    }
+
+    public function removePatient(): void
+    {
+        $validated = $this->validate([
+            'removalPatientId' => ['required', 'integer', 'exists:patients,id'],
+            'removalReason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+        $patient = Patient::query()->findOrFail($validated['removalPatientId']);
+        $patient->forceFill([
+            'deletion_reason' => trim($validated['removalReason']),
+            'deleted_by_user_id' => auth()->id(),
+        ])->save();
+        $patient->delete();
+
+        $this->selectedPatientId = null;
+        $this->removalPatientId = null;
+        $this->removalReason = '';
+        session()->flash('status', "Patient {$patient->patient_number} was moved to Recently removed. The record can be restored.");
+    }
+
+    public function restorePatient(int $patientId): void
+    {
+        $patient = Patient::onlyTrashed()->findOrFail($patientId);
+        $patient->restore();
+
+        $this->selectedPatientId = null;
+        session()->flash('status', "Patient {$patient->patient_number} was restored.");
+    }
+
+    public function cancelPatientRemoval(): void
+    {
+        $this->reset('removalPatientId', 'removalReason');
+        $this->resetValidation();
+    }
+
     public function cancelForm(): void
     {
         $this->resetForm();
@@ -238,6 +311,7 @@ class Patients extends Component
     public function render(): View
     {
         $patients = Patient::query()
+            ->when($this->showDeleted, fn ($query) => $query->onlyTrashed())
             ->with(['latestMedicalRecord' => fn ($query) => $query->select(
                 'medical_records.id',
                 'medical_records.patient_id',
@@ -264,6 +338,7 @@ class Patients extends Component
         return view('livewire.patients', [
             'filteredPatients' => $patients,
             'selectedPatient' => $selectedPatient,
+            'showDeleted' => $this->showDeleted,
         ]);
     }
 
@@ -271,6 +346,7 @@ class Patients extends Component
     {
         $this->reset(
             'editingPatientId',
+            'patientNumber',
             'firstName',
             'middleName',
             'lastName',

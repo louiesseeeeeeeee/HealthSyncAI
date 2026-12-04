@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
 {
     /** @use HasFactory<PatientFactory> */
     use HasFactory;
+
+    use SoftDeletes;
 
     protected $fillable = [
         'patient_number',
@@ -41,6 +44,8 @@ class Patient extends Model
         'pulse_rate',
         'respiratory_rate',
         'oxygen_saturation',
+        'deletion_reason',
+        'deleted_by_user_id',
     ];
 
     protected function casts(): array

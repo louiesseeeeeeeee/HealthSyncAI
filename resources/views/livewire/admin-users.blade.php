@@ -24,6 +24,9 @@
         @error('approval')
             <p class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">{{ $message }}</p>
         @enderror
+        @error('profileChange')
+            <p class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">{{ $message }}</p>
+        @enderror
 
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ([
@@ -37,6 +40,42 @@
                     <p class="mt-2 text-3xl font-semibold text-slate-900">{{ $count }}</p>
                 </article>
             @endforeach
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+            <div class="border-b border-amber-100 px-5 py-4">
+                <h2 class="font-semibold text-slate-900">Profile change requests</h2>
+                <p class="mt-1 text-sm text-slate-500">Review staff updates before they take effect.</p>
+            </div>
+            <div class="divide-y divide-slate-100">
+                @forelse ($pendingProfileChanges as $profileChange)
+                    <article wire:key="profile-change-{{ $profileChange->id }}" class="space-y-4 p-5">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h3 class="font-semibold text-slate-900">{{ $profileChange->user->name }}</h3>
+                                <p class="text-sm text-slate-500">{{ $profileChange->user->email }} · Submitted {{ $profileChange->submitted_at->diffForHumans() }}</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="button" wire:click="approveProfileChange({{ $profileChange->id }})" class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">Approve</button>
+                                <button type="button" wire:click="rejectProfileChange({{ $profileChange->id }})" class="rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-800">Reject</button>
+                            </div>
+                        </div>
+                        <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            @foreach ($profileChange->changes as $field => $value)
+                                <div class="rounded-lg bg-slate-50 p-3 text-sm">
+                                    <dt class="font-medium text-slate-700">{{ str($field)->replace('_', ' ')->title() }}</dt>
+                                    <dd class="mt-1 break-words text-slate-900">{{ $value ?: 'Not provided' }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    </article>
+                @empty
+                    <p class="px-5 py-6 text-sm text-slate-500">No profile changes are awaiting review.</p>
+                @endforelse
+            </div>
+            @if ($pendingProfileChanges->hasPages())
+                <div class="border-t border-slate-200 px-5 py-4">{{ $pendingProfileChanges->links() }}</div>
+            @endif
         </section>
 
         @if ($editingUserId !== null)

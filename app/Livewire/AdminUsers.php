@@ -2,9 +2,13 @@
 
 namespace App\Livewire;
 
+use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
+use App\Notifications\AccountProfileChangeDecisionNotification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -66,10 +70,6 @@ class AdminUsers extends Component
     {
         $user = User::query()->findOrFail($this->editingUserId);
 
-        if ($user->is($this->getCurrentUser()) && $this->role !== $user->role) {
-            abort(403);
-        }
-
         $validated = $this->validate([
             'firstName' => ['required', 'string', 'max:100'],
             'middleName' => ['nullable', 'string', 'max:100'],
@@ -81,7 +81,9 @@ class AdminUsers extends Component
             ])],
         ]);
         $roleChanged = $user->role !== $validated['role'];
-        $requiresReview = $roleChanged && $validated['role'] === User::ROLE_CLINIC_STAFF;
+        $requiresReview = $roleChanged
+            && $validated['role'] === User::ROLE_CLINIC_STAFF
+            && ! $user->is($this->getCurrentUser());
 
         $attributes = [
             'first_name' => $validated['firstName'],
@@ -89,6 +91,7 @@ class AdminUsers extends Component
             'last_name' => $validated['lastName'],
             'name' => trim($validated['firstName'].' '.($validated['middleName'] ?? '').' '.$validated['lastName']),
             'email' => $validated['email'],
+            'email_verified_at' => $validated['email'] !== $user->email ? null : $user->email_verified_at,
             'role' => $validated['role'],
         ];
 
@@ -101,6 +104,96 @@ class AdminUsers extends Component
 
         session()->flash('status', 'Account details were updated.');
         $this->cancelEdit();
+    }
+
+    public function approveProfileChange(int $requestId): void
+    {
+        $changeRequest = ProfileChangeRequest::query()
+            ->where('status', ProfileChangeRequest::STATUS_PENDING)
+            ->findOrFail($requestId);
+        $validator = Validator::make($changeRequest->changes, [
+            'first_name' => ['sometimes', 'required', 'string', 'max:100'],
+            'middle_name' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'last_name' => ['sometimes', 'required', 'string', 'max:100'],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($changeRequest->user_id),
+            ],
+        ]);
+
+        if ($validator->fails()) {
+            $this->addError('profileChange', 'This request is no longer valid. Reject it and ask the user to submit updated profile information.');
+
+            return;
+        }
+
+        $changes = $validator->validated();
+
+        DB::transaction(function () use ($changeRequest, $changes): void {
+            $changeRequest = ProfileChangeRequest::query()
+                ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->lockForUpdate()
+                ->findOrFail($changeRequest->id);
+            $user = User::query()->findOrFail($changeRequest->user_id);
+            $attributes = array_replace([
+                'first_name' => $user->first_name,
+                'middle_name' => $user->middle_name,
+                'last_name' => $user->last_name,
+            ], $changes);
+            $profile = [
+                ...$changes,
+                'name' => trim(implode(' ', array_filter([
+                    $attributes['first_name'],
+                    $attributes['middle_name'],
+                    $attributes['last_name'],
+                ], fn (?string $value): bool => filled($value)))),
+            ];
+
+            if (array_key_exists('email', $changes) && $changes['email'] !== $user->email) {
+                $profile['email_verified_at'] = null;
+            }
+
+            $user->forceFill($profile)->save();
+            $changeRequest->forceFill([
+                'status' => ProfileChangeRequest::STATUS_APPROVED,
+                'reviewed_by_user_id' => $this->getCurrentUser()->id,
+                'reviewed_at' => now(),
+                'review_note' => null,
+            ])->save();
+        });
+
+        $changeRequest->user->notify(new AccountProfileChangeDecisionNotification(
+            'approved',
+            'Your profile change request was approved and your updated information is now active.',
+        ));
+        session()->flash('status', 'Profile changes approved and the user has been notified.');
+    }
+
+    public function rejectProfileChange(int $requestId): void
+    {
+        $changeRequest = ProfileChangeRequest::query()
+            ->where('status', ProfileChangeRequest::STATUS_PENDING)
+            ->findOrFail($requestId);
+        DB::transaction(function () use ($changeRequest): void {
+            $changeRequest = ProfileChangeRequest::query()
+                ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->lockForUpdate()
+                ->findOrFail($changeRequest->id);
+            $changeRequest->forceFill([
+                'status' => ProfileChangeRequest::STATUS_REJECTED,
+                'reviewed_by_user_id' => $this->getCurrentUser()->id,
+                'reviewed_at' => now(),
+            ])->save();
+        });
+
+        $changeRequest->user->notify(new AccountProfileChangeDecisionNotification(
+            'rejected',
+            'Your profile change request was not approved. Your current profile information remains unchanged.',
+        ));
+        session()->flash('status', 'Profile changes rejected and the user has been notified.');
     }
 
     public function acceptApplication(int $userId): void
@@ -174,6 +267,11 @@ class AdminUsers extends Component
         $search = '%'.$this->search.'%';
 
         return view('livewire.admin-users', [
+            'pendingProfileChanges' => ProfileChangeRequest::query()
+                ->with('user:id,name,email')
+                ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->orderBy('submitted_at')
+                ->paginate(10, pageName: 'profileChangesPage'),
             'accounts' => User::query()
                 ->when($this->roleFilter !== '', fn ($query) => $query->where('role', $this->roleFilter))
                 ->when($this->statusFilter !== '', function ($query) {

@@ -116,6 +116,60 @@ it('flags pending check-ins when clinic staff adds a matching patient record', f
         ->assertSee($patient->patient_number);
 });
 
+it('allows clinic staff to correct a patient number while preserving uniqueness', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['patient_number' => 'PAT-OLD-100']);
+    Patient::factory()->create(['patient_number' => 'PAT-EXISTING-200']);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('editPatient', $patient->id)
+        ->set('patientNumber', 'PAT-CORRECTED-101')
+        ->call('savePatient')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseHas('patients', [
+        'id' => $patient->id,
+        'patient_number' => 'PAT-CORRECTED-101',
+    ]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('editPatient', $patient->id)
+        ->set('patientNumber', 'PAT-EXISTING-200')
+        ->call('savePatient')
+        ->assertHasErrors(['patientNumber' => 'unique']);
+});
+
+it('soft deletes a patient with a reason and allows clinic staff to restore the record', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create(['patient_number' => 'PAT-REMOVE-100']);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->set('removalPatientId', $patient->id)
+        ->call('removePatient')
+        ->assertHasErrors(['removalReason' => 'required'])
+        ->set('removalReason', 'Duplicate patient record')
+        ->call('removePatient')
+        ->assertHasNoErrors()
+        ->call('showDeletedPatients')
+        ->assertSee('Recently removed patients')
+        ->assertSee('Duplicate patient record');
+
+    $this->assertSoftDeleted('patients', [
+        'id' => $patient->id,
+        'deletion_reason' => 'Duplicate patient record',
+        'deleted_by_user_id' => $staff->id,
+    ]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('restorePatient', $patient->id);
+
+    $this->assertDatabaseHas('patients', [
+        'id' => $patient->id,
+        'deleted_at' => null,
+        'deletion_reason' => 'Duplicate patient record',
+    ]);
+});
+
 it('records a vaccination and a consent decision against the selected patient', function () {
     $user = User::factory()->create();
     $this->actingAs($user);

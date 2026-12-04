@@ -10,9 +10,14 @@
                 <p>Find, review, and maintain clinic patient information.</p>
             </div>
 
-            <button class="primary-button" type="button" wire:click="openForm">
-                + Register Patient
-            </button>
+            <div class="flex flex-wrap gap-2">
+                <button class="small-outline-button" type="button" wire:click="{{ $showDeleted ? 'showActivePatients' : 'showDeletedPatients' }}">
+                    {{ $showDeleted ? 'View active patients' : 'Recently removed' }}
+                </button>
+                @unless ($showDeleted)
+                    <button class="primary-button" type="button" wire:click="openForm">+ Register Patient</button>
+                @endunless
+            </div>
         </div>
 
         @if (app()->environment('local', 'testing'))
@@ -32,6 +37,12 @@
 
                 <form class="clinical-form" wire:submit="savePatient">
                     <div class="clinical-form-grid">
+                        @if ($editingPatientId)
+                            <label>Patient number
+                                <input type="text" wire:model="patientNumber" required maxlength="50">
+                                @error('patientNumber') <small class="clinical-error">{{ $message }}</small> @enderror
+                            </label>
+                        @endif
                         <label>First name
                             <input type="text" wire:model="firstName" required maxlength="100">
                             @error('firstName') <small class="clinical-error">{{ $message }}</small> @enderror
@@ -163,7 +174,7 @@
             <section class="directory-panel">
                 <div class="panel-heading">
                     <div>
-                        <strong>Patient directory</strong>
+                        <strong>{{ $showDeleted ? 'Recently removed patients' : 'Patient directory' }}</strong>
                     </div>
                     <span class="record-count">{{ $filteredPatients->total() }} patients</span>
                 </div>
@@ -173,8 +184,8 @@
                         <thead>
                             <tr>
                                 <th>Patient / Record no.</th>
-                                <th>Last visit</th>
-                                <th>Status</th>
+                                <th>{{ $showDeleted ? 'Removed' : 'Last visit' }}</th>
+                                <th>{{ $showDeleted ? 'Removal reason' : 'Status' }}</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -182,20 +193,41 @@
                             @forelse ($filteredPatients as $patient)
                                 <tr wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
                                     <td>
-                                        <button class="patient-select-button" type="button" wire:click="selectPatient({{ $patient->id }})">
+                                        @if ($showDeleted)
+                                            <div>
+                                                <strong>{{ $patient->full_name }}</strong>
+                                                <small class="block">{{ $patient->patient_number }}</small>
+                                            </div>
+                                        @else
+                                            <button class="patient-select-button" type="button" wire:click="selectPatient({{ $patient->id }})">
                                             <strong>{{ $patient->full_name }}</strong>
                                             <small>{{ $patient->patient_number }}</small>
-                                        </button>
+                                            </button>
+                                        @endif
                                     </td>
                                     <td>
-                                        @if ($patient->latestMedicalRecord)
+                                        @if ($showDeleted)
+                                            {{ $patient->deleted_at?->format('d M Y') ?? '—' }}
+                                        @elseif ($patient->latestMedicalRecord)
                                             {{ $patient->latestMedicalRecord->recorded_at->format('d M Y') }}
                                         @else
                                             <span class="muted-cell">No visit recorded</span>
                                         @endif
                                     </td>
-                                    <td><span class="status-pill {{ $patient->status }}-status">{{ ucfirst($patient->status) }}</span></td>
-                                    <td><a class="patient-view-link" href="{{ route('patients.show', $patient) }}">View <span aria-hidden="true">→</span></a></td>
+                                    <td>
+                                        @if ($showDeleted)
+                                            <span class="text-sm text-slate-600">{{ $patient->deletion_reason }}</span>
+                                        @else
+                                            <span class="status-pill {{ $patient->status }}-status">{{ ucfirst($patient->status) }}</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if ($showDeleted)
+                                            <button class="small-outline-button" type="button" wire:click="restorePatient({{ $patient->id }})">Restore</button>
+                                        @else
+                                            <a class="patient-view-link" href="{{ route('patients.show', $patient) }}">View <span aria-hidden="true">→</span></a>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr><td colspan="4" class="empty-state">No patient records found.</td></tr>
@@ -234,9 +266,27 @@
                     </div>
 
                     <div class="patient-summary-actions">
-                        <button class="primary-button" type="button" wire:click="editPatient({{ $selectedPatient->id }})">Edit patient information</button>
-                        <a class="primary-button" href="{{ route('prescriptions', ['patient' => $selectedPatient->id]) }}">View prescriptions <span aria-hidden="true">→</span></a>
+                        @if ($showDeleted)
+                            <button class="primary-button" type="button" wire:click="restorePatient({{ $selectedPatient->id }})">Restore patient</button>
+                        @else
+                            <button class="primary-button" type="button" wire:click="editPatient({{ $selectedPatient->id }})">Edit patient information</button>
+                            <a class="primary-button" href="{{ route('prescriptions', ['patient' => $selectedPatient->id]) }}">View prescriptions <span aria-hidden="true">→</span></a>
+                            <button class="small-outline-button" type="button" wire:click="beginPatientRemoval({{ $selectedPatient->id }})">Remove patient</button>
+                        @endif
                     </div>
+
+                    @if (! $showDeleted && $removalPatientId === $selectedPatient->id)
+                        <form class="mt-4 space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4" wire:submit="removePatient">
+                            <label class="block text-sm font-medium text-rose-950">Why is this patient record being removed?
+                                <textarea wire:model="removalReason" required minlength="5" maxlength="1000" rows="3" class="mt-1 block w-full rounded-lg border-rose-200 text-sm"></textarea>
+                                @error('removalReason') <small class="text-rose-700">{{ $message }}</small> @enderror
+                            </label>
+                            <div class="flex flex-wrap gap-2">
+                                <button class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" type="submit">Move to recently removed</button>
+                                <button class="small-outline-button" type="button" wire:click="cancelPatientRemoval">Cancel</button>
+                            </div>
+                        </form>
+                    @endif
 
                     <p class="patient-summary-footnote">Access restricted to authorized clinic personnel.</p>
                 @else
