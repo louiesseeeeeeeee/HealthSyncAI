@@ -3,7 +3,7 @@
         <section class="relative hidden min-h-screen overflow-hidden bg-[#192f52] p-12 text-white lg:flex lg:flex-col lg:justify-between">
             <div class="absolute -right-28 -top-20 size-96 rounded-full bg-cyan-300/20 blur-3xl"></div>
             <div class="relative flex items-center gap-3">
-                <span class="grid size-12 place-items-center rounded-2xl bg-white/15 text-2xl font-bold">H</span>
+                <x-wcc-logo image-class="h-9 w-auto" class="rounded-2xl bg-white/10" />
                 <div>
                     <p class="text-xl font-bold tracking-tight">HealthSyncAI</p>
                     <p class="text-sm text-blue-100">Clinic workflow, in sync</p>
@@ -20,7 +20,10 @@
         <section class="flex min-h-screen items-center justify-center px-5 py-12 sm:px-8">
             <div class="w-full max-w-md">
                 <div class="mb-8 lg:hidden">
-                    <p class="text-xl font-bold text-slate-900">HealthSyncAI</p>
+                    <div class="flex items-center gap-3">
+                        <x-wcc-logo image-class="h-9 w-auto" />
+                        <p class="text-xl font-bold text-slate-900">HealthSyncAI</p>
+                    </div>
                     <p class="mt-1 text-sm text-slate-500">Clinic workflow, in sync</p>
                 </div>
                 <div class="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/60 sm:p-9">

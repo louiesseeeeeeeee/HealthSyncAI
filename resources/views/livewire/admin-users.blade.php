@@ -144,8 +144,13 @@
                         @forelse ($accounts as $account)
                             <tr wire:key="account-{{ $account->id }}" class="align-top">
                                 <td class="px-5 py-4">
-                                    <p class="font-semibold text-slate-900">{{ $account->name }}</p>
-                                    <p class="mt-1 text-slate-500">{{ $account->email }}</p>
+                                    <div class="flex items-center gap-3">
+                                        <img src="{{ $account->profile_photo_url }}" alt="Profile photo for {{ $account->name }}" class="size-10 shrink-0 rounded-full object-cover">
+                                        <div class="min-w-0">
+                                            <p class="font-semibold text-slate-900">{{ $account->name }}</p>
+                                            <p class="mt-1 text-slate-500">{{ $account->email }}</p>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td class="px-5 py-4">
                                     <p class="font-medium text-slate-800">{{ $account->roleLabel() }}</p>

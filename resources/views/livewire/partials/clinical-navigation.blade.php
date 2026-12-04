@@ -14,7 +14,7 @@
     aria-label="Clinic navigation"
 >
     <div class="brand">
-        <span class="brand-mark" aria-hidden="true">H</span>
+        <x-wcc-logo image-class="h-9 w-auto" class="shrink-0" />
         <div>
             <h2>HealthSyncAI</h2>
             <p>Clinical Workflow</p>
@@ -52,7 +52,11 @@
     </nav>
 
     <div class="sidebar-user">
-        <div class="user-icon">♙</div>
+        @if (auth()->user()->profile_photo_path)
+            <img src="{{ auth()->user()->profile_photo_url }}" alt="Profile photo for {{ auth()->user()->name }}" class="size-10 shrink-0 rounded-full object-cover">
+        @else
+            <div class="user-icon">♙</div>
+        @endif
         <a href="{{ route('profile.show') }}" class="min-w-0 flex-1 rounded-lg px-2 py-1 text-inherit no-underline hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Edit profile for {{ auth()->user()->name }}">
             <strong>{{ auth()->user()->name }}</strong>
             <small>{{ auth()->user()->roleLabel() }}</small>

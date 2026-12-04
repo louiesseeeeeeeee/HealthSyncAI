@@ -12,7 +12,9 @@ test('login screen can be rendered', function () {
         ->assertSee('name="password"', false)
         ->assertSee('name="remember"', false)
         ->assertSee('Forgot password?')
-        ->assertSee('Create an account');
+        ->assertSee('Create an account')
+        ->assertSee('images/world-citi-colleges-logo.png')
+        ->assertSee('images/world-citi-colleges-favicon.png');
 });
 
 test('users can authenticate using the login screen', function () {

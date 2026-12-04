@@ -471,6 +471,65 @@ it('calls the next queue patient and completes the consultation', function () {
     expect($checkIn->fresh()->status)->toBe('completed');
 });
 
+it('deletes only selected pending and rejected check-in requests', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $pendingRequest = CheckIn::factory()->create(['status' => 'pending']);
+    $rejectedRequest = CheckIn::factory()->create(['status' => 'rejected']);
+    $unselectedRequest = CheckIn::factory()->create(['status' => 'pending']);
+    $registeredCheckIn = CheckIn::factory()->create([
+        'status' => 'registered',
+        'queue_number' => 1,
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->set('selectedCheckInIds', [$pendingRequest->id, $rejectedRequest->id])
+        ->call('deleteSelectedCheckIns')
+        ->assertHasNoErrors()
+        ->assertSee('2 selected check-in request(s) deleted.');
+
+    $this->assertDatabaseMissing('check_ins', ['id' => $pendingRequest->id]);
+    $this->assertDatabaseMissing('check_ins', ['id' => $rejectedRequest->id]);
+    $this->assertModelExists($unselectedRequest);
+    $this->assertModelExists($registeredCheckIn);
+});
+
+it('selects only deletable submissions from the current page', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $pendingRequest = CheckIn::factory()->create(['status' => 'pending']);
+    $rejectedRequest = CheckIn::factory()->create(['status' => 'rejected']);
+    $registeredCheckIn = CheckIn::factory()->create([
+        'status' => 'registered',
+        'queue_number' => 1,
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->assertSee('Select this page')
+        ->assertSee('aria-label="Select '.$pendingRequest->full_name.' check-in request"', false)
+        ->assertDontSee('aria-label="Select '.$registeredCheckIn->full_name.' check-in request"', false)
+        ->call('selectVisibleCheckIns')
+        ->assertSet('selectedCheckInIds', [$pendingRequest->id]);
+
+    $this->assertModelExists($rejectedRequest);
+});
+
+it('keeps every selected request when a registered queue record is included', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $pendingRequest = CheckIn::factory()->create(['status' => 'pending']);
+    $registeredCheckIn = CheckIn::factory()->create([
+        'status' => 'registered',
+        'queue_number' => 1,
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->set('selectedCheckInIds', [$pendingRequest->id, $registeredCheckIn->id])
+        ->call('deleteSelectedCheckIns')
+        ->assertHasErrors(['selectedCheckInIds'])
+        ->assertSee('Only pending or rejected submissions can be deleted.');
+
+    $this->assertModelExists($pendingRequest);
+    $this->assertModelExists($registeredCheckIn);
+});
+
 it('requires consent and validates basic measurement ranges on public check-in', function () {
     $patient = Patient::factory()->create();
     $signedUrl = URL::signedRoute('check-ins.store', ['patient' => $patient]);

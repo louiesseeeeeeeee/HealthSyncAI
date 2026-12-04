@@ -5,7 +5,9 @@ namespace App\Livewire;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
+use App\Services\WaitingTimePredictor;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Component;
@@ -17,6 +19,75 @@ class CheckIns extends Component
     use WithPagination;
 
     public string $statusFilter = 'pending';
+
+    /**
+     * @var list<int|string>
+     */
+    public array $selectedCheckInIds = [];
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+        $this->selectedCheckInIds = [];
+    }
+
+    public function selectVisibleCheckIns(): void
+    {
+        if ($this->statusFilter === 'queue') {
+            $this->selectedCheckInIds = [];
+
+            return;
+        }
+
+        $this->selectedCheckInIds = $this->checkInsQuery()
+            ->paginate(15)
+            ->getCollection()
+            ->filter(fn (PatientCheckIn $checkIn): bool => in_array($checkIn->status, ['pending', 'rejected'], true))
+            ->modelKeys();
+    }
+
+    public function clearSelectedCheckIns(): void
+    {
+        $this->selectedCheckInIds = [];
+    }
+
+    public function deleteSelectedCheckIns(): void
+    {
+        $validated = $this->validate([
+            'selectedCheckInIds' => ['required', 'array', 'min:1', 'max:100'],
+            'selectedCheckInIds.*' => ['required', 'integer', 'distinct', 'exists:check_ins,id'],
+        ], [
+            'selectedCheckInIds.required' => 'Select at least one check-in request to delete.',
+            'selectedCheckInIds.min' => 'Select at least one check-in request to delete.',
+        ]);
+        $selectedIds = array_map('intval', $validated['selectedCheckInIds']);
+
+        $deletedCount = DB::transaction(function () use ($selectedIds): int {
+            $checkIns = PatientCheckIn::query()
+                ->whereIn('id', $selectedIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($checkIns->count() !== count($selectedIds)
+                || $checkIns->contains(fn (PatientCheckIn $checkIn): bool => ! in_array($checkIn->status, ['pending', 'rejected'], true))) {
+                $this->addError('selectedCheckInIds', 'Only pending or rejected submissions can be deleted. No requests were removed.');
+
+                return 0;
+            }
+
+            $checkIns->each(fn (PatientCheckIn $checkIn) => $checkIn->delete());
+
+            return $checkIns->count();
+        });
+
+        if ($deletedCount === 0) {
+            return;
+        }
+
+        $this->selectedCheckInIds = [];
+        $this->resetPage();
+        session()->flash('status', "{$deletedCount} selected check-in request(s) deleted.");
+    }
 
     public function callNextPatient(): void
     {
@@ -30,6 +101,7 @@ class CheckIns extends Component
             'status' => 'in_consultation',
             'reviewed_by_user_id' => auth()->id(),
             'reviewed_at' => now(),
+            'called_at' => now(),
         ])->save();
 
         session()->flash('status', "Queue #{$checkIn->queue_number} has been called.");
@@ -45,6 +117,7 @@ class CheckIns extends Component
             'status' => 'completed',
             'reviewed_by_user_id' => auth()->id(),
             'reviewed_at' => now(),
+            'completed_at' => now(),
         ])->save();
 
         session()->flash('status', "Queue #{$checkIn->queue_number} has been completed.");
@@ -113,13 +186,22 @@ class CheckIns extends Component
                 ->whereNotNull('queue_number')
                 ->lockForUpdate()
                 ->max('queue_number');
+            $registeredAt = now();
+            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures(
+                $registeredAt,
+                $checkIn->check_in_date->toDateString(),
+            );
 
             $checkIn->forceFill([
                 'status' => 'registered',
                 'queue_number' => ((int) $lastQueueNumber) + 1,
                 'patient_id' => $patient->id,
                 'reviewed_by_user_id' => auth()->id(),
-                'reviewed_at' => now(),
+                'reviewed_at' => $registeredAt,
+                'queue_registered_at' => $registeredAt,
+                'called_at' => null,
+                'completed_at' => null,
+                ...$registrationFeatures,
             ])->save();
 
             $patientAttributes = array_filter([
@@ -205,26 +287,23 @@ class CheckIns extends Component
 
     public function render(): View
     {
+        $predictor = app(WaitingTimePredictor::class);
         $nextPatient = PatientCheckIn::query()
             ->where('status', 'registered')
             ->whereDate('check_in_date', today())
             ->orderBy('queue_number')
             ->first();
 
+        $checkIns = $this->checkInsQuery()->paginate(15);
+        $waitPredictions = $checkIns->getCollection()
+            ->filter(fn (PatientCheckIn $checkIn): bool => $checkIn->status === 'registered')
+            ->mapWithKeys(fn (PatientCheckIn $checkIn): array => [
+                $checkIn->id => $predictor->estimateRemainingWait($checkIn),
+            ]);
+
         return view('livewire.check-ins', [
-            'checkIns' => PatientCheckIn::query()
-                ->with([
-                    'patient:id,patient_number,first_name,middle_name,last_name',
-                    'possibleMatchPatient:id,patient_number,first_name,middle_name,last_name',
-                    'requestedPatient:id,patient_number,first_name,middle_name,last_name',
-                    'reviewedBy:id,name',
-                ])
-                ->when($this->statusFilter === 'queue', fn ($query) => $query->whereIn('status', ['registered', 'in_consultation'])->whereDate('check_in_date', today()))
-                ->when(in_array($this->statusFilter, ['pending', 'rejected'], true), fn ($query) => $query->where('status', $this->statusFilter))
-                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
-                ->orderBy('queue_number')
-                ->orderByDesc('created_at')
-                ->paginate(15),
+            'checkIns' => $checkIns,
+            'waitPredictions' => $waitPredictions,
             'pendingCount' => PatientCheckIn::query()->where('status', 'pending')->count(),
             'todayQueueCount' => PatientCheckIn::query()
                 ->whereIn('status', ['registered', 'in_consultation'])
@@ -232,5 +311,21 @@ class CheckIns extends Component
                 ->count(),
             'nextPatient' => $nextPatient,
         ]);
+    }
+
+    private function checkInsQuery(): Builder
+    {
+        return PatientCheckIn::query()
+            ->with([
+                'patient:id,patient_number,first_name,middle_name,last_name',
+                'possibleMatchPatient:id,patient_number,first_name,middle_name,last_name',
+                'requestedPatient:id,patient_number,first_name,middle_name,last_name',
+                'reviewedBy:id,name',
+            ])
+            ->when($this->statusFilter === 'queue', fn ($query) => $query->whereIn('status', ['registered', 'in_consultation'])->whereDate('check_in_date', today()))
+            ->when(in_array($this->statusFilter, ['pending', 'rejected'], true), fn ($query) => $query->where('status', $this->statusFilter))
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->orderBy('queue_number')
+            ->orderByDesc('created_at');
     }
 }

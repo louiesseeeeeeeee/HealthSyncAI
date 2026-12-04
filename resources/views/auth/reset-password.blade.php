@@ -1,7 +1,10 @@
 <x-guest-layout>
     <main class="min-h-screen bg-white lg:grid lg:grid-cols-[.8fr_1.2fr]">
         <section class="hidden min-h-screen flex-col justify-between bg-[#192f52] p-12 text-white lg:flex">
-            <a href="{{ route('login') }}" class="text-xl font-bold tracking-tight text-white">HealthSyncAI</a>
+            <a href="{{ route('login') }}" class="inline-flex items-center gap-3 text-xl font-bold tracking-tight text-white">
+                <x-wcc-logo image-class="h-9 w-auto" class="bg-white/10" />
+                HealthSyncAI
+            </a>
             <div class="max-w-md">
                 <h1 class="text-4xl font-semibold leading-tight tracking-tight">Better care.<br>A clearer workflow.</h1>
                 <p class="mt-5 text-sm leading-6 text-blue-100">One secure place for clinic teams to manage care and coordinate patient visits.</p>

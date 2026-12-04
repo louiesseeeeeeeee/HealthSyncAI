@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\User;
+use App\Services\WorkflowIntentClassifier;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Livewire\Component;
@@ -31,7 +32,8 @@ class WorkflowAssistant extends Component
         $validated = $this->validate([
             'question' => ['required', 'string', 'max:200'],
         ]);
-        $destination = $this->destinationFor(Str::lower($validated['question']));
+        $intent = app(WorkflowIntentClassifier::class)->classify($validated['question']);
+        $destination = $this->destinationFor($intent);
 
         if ($destination === null) {
             $this->answer = auth()->user()->isAdmin()
@@ -67,18 +69,18 @@ class WorkflowAssistant extends Component
     /**
      * @return array{answer: string, route: string, label: string}|null
      */
-    private function destinationFor(string $question): ?array
+    private function destinationFor(?string $intent): ?array
     {
         $user = auth()->user();
 
         if ($user->isAdmin()) {
-            return match (true) {
-                Str::contains($question, ['account', 'application', 'approve', 'staff']) => [
+            return match ($intent) {
+                'admin_accounts' => [
                     'answer' => 'Review applications and manage authorized staff accounts in User accounts.',
                     'route' => 'admin.accounts',
                     'label' => 'User accounts',
                 ],
-                Str::contains($question, ['overview', 'dashboard', 'clinic']) => [
+                'clinic_overview' => [
                     'answer' => 'The Clinic overview shows aggregate activity and account shortcuts.',
                     'route' => 'dashboard',
                     'label' => 'Clinic overview',
@@ -87,28 +89,28 @@ class WorkflowAssistant extends Component
             };
         }
 
-        return match (true) {
-            Str::contains($question, ['check-in', 'check in', 'qr', 'review']) => [
+        return match ($intent) {
+            'check_ins' => [
                 'answer' => 'Review submitted patient details before registering a patient in the queue.',
                 'route' => 'check-ins.index',
                 'label' => 'Patient check-in',
             ],
-            Str::contains($question, ['appointment', 'schedule', 'queue', 'wait']) => [
+            'appointments_queue' => [
                 'answer' => 'Open the appointment and queue workspace to schedule visits and monitor the line.',
                 'route' => 'appointments',
                 'label' => 'Appointments and queue',
             ],
-            Str::contains($question, ['prescription', 'medicine', 'medication']) => [
+            'prescriptions' => [
                 'answer' => 'Create and review patient-linked prescription records in this workspace.',
                 'route' => 'prescriptions',
                 'label' => 'Prescription records',
             ],
-            Str::contains($question, ['patient', 'record', 'search', 'register', 'profile']) => [
+            'patient_records' => [
                 'answer' => 'Search patient records, register a patient, or open a full patient profile here.',
                 'route' => 'patients',
                 'label' => 'Patient records',
             ],
-            Str::contains($question, ['overview', 'dashboard']) => [
+            'clinic_overview' => [
                 'answer' => 'The clinic overview shows check-ins, queue activity, and workflow shortcuts.',
                 'route' => 'dashboard',
                 'label' => 'Clinic overview',

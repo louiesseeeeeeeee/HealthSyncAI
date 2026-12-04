@@ -179,10 +179,46 @@
                     <span class="record-count">{{ $filteredPatients->total() }} patients</span>
                 </div>
 
+                @unless ($showDeleted)
+                    <div class="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
+                        <button class="small-outline-button" type="button" wire:click="selectVisiblePatients">Select this page</button>
+                        <button class="small-outline-button" type="button" wire:click="clearSelectedPatients">Clear selection</button>
+                        <button
+                            class="small-outline-button disabled:cursor-not-allowed disabled:opacity-50"
+                            type="button"
+                            wire:click="beginBulkPatientRemoval"
+                            @disabled(count($selectedPatientIds) === 0)
+                        >
+                            Review removal ({{ count($selectedPatientIds) }})
+                        </button>
+                        <span class="text-sm text-slate-500">Patient records are moved to Recently removed and can be restored.</span>
+                    </div>
+                    @error('selectedPatientIds') <p class="clinical-notice" role="alert">{{ $message }}</p> @enderror
+
+                    @if ($showBulkRemovalForm)
+                        <form class="m-4 space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4" wire:submit="removeSelectedPatients">
+                            <p class="text-sm text-rose-950">You selected {{ count($selectedPatientIds) }} patient record(s). Add a removal reason before moving them to Recently removed.</p>
+                            <label class="block text-sm font-medium text-rose-950">Why are these patient records being removed?
+                                <textarea wire:model="removalReason" required minlength="5" maxlength="1000" rows="3" class="mt-1 block w-full rounded-lg border-rose-200 text-sm"></textarea>
+                                @error('removalReason') <small class="text-rose-700">{{ $message }}</small> @enderror
+                            </label>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                                    type="submit"
+                                    wire:confirm="Move the selected patient records to Recently removed? They can be restored later."
+                                >Move selected to Recently removed</button>
+                                <button class="small-outline-button" type="button" wire:click="cancelBulkPatientRemoval">Cancel</button>
+                            </div>
+                        </form>
+                    @endif
+                @endunless
+
                 <div class="table-scroll">
                     <table class="health-table">
                         <thead>
                             <tr>
+                                <th><span class="sr-only">Select</span></th>
                                 <th>Patient / Record no.</th>
                                 <th>{{ $showDeleted ? 'Removed' : 'Last visit' }}</th>
                                 <th>{{ $showDeleted ? 'Removal reason' : 'Status' }}</th>
@@ -192,6 +228,17 @@
                         <tbody>
                             @forelse ($filteredPatients as $patient)
                                 <tr wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
+                                    <td>
+                                        @unless ($showDeleted)
+                                            <input
+                                                type="checkbox"
+                                                wire:model="selectedPatientIds"
+                                                value="{{ $patient->id }}"
+                                                aria-label="Select {{ $patient->full_name }} patient record"
+                                                class="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                                            >
+                                        @endunless
+                                    </td>
                                     <td>
                                         @if ($showDeleted)
                                             <div>
@@ -230,7 +277,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="4" class="empty-state">No patient records found.</td></tr>
+                                <tr><td colspan="5" class="empty-state">No patient records found.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -83,6 +84,13 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected function profilePhotoUrl(): Attribute
+    {
+        return Attribute::get(fn (): string => $this->profile_photo_path
+            ? route('profile-photos.show', $this)
+            : asset('images/user-avatar.svg'));
     }
 
     public function isClinicStaff(): bool

@@ -5,7 +5,9 @@ use App\Livewire\AdminUsers;
 use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Notifications\AccountProfileChangeDecisionNotification;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Jetstream\Http\Livewire\UpdateProfileInformationForm;
 use Livewire\Livewire;
 
@@ -28,6 +30,63 @@ test('profile information can be updated', function () {
     expect($user->fresh())
         ->name->toEqual('Test Name')
         ->email->toEqual('test@example.com');
+});
+
+test('users can upload profile photos and authorized users can view them privately', function () {
+    Storage::fake('profile-photos');
+    $staff = User::factory()->create();
+
+    Livewire::actingAs($staff)->test(AccountProfile::class)
+        ->set('photo', UploadedFile::fake()->image('profile.png'))
+        ->call('saveProfilePhoto')
+        ->assertHasNoErrors()
+        ->assertSee('Your profile photo was updated.');
+
+    $photoPath = $staff->fresh()->profile_photo_path;
+    expect($photoPath)->not->toBeNull();
+    Storage::disk('profile-photos')->assertExists($photoPath);
+    Storage::disk('public')->assertMissing($photoPath);
+
+    $photoResponse = $this->actingAs(User::factory()->create())
+        ->get(route('profile-photos.show', $staff))
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($photoResponse->headers->get('Cache-Control'))
+        ->toContain('private')
+        ->toContain('no-store');
+
+    $this->actingAs(User::factory()->create([
+        'role' => User::ROLE_DISABLED,
+        'is_active' => false,
+    ]))->get(route('profile-photos.show', $staff))
+        ->assertForbidden();
+
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $this->actingAs($admin)
+        ->get(route('admin.accounts'))
+        ->assertSee(route('profile-photos.show', $staff), false);
+});
+
+test('users can remove their profile photo and invalid files are rejected', function () {
+    Storage::fake('profile-photos');
+    $user = User::factory()->create();
+    $profile = Livewire::actingAs($user)->test(AccountProfile::class)
+        ->set('photo', UploadedFile::fake()->image('profile.png'))
+        ->call('saveProfilePhoto')
+        ->assertHasNoErrors();
+    $photoPath = $user->fresh()->profile_photo_path;
+
+    $profile->call('removeProfilePhoto')
+        ->assertHasNoErrors()
+        ->assertSee('Your profile photo was removed.');
+
+    expect($user->fresh()->profile_photo_path)->toBeNull();
+    Storage::disk('profile-photos')->assertMissing($photoPath);
+
+    Livewire::actingAs($user)->test(AccountProfile::class)
+        ->set('photo', UploadedFile::fake()->create('not-an-image.txt', 10, 'text/plain'))
+        ->call('saveProfilePhoto')
+        ->assertHasErrors(['photo']);
 });
 
 test('the profile page uses the approval-aware account editor', function () {

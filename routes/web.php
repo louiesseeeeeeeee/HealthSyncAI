@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\PatientCheckInController;
 use App\Http\Controllers\PatientQrCodeController;
+use App\Http\Controllers\ProfilePhotoController;
 use App\Livewire\AdminUsers;
 use App\Livewire\Appointments;
 use App\Livewire\CheckIns;
@@ -14,6 +15,7 @@ use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\User;
+use App\Services\WaitingTimePredictor;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -38,6 +40,9 @@ Route::middleware([
     'auth:sanctum',
     config('jetstream.auth_session'),
 ])->group(function () {
+    Route::get('/users/{user}/profile-photo', ProfilePhotoController::class)
+        ->name('profile-photos.show');
+
     Route::get('/dashboard', function () {
         $user = request()->user();
         $stats = [];
@@ -76,16 +81,34 @@ Route::middleware([
                     ->get();
             }
         }
-        $lastQueueNumber = CheckIn::query()
-            ->whereIn('status', ['registered', 'in_consultation'])
-            ->whereDate('check_in_date', today())
-            ->max('queue_number');
+        $estimatedQueueWait = 0;
+        $waitingTimeModel = null;
+        $waitPredictions = collect();
+
+        if ($user->isClinicStaff()) {
+            $lastQueueEntry = CheckIn::query()
+                ->whereIn('status', ['registered', 'in_consultation'])
+                ->whereDate('check_in_date', today())
+                ->orderByDesc('queue_number')
+                ->first();
+            $predictor = app(WaitingTimePredictor::class);
+            $estimatedQueueWait = $lastQueueEntry === null
+                ? 0
+                : $predictor->estimateRemainingWait($lastQueueEntry)['wait_minutes'];
+            $waitingTimeModel = $predictor->modelSummary();
+            $waitPredictions = $todayQueue->filter(fn (CheckIn $checkIn): bool => $checkIn->status === 'registered')
+                ->mapWithKeys(fn (CheckIn $checkIn): array => [
+                    $checkIn->id => $predictor->estimateRemainingWait($checkIn),
+                ]);
+        }
 
         return view('dashboard', [
             'stats' => $stats,
             'pendingCheckIns' => $pendingCheckIns,
             'todayQueue' => $todayQueue,
-            'estimatedQueueWait' => max(0, ((int) $lastQueueNumber) - 1) * 15,
+            'estimatedQueueWait' => $estimatedQueueWait,
+            'waitingTimeModel' => $waitingTimeModel,
+            'waitPredictions' => $waitPredictions,
             'notifications' => $user->unreadNotifications()->latest()->limit(5)->get(),
         ]);
     })->name('dashboard');

@@ -4,6 +4,7 @@ use App\Livewire\CheckIns as CheckInsWorkspace;
 use App\Livewire\PatientProfile;
 use App\Livewire\Patients;
 use App\Models\CheckIn;
+use App\Models\MedicalRecord;
 use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientVaccination;
@@ -168,6 +169,54 @@ it('soft deletes a patient with a reason and allows clinic staff to restore the 
         'deleted_at' => null,
         'deletion_reason' => 'Duplicate patient record',
     ]);
+});
+
+it('selects and soft deletes multiple patient records with one removal reason', function () {
+    $staff = User::factory()->create();
+    $firstPatient = Patient::factory()->create(['last_name' => 'Avery']);
+    $secondPatient = Patient::factory()->create(['last_name' => 'Baker']);
+    $untouchedPatient = Patient::factory()->create(['last_name' => 'Carter']);
+    $medicalRecord = MedicalRecord::factory()->for($firstPatient)->create();
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->assertSee('Select this page')
+        ->call('selectVisiblePatients')
+        ->assertSet('selectedPatientIds', [
+            $firstPatient->id,
+            $secondPatient->id,
+            $untouchedPatient->id,
+        ])
+        ->call('beginBulkPatientRemoval')
+        ->set('removalReason', 'Spam patient submissions')
+        ->call('removeSelectedPatients')
+        ->assertHasNoErrors()
+        ->assertSee('3 patient record(s) were moved to Recently removed.');
+
+    $this->assertSoftDeleted('patients', [
+        'id' => $firstPatient->id,
+        'deletion_reason' => 'Spam patient submissions',
+        'deleted_by_user_id' => $staff->id,
+    ]);
+    $this->assertSoftDeleted('patients', [
+        'id' => $secondPatient->id,
+        'deletion_reason' => 'Spam patient submissions',
+        'deleted_by_user_id' => $staff->id,
+    ]);
+    $this->assertModelExists($untouchedPatient);
+    $this->assertModelExists($medicalRecord);
+});
+
+it('requires a removal reason before bulk removing selected patients', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->set('selectedPatientIds', [$patient->id])
+        ->set('removalReason', '   ')
+        ->call('removeSelectedPatients')
+        ->assertHasErrors(['removalReason']);
+
+    $this->assertModelExists($patient);
 });
 
 it('records a vaccination and a consent decision against the selected patient', function () {

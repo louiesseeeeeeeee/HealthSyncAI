@@ -38,6 +38,11 @@ class CheckIn extends Model
         'queue_number',
         'reviewed_by_user_id',
         'reviewed_at',
+        'queue_registered_at',
+        'called_at',
+        'completed_at',
+        'appointments_due_at_registration',
+        'consultations_in_progress_at_registration',
     ];
 
     protected function casts(): array
@@ -46,6 +51,11 @@ class CheckIn extends Model
             'date_of_birth' => 'date',
             'check_in_date' => 'date',
             'reviewed_at' => 'datetime',
+            'queue_registered_at' => 'datetime',
+            'called_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'appointments_due_at_registration' => 'integer',
+            'consultations_in_progress_at_registration' => 'integer',
             'height_cm' => 'decimal:2',
             'weight_kg' => 'decimal:2',
             'temperature_c' => 'decimal:1',

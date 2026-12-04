@@ -38,6 +38,34 @@
 
     <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <div>
+            <h3 class="text-lg font-semibold text-slate-900">Profile photo</h3>
+            <p class="mt-1 text-sm text-slate-600">Add a clear photo so authorized clinic staff and administrators can recognize your account. Photos are only available to signed-in users.</p>
+        </div>
+        <form wire:submit="saveProfilePhoto" class="mt-5 flex flex-wrap items-center gap-5">
+            @if ($photo && $photo->isPreviewable())
+                <img src="{{ $photo->temporaryUrl() }}" alt="Preview of your new profile photo" class="size-20 rounded-full border border-slate-200 object-cover">
+            @elseif (auth()->user()->profile_photo_path)
+                <img src="{{ auth()->user()->profile_photo_url }}" alt="Your current profile photo" class="size-20 rounded-full border border-slate-200 object-cover">
+            @else
+                <img src="{{ auth()->user()->profile_photo_url }}" alt="Default profile avatar" class="size-20 rounded-full border border-slate-200 object-cover">
+            @endif
+            <div class="grid gap-2">
+                <label class="text-sm font-medium text-slate-700" for="profile-photo">Choose a photo</label>
+                <input id="profile-photo" type="file" wire:model="photo" accept="image/jpeg,image/png,image/webp" class="block max-w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-blue-700">
+                <small class="text-slate-500">JPG, PNG, or WebP; maximum 2 MB.</small>
+                @error('photo') <small class="text-rose-600">{{ $message }}</small> @enderror
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="rounded-lg bg-[#192f52] px-4 py-2 text-sm font-semibold text-white hover:bg-[#29456c]" wire:loading.attr="disabled" wire:target="photo,saveProfilePhoto">Save photo</button>
+                    @if (auth()->user()->profile_photo_path)
+                        <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" wire:click="removeProfilePhoto">Remove photo</button>
+                    @endif
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <div>
             <h3 class="text-lg font-semibold text-slate-900">Personal information</h3>
             <p class="mt-1 text-sm text-slate-600">
                 @if (auth()->user()->isAdmin())

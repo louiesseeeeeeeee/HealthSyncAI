@@ -6,6 +6,8 @@ use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -23,6 +25,13 @@ class Patients extends Component
     public bool $showForm = false;
 
     public bool $showDeleted = false;
+
+    /**
+     * @var list<int|string>
+     */
+    public array $selectedPatientIds = [];
+
+    public bool $showBulkRemovalForm = false;
 
     public ?int $editingPatientId = null;
 
@@ -85,6 +94,8 @@ class Patients extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->selectedPatientIds = [];
+        $this->showBulkRemovalForm = false;
     }
 
     public function openForm(): void
@@ -98,6 +109,8 @@ class Patients extends Component
     {
         $this->showDeleted = true;
         $this->selectedPatientId = null;
+        $this->selectedPatientIds = [];
+        $this->showBulkRemovalForm = false;
         $this->resetPage();
     }
 
@@ -105,7 +118,88 @@ class Patients extends Component
     {
         $this->showDeleted = false;
         $this->selectedPatientId = null;
+        $this->selectedPatientIds = [];
+        $this->showBulkRemovalForm = false;
         $this->resetPage();
+    }
+
+    public function selectVisiblePatients(): void
+    {
+        if ($this->showDeleted) {
+            $this->selectedPatientIds = [];
+
+            return;
+        }
+
+        $this->selectedPatientIds = $this->patientQuery()
+            ->paginate(6)
+            ->getCollection()
+            ->modelKeys();
+    }
+
+    public function clearSelectedPatients(): void
+    {
+        $this->selectedPatientIds = [];
+        $this->showBulkRemovalForm = false;
+        $this->removalReason = '';
+        $this->resetValidation();
+    }
+
+    public function beginBulkPatientRemoval(): void
+    {
+        $this->removalPatientId = null;
+        $this->removalReason = '';
+        $this->showBulkRemovalForm = true;
+        $this->resetValidation();
+    }
+
+    public function removeSelectedPatients(): void
+    {
+        $this->removalReason = trim($this->removalReason);
+        $validated = $this->validate([
+            'selectedPatientIds' => ['required', 'array', 'min:1', 'max:100'],
+            'selectedPatientIds.*' => ['required', 'integer', 'distinct', 'exists:patients,id'],
+            'removalReason' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'selectedPatientIds.required' => 'Select at least one patient record to remove.',
+            'selectedPatientIds.min' => 'Select at least one patient record to remove.',
+        ]);
+        $selectedIds = array_map('intval', $validated['selectedPatientIds']);
+        $reason = trim($validated['removalReason']);
+
+        $removedCount = DB::transaction(function () use ($selectedIds, $reason): int {
+            $patients = Patient::query()
+                ->whereIn('id', $selectedIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($patients->count() !== count($selectedIds)) {
+                $this->addError('selectedPatientIds', 'One or more selected patient records are no longer active. No records were removed.');
+
+                return 0;
+            }
+
+            foreach ($patients as $patient) {
+                $patient->forceFill([
+                    'deletion_reason' => $reason,
+                    'deleted_by_user_id' => auth()->id(),
+                ])->save();
+                $patient->delete();
+            }
+
+            return $patients->count();
+        });
+
+        if ($removedCount === 0) {
+            return;
+        }
+
+        $this->selectedPatientIds = [];
+        $this->selectedPatientId = null;
+        $this->showBulkRemovalForm = false;
+        $this->removalReason = '';
+        $this->resetPage();
+        session()->flash('status', "{$removedCount} patient record(s) were moved to Recently removed. They can be restored.");
     }
 
     public function selectPatient(int $patientId): void
@@ -264,6 +358,8 @@ class Patients extends Component
     public function beginPatientRemoval(int $patientId): void
     {
         Patient::query()->findOrFail($patientId);
+        $this->showBulkRemovalForm = false;
+        $this->selectedPatientIds = [];
         $this->removalPatientId = $patientId;
         $this->removalReason = '';
         $this->resetValidation();
@@ -284,6 +380,7 @@ class Patients extends Component
 
         $this->selectedPatientId = null;
         $this->removalPatientId = null;
+        $this->selectedPatientIds = array_values(array_diff($this->selectedPatientIds, [$patient->id]));
         $this->removalReason = '';
         session()->flash('status', "Patient {$patient->patient_number} was moved to Recently removed. The record can be restored.");
     }
@@ -294,12 +391,20 @@ class Patients extends Component
         $patient->restore();
 
         $this->selectedPatientId = null;
+        $this->selectedPatientIds = [];
         session()->flash('status', "Patient {$patient->patient_number} was restored.");
     }
 
     public function cancelPatientRemoval(): void
     {
-        $this->reset('removalPatientId', 'removalReason');
+        $this->reset('removalPatientId', 'removalReason', 'showBulkRemovalForm');
+        $this->resetValidation();
+    }
+
+    public function cancelBulkPatientRemoval(): void
+    {
+        $this->showBulkRemovalForm = false;
+        $this->removalReason = '';
         $this->resetValidation();
     }
 
@@ -310,7 +415,20 @@ class Patients extends Component
 
     public function render(): View
     {
-        $patients = Patient::query()
+        $patients = $this->patientQuery()->paginate(6);
+        $selectedPatient = $patients->getCollection()->firstWhere('id', $this->selectedPatientId)
+            ?? $patients->first();
+
+        return view('livewire.patients', [
+            'filteredPatients' => $patients,
+            'selectedPatient' => $selectedPatient,
+            'showDeleted' => $this->showDeleted,
+        ]);
+    }
+
+    private function patientQuery(): Builder
+    {
+        return Patient::query()
             ->when($this->showDeleted, fn ($query) => $query->onlyTrashed())
             ->with(['latestMedicalRecord' => fn ($query) => $query->select(
                 'medical_records.id',
@@ -330,16 +448,7 @@ class Patients extends Component
                 });
             })
             ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->paginate(6);
-        $selectedPatient = $patients->getCollection()->firstWhere('id', $this->selectedPatientId)
-            ?? $patients->first();
-
-        return view('livewire.patients', [
-            'filteredPatients' => $patients,
-            'selectedPatient' => $selectedPatient,
-            'showDeleted' => $this->showDeleted,
-        ]);
+            ->orderBy('first_name');
     }
 
     private function resetForm(): void

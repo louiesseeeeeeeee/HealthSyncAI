@@ -35,14 +35,44 @@
                 <option value="pending">Needs review</option><option value="queue">Today's queue</option><option value="rejected">Rejected requests</option>
             </select></label>
         </div>
+        @if ($statusFilter !== 'queue')
+            <div class="mb-4 flex flex-wrap items-center gap-3" aria-label="Bulk check-in actions">
+                <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
+                <button type="button" wire:click="clearSelectedCheckIns" class="small-outline-button">Clear selection</button>
+                <button
+                    type="button"
+                    wire:click="deleteSelectedCheckIns"
+                    wire:confirm="Permanently delete the selected check-in requests? This cannot be undone."
+                    @disabled(count($selectedCheckInIds) === 0)
+                    class="small-outline-button disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    Delete selected ({{ count($selectedCheckInIds) }})
+                </button>
+                <span class="text-sm text-slate-500">Only pending and rejected submissions can be deleted.</span>
+            </div>
+            @error('selectedCheckInIds')
+                <p class="clinical-notice" role="alert">{{ $message }}</p>
+            @enderror
+        @endif
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>{{ $statusFilter === 'queue' ? 'Live queue' : 'Check-in submissions' }}</strong><small>Review submitted information against the patient's record before registering in queue.</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
             <div class="table-scroll">
                 <table class="health-table">
-                    <thead><tr><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
+                    <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                         @forelse ($checkIns as $checkIn)
                             <tr wire:key="check-in-{{ $checkIn->id }}">
+                                <td>
+                                    @if (in_array($checkIn->status, ['pending', 'rejected'], true))
+                                        <input
+                                            type="checkbox"
+                                            wire:model="selectedCheckInIds"
+                                            value="{{ $checkIn->id }}"
+                                            aria-label="Select {{ $checkIn->full_name }} check-in request"
+                                            class="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                                        >
+                                    @endif
+                                </td>
                                 <td>{{ $checkIn->created_at->format('M d, h:i A') }}</td>
                                 <td>
                                     <strong>{{ $checkIn->full_name }}</strong>
@@ -89,7 +119,17 @@
                                     @endif
                                 </td>
                                 <td>{{ str($checkIn->status)->replace('_', ' ')->title() }} @if ($checkIn->queue_number)<small class="block">#{{ $checkIn->queue_number }}</small>@endif</td>
-                                <td>@if ($checkIn->status === 'registered') ~{{ max(0, $checkIn->queue_number - 1) * 15 }} min<small class="block">Workflow estimate only</small>@else — @endif</td>
+                                <td>
+                                    @if ($checkIn->status === 'registered' && isset($waitPredictions[$checkIn->id]))
+                                        ~{{ $waitPredictions[$checkIn->id]['wait_minutes'] }} min
+                                        <small class="block">
+                                            {{ $waitPredictions[$checkIn->id]['is_trained'] ? 'Local model prediction' : 'Initial baseline' }}
+                                            · {{ $waitPredictions[$checkIn->id]['training_samples'] }} observations
+                                        </small>
+                                    @else
+                                        —
+                                    @endif
+                                </td>
                                 <td>
                                     @if ($checkIn->status === 'pending')
                                         <div class="flex flex-col gap-2">
@@ -114,7 +154,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="7">No check-ins in this view.</td></tr>
+                            <tr><td colspan="8">No check-ins in this view.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

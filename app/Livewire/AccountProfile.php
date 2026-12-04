@@ -7,9 +7,12 @@ use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class AccountProfile extends Component
 {
+    use WithFileUploads;
+
     public string $firstName = '';
 
     public string $middleName = '';
@@ -19,6 +22,8 @@ class AccountProfile extends Component
     public string $email = '';
 
     public string $role = User::ROLE_CLINIC_STAFF;
+
+    public $photo = null;
 
     public function mount(): void
     {
@@ -101,6 +106,24 @@ class AccountProfile extends Component
         );
 
         session()->flash('status', 'Your profile changes were sent to an administrator for approval. Your current information stays unchanged until they are reviewed.');
+    }
+
+    public function saveProfilePhoto(): void
+    {
+        $validated = $this->validate([
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $this->currentUser()->updateProfilePhoto($validated['photo']);
+        $this->reset('photo');
+        session()->flash('status', 'Your profile photo was updated.');
+    }
+
+    public function removeProfilePhoto(): void
+    {
+        $this->currentUser()->deleteProfilePhoto();
+        $this->reset('photo');
+        session()->flash('status', 'Your profile photo was removed.');
     }
 
     public function render(): View

@@ -12,7 +12,7 @@
             @include('livewire.partials.workspace-topbar', ['section' => auth()->user()->isAdmin() ? 'Administration / Clinic overview' : 'Clinic / Overview'])
         @else
             <header class="pending-header">
-                <a href="{{ route('login') }}" class="pending-brand"><span class="brand-mark" aria-hidden="true">H</span> HealthSyncAI</a>
+                <a href="{{ route('login') }}" class="pending-brand"><x-wcc-logo image-class="h-8 w-auto" /> HealthSyncAI</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="small-outline-button">Sign out</button>
@@ -90,10 +90,25 @@
                         </div>
                     </div>
                     <aside class="rounded-2xl bg-[#192f52] p-6 text-white">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-blue-200">Workflow estimate</p>
-                        <h2 class="mt-2 text-xl font-semibold">Estimated patient wait</h2>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-blue-200">Decision support</p>
+                        <h2 class="mt-2 text-xl font-semibold">Queue-end wait estimate</h2>
                         <p class="mt-4 text-4xl font-semibold">{{ $estimatedQueueWait }} <span class="text-base font-medium text-slate-300">min</span></p>
-                        <p class="mt-4 border-t border-white/15 pt-4 text-xs leading-5 text-slate-300">A simple queue-position estimate for scheduling support. It is not an AI model or medical judgment.</p>
+                        <p class="mt-3 text-xs font-medium text-blue-100">
+                            {{ $waitingTimeModel['is_trained'] ? 'Local model prediction' : 'Initial baseline — collecting queue history' }}
+                        </p>
+                        <p class="mt-2 border-t border-white/15 pt-4 text-xs leading-5 text-slate-300">
+                            {{ $waitingTimeModel['training_samples'] }} completed queue observations.
+                            @if (! $waitingTimeModel['is_trained'])
+                                Training starts after {{ $waitingTimeModel['minimum_training_samples'] }} observations.
+                            @endif
+                            @if ($waitingTimeModel['holdout_mae_minutes'] !== null)
+                                Chronological holdout MAE: {{ $waitingTimeModel['holdout_mae_minutes'] }} min
+                                across {{ $waitingTimeModel['holdout_samples'] }} queues.
+                            @else
+                                Holdout MAE is available after {{ $waitingTimeModel['minimum_holdout_samples'] }} observations.
+                            @endif
+                            Planning guidance only, not medical judgment.
+                        </p>
                     </aside>
                 </section>
                 <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -110,6 +125,9 @@
                                 <p class="text-xs font-semibold text-blue-700">Q-{{ str_pad((string) $queueEntry->queue_number, 3, '0', STR_PAD_LEFT) }}</p>
                                 <p class="mt-2 text-sm font-semibold text-slate-900">{{ $queueEntry->patient->full_name }}</p>
                                 <p class="mt-1 text-xs text-slate-500">{{ str($queueEntry->status)->replace('_', ' ')->title() }}</p>
+                                @if ($queueEntry->status === 'registered' && isset($waitPredictions[$queueEntry->id]))
+                                    <p class="mt-2 text-xs font-medium text-blue-700">~{{ $waitPredictions[$queueEntry->id]['wait_minutes'] }} min wait</p>
+                                @endif
                             </article>
                         @empty
                             <p class="py-4 text-sm text-slate-500">No patients are currently in the queue.</p>
