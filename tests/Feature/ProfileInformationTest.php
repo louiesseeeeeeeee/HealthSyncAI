@@ -95,7 +95,11 @@ test('the profile page uses the approval-aware account editor', function () {
         ->assertOk()
         ->assertSee('Personal information')
         ->assertSee('Save profile')
-        ->assertSee('require administrator approval');
+        ->assertSee('require administrator approval')
+        ->assertSee('Edit profile')
+        ->assertSee('Close')
+        ->assertSee('bg-rose-600')
+        ->assertSee('href="'.route('dashboard').'"', false);
 });
 
 test('clinic staff profile updates wait for administrator approval and preserve their role', function () {
