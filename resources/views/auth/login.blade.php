@@ -3,7 +3,7 @@
         <section class="relative hidden min-h-screen overflow-hidden bg-[#192f52] p-12 text-white lg:flex lg:flex-col lg:justify-between">
             <div class="absolute -right-28 -top-20 size-96 rounded-full bg-cyan-300/20 blur-3xl"></div>
             <div class="relative flex items-center gap-3">
-                <x-wcc-logo image-class="h-9 w-auto" class="rounded-2xl bg-white/10" />
+                <x-wcc-logo image-class="h-9 w-auto" />
                 <div>
                     <p class="text-xl font-bold tracking-tight">HealthSyncAI</p>
                     <p class="text-sm text-blue-100">Clinic workflow, in sync</p>

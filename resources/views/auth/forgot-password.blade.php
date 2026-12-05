@@ -2,7 +2,7 @@
     <main class="min-h-screen bg-white lg:grid lg:grid-cols-[.8fr_1.2fr]">
         <section class="hidden min-h-screen flex-col justify-between bg-[#192f52] p-12 text-white lg:flex">
             <a href="{{ route('login') }}" class="inline-flex items-center gap-3 text-xl font-bold tracking-tight text-white">
-                <x-wcc-logo image-class="h-9 w-auto" class="bg-white/10" />
+                <x-wcc-logo image-class="h-9 w-auto" />
                 HealthSyncAI
             </a>
             <div class="max-w-md">

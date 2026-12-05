@@ -4,7 +4,7 @@
             <section class="relative hidden flex-col justify-between overflow-hidden bg-[#192f52] p-10 text-white lg:flex">
                 <div class="absolute -bottom-28 -left-24 size-96 rounded-full bg-cyan-300/20 blur-3xl"></div>
                 <div class="relative">
-                    <x-wcc-logo image-class="h-9 w-auto" class="rounded-2xl bg-white/10" />
+                    <x-wcc-logo image-class="h-9 w-auto" />
                     <p class="mt-4 text-xl font-bold">HealthSyncAI</p>
                 </div>
                 <div class="relative">
