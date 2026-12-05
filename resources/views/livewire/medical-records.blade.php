@@ -23,7 +23,7 @@
             <section class="directory-panel clinical-form-panel">
                 <div class="panel-heading">
                     <strong>{{ $editingRecordId ? 'Edit Medical Record' : 'New Medical Record' }}</strong>
-                    <button class="small-outline-button" type="button" wire:click="cancelForm">Close</button>
+                    <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
                 </div>
                 <form class="clinical-form" wire:submit="saveRecord">
                     <div class="clinical-form-grid">
@@ -79,7 +79,7 @@
                     </div>
                     <div class="clinical-form-actions">
                         <button class="primary-button" type="submit">Save Record</button>
-                        <button class="small-outline-button" type="button" wire:click="cancelForm">Cancel</button>
+                        <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Cancel</button>
                     </div>
                 </form>
             </section>

@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\WorkflowAssistant;
+use App\Models\Appointment;
+use App\Models\Patient;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -56,7 +58,7 @@ it('does not route administrators to clinic-only patient or prescription pages',
     Livewire::test(WorkflowAssistant::class)
         ->set('question', 'Where can I see medication orders?')
         ->call('ask')
-        ->assertSee('Try asking about account approvals')
+        ->assertSee('This clinic workflow is managed by clinic staff')
         ->assertDontSee(route('prescriptions'), false)
         ->assertDontSee(route('patients'), false);
 });
@@ -90,4 +92,68 @@ it('shows the assistant launcher in the patient registration workspace', functio
         ->get(route('patients'))
         ->assertSee('AI assistant')
         ->assertSee('Register Patient');
+});
+
+it('shows clinic staff the patients scheduled within a requested time window', function () {
+    $this->travelTo('2026-12-07 11:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $scheduledPatient = Patient::factory()->create([
+        'first_name' => 'Morgan',
+        'middle_name' => null,
+        'last_name' => 'Lee',
+    ]);
+    $patientAtWindowEnd = Patient::factory()->create([
+        'first_name' => 'Avery',
+        'middle_name' => null,
+        'last_name' => 'Beyond',
+    ]);
+    Appointment::factory()->for($scheduledPatient)->create([
+        'scheduled_at' => '2026-12-07 12:30:00',
+        'appointment_type' => 'General Medical',
+        'status' => 'scheduled',
+    ]);
+    Appointment::factory()->for($patientAtWindowEnd)->create([
+        'scheduled_at' => '2026-12-07 13:00:00',
+        'status' => 'scheduled',
+    ]);
+
+    Livewire::actingAs($staff)->test(WorkflowAssistant::class)
+        ->set('question', 'Who is scheduled from 12 PM to 1 PM today?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'appointments')
+        ->assertSee('Morgan Lee')
+        ->assertSee('12:30 PM')
+        ->assertSee('General Medical')
+        ->assertDontSee('Avery Beyond');
+});
+
+it('does not disclose scheduled patient names to administrators', function () {
+    $this->travelTo('2026-12-07 11:00:00');
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $patient = Patient::factory()->create([
+        'first_name' => 'Private',
+        'middle_name' => null,
+        'last_name' => 'Patient',
+    ]);
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-07 12:30:00',
+        'status' => 'scheduled',
+    ]);
+
+    Livewire::actingAs($admin)->test(WorkflowAssistant::class)
+        ->set('question', 'Who is scheduled from 12 PM to 1 PM today?')
+        ->call('ask')
+        ->assertSee('This clinic workflow is managed by clinic staff')
+        ->assertDontSee('Private Patient')
+        ->assertDontSee(route('appointments'), false);
+});
+
+it('directs staff account-approval questions to administrators', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+
+    Livewire::actingAs($staff)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I approve a staff application?')
+        ->call('ask')
+        ->assertSee('Account approvals and staff-account changes are managed by administrators')
+        ->assertDontSee(route('admin.accounts'), false);
 });

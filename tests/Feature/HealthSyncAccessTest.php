@@ -28,7 +28,12 @@ it('rejects a clinic application and notifies the applicant without granting acc
     expect($staff->fresh())
         ->approval_status->toBe(User::APPROVAL_REJECTED)
         ->is_active->toBeFalse();
-    Notification::assertSentTo($staff, AccountDecisionNotification::class, fn (AccountDecisionNotification $notification) => $notification->decision === 'rejected');
+    Notification::assertSentTo(
+        $staff,
+        AccountDecisionNotification::class,
+        fn (AccountDecisionNotification $notification, array $channels): bool => $notification->decision === 'rejected'
+            && in_array('mail', $channels, true),
+    );
 
     $this->actingAs($staff->fresh())->get('/patients')->assertRedirect(route('dashboard'));
 });
@@ -49,9 +54,40 @@ it('accepts a clinic application and activates access', function () {
     expect($staff->fresh())
         ->approval_status->toBe(User::APPROVAL_APPROVED)
         ->is_active->toBeTrue();
-    Notification::assertSentTo($staff, AccountDecisionNotification::class, fn (AccountDecisionNotification $notification) => $notification->decision === 'accepted');
+    Notification::assertSentTo(
+        $staff,
+        AccountDecisionNotification::class,
+        fn (AccountDecisionNotification $notification, array $channels): bool => $notification->decision === 'accepted'
+            && in_array('mail', $channels, true),
+    );
 
     $this->actingAs($staff->fresh())->get('/patients')->assertOk();
+});
+
+it('renders acceptance and rejection decisions as applicant emails', function () {
+    $staff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'name' => "<script>alert('xss')</script>",
+    ]);
+    $accepted = (new AccountDecisionNotification(
+        'accepted',
+        'Your application was accepted.',
+    ))->toMail($staff);
+    $rejected = (new AccountDecisionNotification(
+        'rejected',
+        'Your application was not accepted.',
+    ))->toMail($staff);
+
+    expect($accepted->subject)->toBe('Your HealthSyncAI application was accepted');
+    expect($accepted->actionText)->toBe('Sign in to HealthSyncAI');
+    expect($accepted->actionUrl)->toBe(route('login'));
+    $acceptedContent = $accepted->render();
+    $this->assertStringContainsString('Your application was accepted.', $acceptedContent);
+    $this->assertStringContainsString('&lt;script&gt;', $acceptedContent);
+    $this->assertStringNotContainsString("<script>alert('xss')</script>", $acceptedContent);
+    expect($rejected->subject)->toBe('Your HealthSyncAI application was not accepted');
+    expect($rejected->actionUrl)->toBeNull();
+    $this->assertStringContainsString('Your application was not accepted.', $rejected->render());
 });
 
 it('does not let clinic staff open the admin account workspace', function () {
@@ -168,7 +204,7 @@ it('lets new and returning patients submit through the shared public check-in li
             'height_cm' => 165,
             'weight_kg' => 60,
         ])
-        ->assertRedirect(route('patient-check-in'))
+        ->assertRedirect()
         ->assertSessionHas('status');
 
     $this->from(route('patient-check-in'))
@@ -178,7 +214,7 @@ it('lets new and returning patients submit through the shared public check-in li
             'last_name' => 'Santos',
             'consent_given' => '1',
         ])
-        ->assertRedirect(route('patient-check-in'))
+        ->assertRedirect()
         ->assertSessionHas('status');
 
     $this->assertDatabaseHas('check_ins', [
@@ -245,7 +281,7 @@ it('flags a matching patient and prevents duplicate patient registration', funct
         'last_name' => 'Rivera',
         'date_of_birth' => '1994-05-12',
         'consent_given' => '1',
-    ])->assertRedirect(route('patient-check-in'));
+    ])->assertRedirect();
 
     $checkIn = CheckIn::query()->firstOrFail();
     expect($checkIn->possible_match_patient_id)->toBe($patient->id);
@@ -283,7 +319,7 @@ it('does not match patients with different middle names', function () {
         'last_name' => 'Rivera',
         'date_of_birth' => '1994-05-12',
         'consent_given' => '1',
-    ])->assertRedirect(route('patient-check-in'));
+    ])->assertRedirect();
 
     $checkIn = CheckIn::query()->firstOrFail();
     expect($checkIn->possible_match_patient_id)->toBeNull();

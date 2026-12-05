@@ -22,6 +22,9 @@ class WorkflowIntentClassifier
             'monitor the waiting line',
             'check the patient wait time',
             'see upcoming visits',
+            'who is scheduled between 12 pm and 1 pm',
+            'show appointments scheduled from noon to one',
+            'who has an appointment at a specific time',
         ],
         'prescriptions' => [
             'open prescription records',

@@ -24,7 +24,7 @@
         @endif
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">
-                <div class="panel-heading"><strong>{{ $editingPrescriptionId ? 'Edit prescription' : 'New prescription record' }}</strong><button type="button" wire:click="cancelForm" class="small-outline-button">Close</button></div>
+                <div class="panel-heading"><strong>{{ $editingPrescriptionId ? 'Edit prescription' : 'New prescription record' }}</strong><button type="button" wire:click="cancelForm" class="small-outline-button destructive-action">Close</button></div>
                 <form wire:submit="savePrescription" class="clinical-form">
                     <div class="clinical-form-grid">
                         <label>Patient
@@ -45,7 +45,7 @@
                         <label>Status<select wire:model="status"><option value="active">Active</option><option value="discontinued">Discontinued</option></select></label>
                         <label class="clinical-form-wide">Instructions<textarea wire:model="instructions" rows="3" maxlength="5000"></textarea>@error('instructions') <small class="clinical-error">{{ $message }}</small> @enderror</label>
                     </div>
-                    <div class="clinical-form-actions"><button type="submit" class="primary-button">Save prescription</button><button type="button" wire:click="cancelForm" class="small-outline-button">Cancel</button></div>
+                    <div class="clinical-form-actions"><button type="submit" class="primary-button">Save prescription</button><button type="button" wire:click="cancelForm" class="small-outline-button destructive-action">Cancel</button></div>
                 </form>
             </section>
         @endif

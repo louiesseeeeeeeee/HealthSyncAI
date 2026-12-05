@@ -44,7 +44,7 @@
                     wire:click="deleteSelectedCheckIns"
                     wire:confirm="Permanently delete the selected check-in requests? This cannot be undone."
                     @disabled(count($selectedCheckInIds) === 0)
-                    class="small-outline-button disabled:cursor-not-allowed disabled:opacity-50"
+                    class="small-outline-button destructive-action disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     Delete selected ({{ count($selectedCheckInIds) }})
                 </button>
@@ -142,7 +142,7 @@
                                             @else
                                                 <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">Create patient &amp; register</button>
                                             @endif
-                                            <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button">Reject</button>
+                                            <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button destructive-action">Reject</button>
                                         </div>
                                     @elseif ($checkIn->status === 'registered')
                                         <small>Waiting for next call</small>

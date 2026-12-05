@@ -29,6 +29,12 @@ Route::get('/patient-check-in', [PatientCheckInController::class, 'showPublic'])
 Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'])
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
+Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
+    ->middleware('throttle:30,1')
+    ->name('patient-appointments.availability');
+Route::get('/patient-visits/{checkIn}', [PatientCheckInController::class, 'status'])
+    ->middleware('signed')
+    ->name('patient-visits.status');
 Route::get('/check-in/{patient}', [PatientCheckInController::class, 'show'])
     ->middleware('signed')
     ->name('check-ins.show');

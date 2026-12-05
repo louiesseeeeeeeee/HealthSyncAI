@@ -98,7 +98,8 @@ test('the profile page uses the approval-aware account editor', function () {
         ->assertSee('require administrator approval')
         ->assertSee('Edit profile')
         ->assertSee('Close')
-        ->assertSee('bg-rose-600')
+        ->assertSee('destructive-action')
+        ->assertSee('world-citi-colleges-logo.png')
         ->assertSee('href="'.route('dashboard').'"', false);
 });
 

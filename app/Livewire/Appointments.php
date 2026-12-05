@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\Patient;
+use App\Services\AppointmentAvailability;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
@@ -86,6 +87,7 @@ class Appointments extends Component
     {
         $this->resetForm();
         $this->patientId = $this->patientFilter;
+        $this->appointmentType = 'General Medical';
         $this->scheduledAt = Carbon::parse($this->selectedDate)
             ->setTime(9, 0)
             ->format('Y-m-d\TH:i');
@@ -125,6 +127,18 @@ class Appointments extends Component
             'status' => ['required', Rule::in(['pending', 'scheduled', 'in_progress', 'completed', 'cancelled'])],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
+
+        $availability = app(AppointmentAvailability::class);
+        $scheduledAt = Carbon::parse($validated['scheduledAt']);
+
+        if (in_array($validated['status'], ['pending', 'scheduled', 'in_progress'], true)
+            && $scheduledAt->isFuture()
+            && $availability->isPublicSchedule($scheduledAt)
+            && ! $availability->isAvailable($scheduledAt, $existingAppointment?->id)) {
+            $this->addError('scheduledAt', 'That date and time is full or unavailable. Choose another open slot.');
+
+            return;
+        }
 
         $attributes = [
             'patient_id' => $validated['patientId'],

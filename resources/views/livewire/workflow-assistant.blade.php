@@ -7,10 +7,10 @@
                     <div>
                         <p>HealthSyncAI assistant</p>
                         <h2 id="workflow-assistant-title">Not sure where to go?</h2>
-                        <small>Ask about a task and I’ll point you to the right workspace.</small>
+                        <small>Ask about a task, appointment time, or who can manage it.</small>
                     </div>
                 </div>
-                <button class="workflow-assistant-close" type="button" wire:click="close" aria-label="Close assistant">×</button>
+                <button class="workflow-assistant-close destructive-action" type="button" wire:click="close" aria-label="Close assistant">×</button>
             </div>
 
             <form class="workflow-assistant-form" wire:submit="ask">
@@ -20,7 +20,7 @@
                     type="text"
                     wire:model="question"
                     maxlength="200"
-                    placeholder="e.g. Where do I review patient check-ins?"
+                    placeholder="e.g. Who is scheduled between 12 PM and 1 PM?"
                 >
                 <button type="submit">Ask</button>
             </form>
@@ -38,6 +38,7 @@
                 <div class="workflow-assistant-suggestions" aria-label="Suggested questions">
                     <button type="button" wire:click="askSuggestedQuestion('Where do I review patient check-ins?')">Patient check-in</button>
                     <button type="button" wire:click="askSuggestedQuestion('Where do I find appointments and queue?')">Appointments &amp; queue</button>
+                    <button type="button" wire:click="askSuggestedQuestion('Who is scheduled between 12 PM and 1 PM today?')">Today’s noon appointments</button>
                     <button type="button" wire:click="askSuggestedQuestion('Where can I search patient records?')">Patient records</button>
                     <button type="button" wire:click="askSuggestedQuestion('Where can I find prescriptions?')">Prescription records</button>
                 </div>
@@ -46,6 +47,15 @@
             @if ($answer !== '')
                 <div class="workflow-assistant-answer" role="status">
                     <p>{{ $answer }}</p>
+                    @if ($scheduledAppointments !== [])
+                        <ul class="mt-3 space-y-2" aria-label="Scheduled appointments">
+                            @foreach ($scheduledAppointments as $appointment)
+                                <li class="rounded-lg bg-white/70 px-3 py-2 text-sm text-slate-800">
+                                    <strong>{{ $appointment['time'] }}</strong> · {{ $appointment['name'] }} · {{ $appointment['appointment_type'] }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                     @if ($destination)
                         <a href="{{ $destination['url'] }}">Open {{ $destination['label'] }} <span aria-hidden="true">→</span></a>
                     @endif

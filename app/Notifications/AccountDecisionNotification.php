@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class AccountDecisionNotification extends Notification
@@ -16,7 +17,22 @@ class AccountDecisionNotification extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', 'mail'];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $accepted = $this->decision === 'accepted';
+        $mail = (new MailMessage)
+            ->subject($accepted ? 'Your HealthSyncAI application was accepted' : 'Your HealthSyncAI application was not accepted')
+            ->greeting('Hello '.$notifiable->name)
+            ->line($this->message);
+
+        if ($accepted) {
+            $mail->action('Sign in to HealthSyncAI', route('login'));
+        }
+
+        return $mail->line('If you have questions, please contact the clinic administrator.');
     }
 
     /**

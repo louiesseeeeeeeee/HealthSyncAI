@@ -49,7 +49,7 @@ return [
 
         'profile-photos' => [
             'driver' => 'local',
-            'root' => storage_path('app/private/profile-photos'),
+            'root' => env('PROFILE_PHOTOS_PATH', storage_path('app/private/profile-photos')),
             'visibility' => 'private',
             'throw' => true,
             'report' => true,

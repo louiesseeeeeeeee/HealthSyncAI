@@ -106,7 +106,7 @@
 
                 @if ($showingConfirmation)
                     <x-confirms-password wire:then="disableTwoFactorAuthentication">
-                        <x-secondary-button wire:loading.attr="disabled">
+                        <x-secondary-button class="destructive-action" wire:loading.attr="disabled">
                             {{ __('Cancel') }}
                         </x-secondary-button>
                     </x-confirms-password>

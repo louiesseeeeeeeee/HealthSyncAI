@@ -3,12 +3,16 @@
 namespace App\Livewire;
 
 use App\Livewire\Concerns\AuthorizesClinicStaff;
+use App\Models\Appointment;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
+use App\Notifications\PatientQueueTurnNotification;
 use App\Services\WaitingTimePredictor;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -104,6 +108,20 @@ class CheckIns extends Component
             'called_at' => now(),
         ])->save();
 
+        if (filled($checkIn->email)) {
+            $statusUrl = URL::temporarySignedRoute(
+                'patient-visits.status',
+                now()->addDays(30),
+                ['checkIn' => $checkIn],
+            );
+
+            Notification::route('mail', $checkIn->email)->notify(new PatientQueueTurnNotification(
+                (int) $checkIn->queue_number,
+                $checkIn->called_at->format('g:i A'),
+                $statusUrl,
+            ));
+        }
+
         session()->flash('status', "Queue #{$checkIn->queue_number} has been called.");
     }
 
@@ -181,19 +199,21 @@ class CheckIns extends Component
                 $patient->update(['middle_name' => trim($checkIn->middle_name)]);
             }
 
+            $queueDate = $checkIn->requested_at?->toDateString() ?? today()->toDateString();
             $lastQueueNumber = PatientCheckIn::query()
-                ->whereDate('check_in_date', $checkIn->check_in_date)
+                ->whereDate('check_in_date', $queueDate)
                 ->whereNotNull('queue_number')
                 ->lockForUpdate()
                 ->max('queue_number');
             $registeredAt = now();
             $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures(
                 $registeredAt,
-                $checkIn->check_in_date->toDateString(),
+                $queueDate,
             );
 
             $checkIn->forceFill([
                 'status' => 'registered',
+                'check_in_date' => $queueDate,
                 'queue_number' => ((int) $lastQueueNumber) + 1,
                 'patient_id' => $patient->id,
                 'reviewed_by_user_id' => auth()->id(),
@@ -223,6 +243,20 @@ class CheckIns extends Component
 
             if ($patientAttributes !== []) {
                 $patient->update($patientAttributes);
+            }
+
+            if ($checkIn->visit_type === 'online_appointment' && $checkIn->requested_at !== null) {
+                Appointment::query()->updateOrCreate(
+                    ['check_in_id' => $checkIn->id],
+                    [
+                        'patient_id' => $patient->id,
+                        'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
+                        'scheduled_at' => $checkIn->requested_at,
+                        'provider' => 'Clinic Staff',
+                        'appointment_type' => 'General Medical',
+                        'status' => 'scheduled',
+                    ],
+                );
             }
         });
 

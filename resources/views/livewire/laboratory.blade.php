@@ -26,7 +26,7 @@
             <section class="directory-panel clinical-form-panel">
                 <div class="panel-heading">
                     <strong>{{ $editingLabOrderId ? 'Edit Lab Order' : 'Create Lab Order' }}</strong>
-                    <button class="small-outline-button" type="button" wire:click="cancelForm">Close</button>
+                    <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
                 </div>
                 <form class="clinical-form" wire:submit="saveLabOrder">
                     <div class="clinical-form-grid">
@@ -89,7 +89,7 @@
                     </div>
                     <div class="clinical-form-actions">
                         <button class="primary-button" type="submit">Save Lab Order</button>
-                        <button class="small-outline-button" type="button" wire:click="cancelForm">Cancel</button>
+                        <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Cancel</button>
                     </div>
                 </form>
             </section>

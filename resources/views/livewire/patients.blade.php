@@ -32,7 +32,7 @@
             <section class="directory-panel clinical-form-panel">
                 <div class="panel-heading">
                     <strong>{{ $editingPatientId ? 'Edit Patient' : 'Register Patient' }}</strong>
-                    <button class="small-outline-button" type="button" wire:click="cancelForm">Close</button>
+                    <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
                 </div>
 
                 <form class="clinical-form" wire:submit="savePatient">
@@ -157,7 +157,7 @@
                     </div>
                     <div class="clinical-form-actions">
                         <button class="primary-button" type="submit">Save Patient</button>
-                        <button class="small-outline-button" type="button" wire:click="cancelForm">Cancel</button>
+                        <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Cancel</button>
                     </div>
                 </form>
             </section>
@@ -208,7 +208,7 @@
                                     type="submit"
                                     wire:confirm="Move the selected patient records to Recently removed? They can be restored later."
                                 >Move selected to Recently removed</button>
-                                <button class="small-outline-button" type="button" wire:click="cancelBulkPatientRemoval">Cancel</button>
+                                <button class="small-outline-button destructive-action" type="button" wire:click="cancelBulkPatientRemoval">Cancel</button>
                             </div>
                         </form>
                     @endif
@@ -318,7 +318,7 @@
                         @else
                             <button class="primary-button" type="button" wire:click="editPatient({{ $selectedPatient->id }})">Edit patient information</button>
                             <a class="primary-button" href="{{ route('prescriptions', ['patient' => $selectedPatient->id]) }}">View prescriptions <span aria-hidden="true">→</span></a>
-                            <button class="small-outline-button" type="button" wire:click="beginPatientRemoval({{ $selectedPatient->id }})">Remove patient</button>
+                            <button class="small-outline-button destructive-action" type="button" wire:click="beginPatientRemoval({{ $selectedPatient->id }})">Remove patient</button>
                         @endif
                     </div>
 
@@ -330,7 +330,7 @@
                             </label>
                             <div class="flex flex-wrap gap-2">
                                 <button class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" type="submit">Move to recently removed</button>
-                                <button class="small-outline-button" type="button" wire:click="cancelPatientRemoval">Cancel</button>
+                                <button class="small-outline-button destructive-action" type="button" wire:click="cancelPatientRemoval">Cancel</button>
                             </div>
                         </form>
                     @endif

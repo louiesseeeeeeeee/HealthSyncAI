@@ -15,6 +15,7 @@ class Appointment extends Model
 
     protected $fillable = [
         'patient_id',
+        'check_in_id',
         'appointment_code',
         'scheduled_at',
         'provider',
@@ -33,6 +34,11 @@ class Appointment extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    public function checkIn(): BelongsTo
+    {
+        return $this->belongsTo(CheckIn::class);
     }
 
     public function medicalRecords(): HasMany

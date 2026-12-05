@@ -43,11 +43,11 @@
         </div>
         <form wire:submit="saveProfilePhoto" class="mt-5 flex flex-wrap items-center gap-5">
             @if ($photo && $photo->isPreviewable())
-                <img src="{{ $photo->temporaryUrl() }}" alt="Preview of your new profile photo" class="size-20 rounded-full border border-slate-200 object-cover">
+                <img src="{{ $photo->temporaryUrl() }}" alt="Preview of your new profile photo" class="size-20 rounded-full border-2 border-amber-400 object-cover">
             @elseif (auth()->user()->profile_photo_path)
-                <img src="{{ auth()->user()->profile_photo_url }}" alt="Your current profile photo" class="size-20 rounded-full border border-slate-200 object-cover">
+                <img src="{{ auth()->user()->profile_photo_url }}" alt="Your current profile photo" class="size-20 rounded-full border-2 border-amber-400 object-cover">
             @else
-                <img src="{{ auth()->user()->profile_photo_url }}" alt="Default profile avatar" class="size-20 rounded-full border border-slate-200 object-cover">
+                <img src="{{ auth()->user()->profile_photo_url }}" alt="Default profile avatar" class="size-20 rounded-full border-2 border-amber-400 object-cover">
             @endif
             <div class="grid gap-2">
                 <label class="text-sm font-medium text-slate-700" for="profile-photo">Choose a photo</label>
@@ -57,7 +57,7 @@
                 <div class="flex flex-wrap gap-2">
                     <button type="submit" class="rounded-lg bg-[#192f52] px-4 py-2 text-sm font-semibold text-white hover:bg-[#29456c]" wire:loading.attr="disabled" wire:target="photo,saveProfilePhoto">Save photo</button>
                     @if (auth()->user()->profile_photo_path)
-                        <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" wire:click="removeProfilePhoto">Remove photo</button>
+                        <button type="button" class="destructive-action rounded-lg border px-4 py-2 text-sm font-semibold" wire:click="removeProfilePhoto">Remove photo</button>
                     @endif
                 </div>
             </div>

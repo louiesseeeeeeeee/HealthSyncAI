@@ -52,11 +52,7 @@
     </nav>
 
     <div class="sidebar-user">
-        @if (auth()->user()->profile_photo_path)
-            <img src="{{ auth()->user()->profile_photo_url }}" alt="Profile photo for {{ auth()->user()->name }}" class="size-10 shrink-0 rounded-full object-cover">
-        @else
-            <div class="user-icon">♙</div>
-        @endif
+        <img src="{{ auth()->user()->profile_photo_url }}" alt="Profile photo for {{ auth()->user()->name }}" class="size-10 shrink-0 rounded-full border-2 border-amber-400 object-cover">
         <a href="{{ route('profile.show') }}" class="min-w-0 flex-1 rounded-lg px-2 py-1 text-inherit no-underline hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Edit profile for {{ auth()->user()->name }}">
             <strong>{{ auth()->user()->name }}</strong>
             <small>{{ auth()->user()->roleLabel() }}</small>
@@ -64,7 +60,7 @@
         </a>
         <form method="POST" action="{{ route('logout') }}">
             @csrf
-            <button type="submit" aria-label="Log out">⇥</button>
+            <button class="destructive-action rounded-md px-2" type="submit" aria-label="Log out">⇥</button>
         </form>
     </div>
 </aside>

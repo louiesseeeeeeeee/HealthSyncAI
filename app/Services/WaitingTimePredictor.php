@@ -99,7 +99,11 @@ class WaitingTimePredictor
         }
 
         if ($checkIn->queue_registered_at !== null) {
-            $elapsedSeconds = now()->getTimestamp() - $checkIn->queue_registered_at->getTimestamp();
+            $queueStartedAt = $checkIn->requested_at !== null
+                && $checkIn->requested_at->greaterThan($checkIn->queue_registered_at)
+                    ? $checkIn->requested_at
+                    : $checkIn->queue_registered_at;
+            $elapsedSeconds = now()->getTimestamp() - $queueStartedAt->getTimestamp();
             $elapsedMinutes = $elapsedSeconds > 0 ? (int) floor($elapsedSeconds / 60) : 0;
             $prediction['wait_minutes'] = max(0, $prediction['wait_minutes'] - $elapsedMinutes);
         }

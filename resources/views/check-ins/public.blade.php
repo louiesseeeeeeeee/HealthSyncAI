@@ -20,8 +20,87 @@
                 <p class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">{{ session('status') }}</p>
             @endif
 
-            <form method="POST" action="{{ request()->fullUrl() }}" class="mt-7 space-y-5">
+            <form
+                method="POST"
+                action="{{ request()->fullUrl() }}"
+                class="mt-7 space-y-5"
+                x-data="{
+                    visitType: @js(old('visit_type', 'walk_in')),
+                    selectedDate: @js(old('requested_date', today()->toDateString())),
+                    selectedTime: @js(old('requested_time', '')),
+                    availableSlots: [],
+                    loadingSlots: false,
+                    slotError: '',
+                    async loadAvailableSlots() {
+                        this.availableSlots = [];
+                        this.slotError = '';
+                        if (! this.selectedDate) return;
+                        this.loadingSlots = true;
+                        try {
+                            const response = await fetch('{{ route('patient-appointments.availability') }}?date=' + encodeURIComponent(this.selectedDate), { headers: { Accept: 'application/json' } });
+                            if (! response.ok) throw new Error('Availability could not be loaded.');
+                            const data = await response.json();
+                            this.availableSlots = data.slots;
+                        } catch (error) {
+                            this.slotError = 'Could not load appointment times. Please try again.';
+                        } finally {
+                            this.loadingSlots = false;
+                        }
+                    }
+                }"
+                x-init="if (visitType === 'online_appointment') loadAvailableSlots()"
+            >
                 @csrf
+                <fieldset class="rounded-2xl border border-slate-200 p-4">
+                    <legend class="px-2 text-sm font-semibold text-slate-700">How would you like to visit?</legend>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
+                            <input type="radio" name="visit_type" value="walk_in" x-model="visitType" @change="visitType = 'walk_in'" class="border-slate-300 text-blue-700 focus:ring-blue-600">
+                            Walk-in check-in
+                        </label>
+                        <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
+                            <input type="radio" name="visit_type" value="online_appointment" x-model="visitType" @change="visitType = 'online_appointment'; loadAvailableSlots()" class="border-slate-300 text-blue-700 focus:ring-blue-600">
+                            Request an online appointment
+                        </label>
+                    </div>
+                    @error('visit_type') <span class="mt-2 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                </fieldset>
+
+                <fieldset x-cloak x-show="visitType === 'online_appointment'" class="grid grid-cols-1 gap-4 rounded-2xl border border-blue-100 bg-blue-50/50 p-4 sm:grid-cols-2">
+                    <legend class="px-2 text-sm font-semibold text-slate-700">Choose an available appointment</legend>
+                    <label class="text-sm font-medium text-slate-700">Date
+                        <input
+                            name="requested_date"
+                            type="date"
+                            x-model="selectedDate"
+                            min="{{ today()->toDateString() }}"
+                            max="{{ today()->addDays(90)->toDateString() }}"
+                            @change="loadAvailableSlots()"
+                            :required="visitType === 'online_appointment'"
+                            class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
+                        >
+                        @error('requested_date') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="text-sm font-medium text-slate-700">Time
+                        <select
+                            name="requested_time"
+                            x-model="selectedTime"
+                            :required="visitType === 'online_appointment'"
+                            :disabled="loadingSlots || availableSlots.length === 0"
+                            class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm disabled:bg-slate-100"
+                        >
+                            <option value="" x-text="loadingSlots ? 'Checking availability…' : (availableSlots.length ? 'Select an open time' : 'No times available')"></option>
+                            <template x-for="slot in availableSlots" :key="slot.time">
+                                <option :value="slot.time" x-text="`${slot.label} — ${slot.remaining} available`"></option>
+                            </template>
+                        </select>
+                        @error('requested_time') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                    </label>
+                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availableSlots.length === 0">No appointment times are available on this date. Choose another weekday. Requests remain subject to clinic staff review.</p>
+                    <p class="text-xs text-rose-700 sm:col-span-2" x-show="slotError" x-text="slotError"></p>
+                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, in 30-minute slots, with up to four requests per slot. Requests are not confirmed until clinic staff review them. Please provide an email address so the clinic can notify you when your turn is called.</p>
+                </fieldset>
+
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="text-sm font-medium text-slate-700">First name
                         <input name="first_name" value="{{ old('first_name') }}" required maxlength="100" autocomplete="given-name" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
@@ -53,7 +132,7 @@
                         @error('gender') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                 </div>
-                <label class="block text-sm font-medium text-slate-700">Email
+                <label class="block text-sm font-medium text-slate-700">Email <span x-show="visitType === 'online_appointment'" class="font-normal text-slate-500">(required for appointment requests)</span>
                     <input name="email" type="email" value="{{ old('email') }}" maxlength="255" autocomplete="email" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                     @error('email') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
@@ -72,8 +151,10 @@
                     <textarea name="reason_for_visit" rows="3" maxlength="2000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
                     @error('reason_for_visit') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
-                <fieldset class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <legend class="px-2 text-sm font-semibold text-slate-700">Basic clinic measurements <span class="font-normal text-slate-400">Optional</span></legend>
+                <details class="rounded-2xl border border-slate-200 p-4">
+                    <summary class="cursor-pointer text-sm font-semibold text-slate-700">Basic clinic measurements <span class="font-normal text-slate-400">Optional</span></summary>
+                    <fieldset class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <legend class="px-2 text-sm font-semibold text-slate-700">Optional measurements</legend>
                     <label class="text-sm font-medium text-slate-700">Height (cm)
                         <input name="height_cm" type="number" step="0.1" min="30" max="250" value="{{ old('height_cm') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('height_cm') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
@@ -102,14 +183,15 @@
                         <input name="oxygen_saturation" type="number" step="0.1" min="50" max="100" value="{{ old('oxygen_saturation') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('oxygen_saturation') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
-                </fieldset>
+                    </fieldset>
+                </details>
                 <label class="flex items-start gap-3 text-sm leading-5 text-slate-600">
                     <input type="checkbox" name="consent_given" value="1" required @checked(old('consent_given')) class="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-600">
                     <span>I consent to the clinic using this information for my visit. Clinic staff will review it before queue registration.
                         @error('consent_given') <span class="block text-rose-600">{{ $message }}</span> @enderror
                     </span>
                 </label>
-                <button type="submit" class="w-full rounded-lg bg-[#192f52] px-4 py-3 font-semibold text-white hover:bg-[#29456c]">Submit for review <span aria-hidden="true">→</span></button>
+                <button type="submit" class="min-h-12 w-full rounded-xl bg-[#192f52] px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-[#29456c] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">Submit for review <span aria-hidden="true">→</span></button>
             </form>
             <p class="mt-5 text-xs leading-5 text-slate-500">Please do not use this form for urgent medical needs. Contact clinic staff directly for urgent assistance.</p>
         </section>

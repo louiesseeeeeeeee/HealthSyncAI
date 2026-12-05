@@ -3581,3 +3581,29 @@ textarea {
         transition: none;
     }
 }
+
+.destructive-action {
+    border-color: #b91c1c !important;
+    background-color: #dc2626 !important;
+    color: #fff !important;
+}
+
+.destructive-action:hover,
+.destructive-action:focus {
+    border-color: #991b1b !important;
+    background-color: #b91c1c !important;
+    color: #fff !important;
+}
+
+@media (max-width: 640px) {
+    .public-check-in-form input:not([type="checkbox"]),
+    .public-check-in-form select,
+    .public-check-in-form textarea {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .public-check-in-form textarea {
+        min-height: 96px;
+    }
+}

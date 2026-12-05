@@ -44,7 +44,7 @@
             <section class="directory-panel clinical-form-panel">
                 <div class="panel-heading">
                     <strong>{{ $editingAppointmentId ? 'Edit Appointment' : 'Schedule Appointment' }}</strong>
-                    <button class="small-outline-button" type="button" wire:click="cancelForm">Close</button>
+                    <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
                 </div>
                 <form class="clinical-form" wire:submit="saveAppointment">
                     <div class="clinical-form-grid">
@@ -69,8 +69,15 @@
                             @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Appointment type
-                            <input type="text" wire:model="appointmentType" required maxlength="150">
+                            <select wire:model="appointmentType" required>
+                                <option value="General Medical">General Medical</option>
+                                <option value="General Consultation">General Consultation</option>
+                                <option value="Follow-up">Follow-up</option>
+                                <option value="Laboratory Review">Laboratory Review</option>
+                                <option value="Other">Other</option>
+                            </select>
                             @error('appointmentType') <small class="clinical-error">{{ $message }}</small> @enderror
+                            <small>Use General Medical to schedule a student or patient for a clinic consultation.</small>
                         </label>
                         <label>Status
                             <select wire:model="status" required>
@@ -88,7 +95,7 @@
                     </div>
                     <div class="clinical-form-actions">
                         <button class="primary-button" type="submit">Save Appointment</button>
-                        <button class="small-outline-button" type="button" wire:click="cancelForm">Cancel</button>
+                        <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Cancel</button>
                     </div>
                 </form>
             </section>
@@ -134,7 +141,7 @@
                                     <td>
                                         <button class="small-outline-button" type="button" wire:click="editAppointment({{ $appointment->id }})">Edit</button>
                                         @if ($appointment->status !== 'cancelled')
-                                            <button class="small-outline-button" type="button" wire:click="cancelAppointment({{ $appointment->id }})">Cancel</button>
+                                            <button class="small-outline-button destructive-action" type="button" wire:click="cancelAppointment({{ $appointment->id }})">Cancel</button>
                                         @endif
                                     </td>
                                 </tr>

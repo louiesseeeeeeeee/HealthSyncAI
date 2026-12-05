@@ -4,8 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Services\AppointmentAvailability;
+use App\Services\WaitingTimePredictor;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PatientCheckInController extends Controller
@@ -20,27 +26,67 @@ class PatientCheckInController extends Controller
         return view('check-ins.public', ['patient' => $patient]);
     }
 
-    public function storePublic(Request $request): RedirectResponse
+    public function availableSlots(Request $request, AppointmentAvailability $availability): JsonResponse
     {
-        return $this->submit($request);
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.today()->addDays(90)->toDateString()],
+        ]);
+
+        return response()->json([
+            'slots' => $availability->availableSlots($validated['date']),
+        ]);
     }
 
-    public function store(Request $request, Patient $patient): RedirectResponse
+    public function status(CheckIn $checkIn, WaitingTimePredictor $predictor): View
     {
-        return $this->submit($request, $patient);
+        $waitPrediction = null;
+        $estimatedAt = null;
+
+        if (in_array($checkIn->status, ['registered', 'in_consultation'], true) && $checkIn->queue_registered_at !== null) {
+            $waitPrediction = $predictor->estimateRemainingWait($checkIn);
+            $estimatedAt = ($checkIn->requested_at?->isFuture() ? $checkIn->requested_at : now())
+                ->copy()
+                ->addMinutes($waitPrediction['wait_minutes']);
+        }
+
+        return view('check-ins.status', [
+            'checkIn' => $checkIn,
+            'waitPrediction' => $waitPrediction,
+            'estimatedAt' => $estimatedAt,
+        ]);
     }
 
-    private function submit(Request $request, ?Patient $patient = null): RedirectResponse
+    public function storePublic(Request $request, AppointmentAvailability $availability): RedirectResponse
     {
+        return $this->submit($request, $availability);
+    }
+
+    public function store(Request $request, Patient $patient, AppointmentAvailability $availability): RedirectResponse
+    {
+        return $this->submit($request, $availability, $patient);
+    }
+
+    private function submit(Request $request, AppointmentAvailability $availability, ?Patient $patient = null): RedirectResponse
+    {
+        $isOnlineAppointment = $request->input('visit_type') === 'online_appointment';
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'middle_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             'existing_patient_number' => ['nullable', 'string', 'max:30'],
+            'visit_type' => ['nullable', Rule::in(['walk_in', 'online_appointment'])],
+            'requested_date' => [
+                Rule::requiredIf($isOnlineAppointment),
+                'nullable',
+                'date_format:Y-m-d',
+                'after_or_equal:today',
+                'before_or_equal:'.today()->addDays(90)->toDateString(),
+            ],
+            'requested_time' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'date_format:H:i'],
             'consent_given' => ['accepted'],
             'reason_for_visit' => ['nullable', 'string', 'max:2000'],
             'gender' => ['nullable', 'string', 'in:Female,Male,Other'],
@@ -56,6 +102,21 @@ class PatientCheckInController extends Controller
         $validated['first_name'] = trim($validated['first_name']);
         $validated['middle_name'] = trim($validated['middle_name']);
         $validated['last_name'] = trim($validated['last_name']);
+        $visitType = $validated['visit_type'] ?? 'walk_in';
+        $requestedAt = null;
+
+        if ($visitType === 'online_appointment') {
+            $requestedAt = Carbon::createFromFormat(
+                'Y-m-d H:i',
+                $validated['requested_date'].' '.$validated['requested_time'],
+            );
+
+            if (! $availability->isAvailable($requestedAt)) {
+                return back()
+                    ->withErrors(['requested_time' => 'That appointment time is no longer available. Please choose another open time.'])
+                    ->withInput();
+            }
+        }
 
         $possibleMatchPatient = null;
         if ($patient === null && filled($validated['date_of_birth'] ?? null)) {
@@ -70,8 +131,12 @@ class PatientCheckInController extends Controller
                 ->first();
         }
 
-        CheckIn::create([
+        unset($validated['requested_date'], $validated['requested_time']);
+
+        $checkIn = CheckIn::create([
             ...$validated,
+            'visit_type' => $visitType,
+            'requested_at' => $requestedAt,
             'possible_match_patient_id' => $possibleMatchPatient?->id,
             'existing_patient_number' => ($validated['existing_patient_number'] ?? null)
                 ? strtoupper(trim($validated['existing_patient_number']))
@@ -81,6 +146,17 @@ class PatientCheckInController extends Controller
             'check_in_date' => now()->toDateString(),
         ]);
 
-        return back()->with('status', 'Your check-in request was sent to the clinic for review. It is not yet a queue registration.');
+        $statusUrl = URL::temporarySignedRoute(
+            'patient-visits.status',
+            now()->addDays(30),
+            ['checkIn' => $checkIn],
+        );
+
+        return redirect()->to($statusUrl)->with(
+            'status',
+            $visitType === 'online_appointment'
+                ? 'Your appointment request was sent to clinic staff for review. It is not confirmed until staff approve it.'
+                : 'Your check-in request was sent to the clinic for review. It is not yet a queue registration.',
+        );
     }
 }

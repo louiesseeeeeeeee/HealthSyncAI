@@ -15,7 +15,7 @@
                 <a href="{{ route('login') }}" class="pending-brand"><x-wcc-logo image-class="h-8 w-auto" /> HealthSyncAI</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
-                    <button type="submit" class="small-outline-button">Sign out</button>
+                    <button type="submit" class="small-outline-button destructive-action">Sign out</button>
                 </form>
             </header>
         @endif
