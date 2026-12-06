@@ -5,9 +5,13 @@ namespace App\Livewire;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\Patient;
+use App\Models\User;
+use App\Notifications\AppointmentDuplicateDetected;
 use App\Services\AppointmentAvailability;
+use App\Services\AppointmentDuplicateDetector;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -140,6 +144,15 @@ class Appointments extends Component
             return;
         }
 
+        $duplicateMatch = in_array($validated['status'], ['pending', 'scheduled', 'in_progress'], true)
+            ? app(AppointmentDuplicateDetector::class)->findFor(
+                (int) $validated['patientId'],
+                $scheduledAt,
+                $validated['appointmentType'],
+                $existingAppointment?->id,
+            )
+            : null;
+
         $attributes = [
             'patient_id' => $validated['patientId'],
             'scheduled_at' => $validated['scheduledAt'],
@@ -149,7 +162,7 @@ class Appointments extends Component
             'notes' => $validated['notes'] ?: null,
         ];
 
-        if ($this->editingAppointmentId === null) {
+        if ($existingAppointment === null) {
             $appointment = Appointment::create([
                 'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
                 ...$attributes,
@@ -158,8 +171,32 @@ class Appointments extends Component
             session()->flash('status', "Appointment {$appointment->appointment_code} was created.");
         } else {
             $existingAppointment->update($attributes);
+            $appointment = $existingAppointment;
 
             session()->flash('status', 'Appointment details were updated.');
+        }
+
+        if ($duplicateMatch !== null) {
+            $staffRecipients = User::query()
+                ->where('role', User::ROLE_CLINIC_STAFF)
+                ->where('approval_status', User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->get();
+
+            Notification::send($staffRecipients, new AppointmentDuplicateDetected(
+                patientName: $appointment->patient->full_name,
+                patientNumber: $appointment->patient->patient_number,
+                scheduledAt: $appointment->scheduled_at->format('M j, Y g:i A'),
+                newAppointmentCode: $appointment->appointment_code,
+                existingAppointmentCode: $duplicateMatch['appointment']->appointment_code,
+                matchScore: $duplicateMatch['match_score'],
+                patientId: $appointment->patient_id,
+            ));
+
+            session()->flash(
+                'status',
+                "A possible duplicate was detected (match score: {$duplicateMatch['match_score']}/100); active clinic staff were notified.",
+            );
         }
 
         $this->resetForm();

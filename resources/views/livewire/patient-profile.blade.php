@@ -12,10 +12,6 @@
             <a class="small-outline-button" href="{{ route('patients') }}">Back to Patients</a>
         </div>
 
-        @if (app()->environment('local', 'testing'))
-            <p class="clinical-notice" role="note">Demo/testing mode: use synthetic records only. Consent entries here are test records, not electronic signatures.</p>
-        @endif
-
         @if (session()->has('status'))
             <p class="clinical-notice" role="status">{{ session('status') }}</p>
         @endif
@@ -35,7 +31,8 @@
                     height="160"
                     alt="QR code for patient {{ $profilePatient->patient_number }}"
                 >
-                <p>This QR opens the public check-in form, where new and returning patients can submit their information without signing in.</p>
+                <p>This signed QR opens a check-in form with this patient’s saved details prefilled. Patients may update contact details for the visit; clinic staff review the submission before queue registration.</p>
+                <p class="text-xs text-slate-500">Share this patient-specific link only with the patient.</p>
                 <div class="clinical-form-grid">
                     <div><strong>Date of birth</strong><p>{{ $profilePatient->date_of_birth?->format('M j, Y') ?? 'Not recorded' }}</p></div>
                     <div><strong>Gender</strong><p>{{ $profilePatient->gender ?? 'Not recorded' }}</p></div>
@@ -63,7 +60,7 @@
             <div class="panel-heading">
                 <div>
                     <strong>Vaccination records</strong>
-                    <small>Record and review synthetic vaccination data in this test environment.</small>
+                    <small>Add and review vaccination records linked to this patient.</small>
                 </div>
                 <span class="record-count">{{ $profilePatient->vaccinations->count() }} records</span>
             </div>
@@ -119,19 +116,23 @@
             <div class="panel-heading">
                 <div>
                     <strong>Consent decision history</strong>
-                    <small>Prototype tracking only; no signed document or legally binding signature is captured.</small>
+                    <small>Record the consent topic, decision, time, and responsible staff member.</small>
                 </div>
                 <span class="record-count">{{ $profilePatient->consents->count() }} records</span>
             </div>
+            <p class="px-5 pt-4 text-xs leading-5 text-slate-500">This history records the documented decision; it does not store a signed document.</p>
             <form class="clinical-form" wire:submit="recordConsent">
                 <div class="clinical-form-grid">
                     <label>Consent type
-                        <input type="text" wire:model="consentType" maxlength="150" required>
+                        <select wire:model="consentType" required>
+                            <option value="">Select a consent topic</option>
+                            <option value="Treatment">Treatment</option>
+                            <option value="Privacy notice">Privacy notice</option>
+                            <option value="Telehealth">Telehealth</option>
+                            <option value="Release of information">Release of information</option>
+                            <option value="Other">Other</option>
+                        </select>
                         @error('consentType') <small class="clinical-error">{{ $message }}</small> @enderror
-                    </label>
-                    <label>Form version
-                        <input type="text" wire:model="consentVersion" maxlength="50" required>
-                        @error('consentVersion') <small class="clinical-error">{{ $message }}</small> @enderror
                     </label>
                     <label>Decision
                         <select wire:model="consentStatus" required>
@@ -154,16 +155,23 @@
                     <button class="primary-button" type="submit">Record consent decision</button>
                 </div>
             </form>
-            <div class="clinical-form">
+            <div class="consent-history-list">
                 @forelse ($profilePatient->consents as $consent)
-                    <p wire:key="consent-{{ $consent->id }}">
-                        <strong>{{ $consent->consent_type }}</strong>
-                        · {{ ucfirst($consent->status) }}
-                        · Version {{ $consent->form_version }}
-                        · {{ $consent->recorded_at->format('M j, Y g:i A') }}
-                        · Recorded by {{ $consent->recordedBy?->name ?? 'Demo/system' }}
-                        {{ $consent->notes ? ' · '.$consent->notes : '' }}
-                    </p>
+                    <article wire:key="consent-{{ $consent->id }}" class="consent-history-entry">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <strong>{{ $consent->consent_type }}</strong>
+                            <span @class([
+                                'consent-decision',
+                                'consent-granted' => $consent->status === 'granted',
+                                'consent-declined' => $consent->status === 'declined',
+                                'consent-revoked' => $consent->status === 'revoked',
+                            ])>{{ ucfirst($consent->status) }}</span>
+                        </div>
+                        <p>{{ $consent->recorded_at->format('M j, Y g:i A') }} · Recorded by {{ $consent->recordedBy?->name ?? 'Staff member unavailable' }}</p>
+                        @if ($consent->notes)
+                            <p>{{ $consent->notes }}</p>
+                        @endif
+                    </article>
                 @empty
                     <p>No consent decisions recorded.</p>
                 @endforelse

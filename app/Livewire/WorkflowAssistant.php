@@ -21,6 +21,16 @@ class WorkflowAssistant extends Component
     public ?string $destinationRoute = null;
 
     /**
+     * @var list<array{
+     *     question: string,
+     *     answer: string,
+     *     destination_route: ?string,
+     *     scheduled_appointments: list<array{name: string, time: string, appointment_type: string}>
+     * }>
+     */
+    public array $conversation = [];
+
+    /**
      * @var list<array{name: string, time: string, appointment_type: string}>
      */
     public array $scheduledAppointments = [];
@@ -39,13 +49,14 @@ class WorkflowAssistant extends Component
         $validated = $this->validate([
             'question' => ['required', 'string', 'max:200'],
         ]);
-        $intent = app(WorkflowIntentClassifier::class)->classify($validated['question']);
+        $question = $validated['question'];
+        $intent = app(WorkflowIntentClassifier::class)->classify($question);
         $destination = $this->destinationFor($intent);
         $this->scheduledAppointments = [];
 
         if (auth()->user()->isClinicStaff()
             && $intent === 'appointments_queue'
-            && ($scheduleWindow = $this->scheduleWindow($validated['question'])) !== null) {
+            && ($scheduleWindow = $this->scheduleWindow($question)) !== null) {
             $appointments = Appointment::query()
                 ->with('patient:id,first_name,middle_name,last_name')
                 ->where('scheduled_at', '>=', $scheduleWindow['start'])
@@ -66,6 +77,8 @@ class WorkflowAssistant extends Component
                 ? "There are no scheduled appointments {$scheduleWindow['date_label']} from {$scheduleWindow['start']->format('g:i A')} to {$scheduleWindow['end']->format('g:i A')}."
                 : "Appointments scheduled {$scheduleWindow['date_label']} from {$scheduleWindow['start']->format('g:i A')} to {$scheduleWindow['end']->format('g:i A')}:";
             $this->destinationRoute = 'appointments';
+            $this->appendConversation($question);
+            $this->question = '';
 
             return;
         }
@@ -78,12 +91,16 @@ class WorkflowAssistant extends Component
                 default => 'Try asking about patient check-in, patient records, appointments and queue, or prescription records.',
             };
             $this->destinationRoute = null;
+            $this->appendConversation($question);
+            $this->question = '';
 
             return;
         }
 
         $this->answer = $destination['answer'];
         $this->destinationRoute = $destination['route'];
+        $this->appendConversation($question);
+        $this->question = '';
     }
 
     public function toggle(): void
@@ -102,6 +119,13 @@ class WorkflowAssistant extends Component
     {
         $this->question = $question;
         $this->ask();
+    }
+
+    public function startNewConversation(): void
+    {
+        $this->authorizeWorkspace();
+        $this->reset('question', 'answer', 'destinationRoute', 'scheduledAppointments', 'conversation');
+        $this->resetValidation();
     }
 
     /**
@@ -201,6 +225,17 @@ class WorkflowAssistant extends Component
         );
     }
 
+    private function appendConversation(string $question): void
+    {
+        $this->conversation[] = [
+            'question' => $question,
+            'answer' => $this->answer,
+            'destination_route' => $this->destinationRoute,
+            'scheduled_appointments' => $this->scheduledAppointments,
+        ];
+        $this->conversation = array_slice($this->conversation, -10);
+    }
+
     public function render(): View
     {
         $this->authorizeWorkspace();
@@ -218,8 +253,22 @@ class WorkflowAssistant extends Component
                 'dashboard' => ['url' => route('dashboard'), 'label' => 'Clinic overview'],
             ];
 
+        $suggestions = auth()->user()->isAdmin()
+            ? [
+                ['icon' => '♙', 'title' => 'User accounts', 'detail' => 'Review staff access', 'question' => 'How do I approve an account?'],
+                ['icon' => '▦', 'title' => 'Clinic overview', 'detail' => 'View clinic activity', 'question' => 'Where is the clinic overview?'],
+            ]
+            : [
+                ['icon' => '↪', 'title' => 'Patient check-in', 'detail' => 'Review and register check-ins', 'question' => 'Where do I review patient check-ins?'],
+                ['icon' => '♙', 'title' => 'Patient records', 'detail' => 'Find and update records', 'question' => 'Where can I search patient records?'],
+                ['icon' => '▣', 'title' => 'Appointments & queue', 'detail' => 'Schedule and monitor visits', 'question' => 'Where do I find appointments and queue?'],
+                ['icon' => 'Rx', 'title' => 'Prescription records', 'detail' => 'Open patient prescriptions', 'question' => 'Where can I find prescriptions?'],
+                ['icon' => '◷', 'title' => 'Today’s appointments', 'detail' => 'Check a time window', 'question' => 'Who is scheduled between 12 PM and 1 PM today?'],
+            ];
+
         return view('livewire.workflow-assistant', [
-            'destination' => $destinations[$this->destinationRoute] ?? null,
+            'destinations' => $destinations,
+            'suggestions' => $suggestions,
         ]);
     }
 }

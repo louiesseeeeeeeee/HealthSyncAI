@@ -47,6 +47,10 @@
 
         @stack('modals')
 
+        @auth
+            <livewire:user-presence />
+        @endauth
+
         @livewireScripts
     </body>
 </html>

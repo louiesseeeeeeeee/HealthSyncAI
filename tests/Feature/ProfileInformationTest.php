@@ -2,6 +2,7 @@
 
 use App\Livewire\AccountProfile;
 use App\Livewire\AdminUsers;
+use App\Livewire\UserPresence;
 use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Notifications\AccountProfileChangeDecisionNotification;
@@ -98,9 +99,43 @@ test('the profile page uses the approval-aware account editor', function () {
         ->assertSee('require administrator approval')
         ->assertSee('Edit profile')
         ->assertSee('Close')
-        ->assertSee('destructive-action')
+        ->assertSee('workspace-role-badge')
+        ->assertDontSee('Account status:')
         ->assertSee('world-citi-colleges-logo.png')
         ->assertSee('href="'.route('dashboard').'"', false);
+});
+
+it('shows administrators a timestamped list of recently active clinic users', function () {
+    $this->travelTo('2026-12-06 09:00:00');
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $activeStaff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'last_seen_at' => now()->subSeconds(30),
+    ]);
+    $inactiveStaff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'last_seen_at' => now()->subMinutes(3),
+    ]);
+
+    Livewire::actingAs($admin)->test(AdminUsers::class)
+        ->assertSee('Currently active')
+        ->assertSee($activeStaff->name)
+        ->assertSee($activeStaff->last_seen_at->format('M j, Y g:i:s A'))
+        ->assertDontSee($inactiveStaff->last_seen_at->format('M j, Y g:i:s A'));
+});
+
+it('refreshes the signed-in clinic user presence heartbeat', function () {
+    $this->travelTo('2026-12-06 09:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+
+    Livewire::actingAs($staff)->test(UserPresence::class)
+        ->call('heartbeat')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseHas('users', [
+        'id' => $staff->id,
+        'last_seen_at' => '2026-12-06 09:00:00',
+    ]);
 });
 
 test('clinic staff profile updates wait for administrator approval and preserve their role', function () {

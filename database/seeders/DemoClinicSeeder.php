@@ -17,6 +17,10 @@ class DemoClinicSeeder extends Seeder
      */
     public function run(): void
     {
+        if (config('app.env') === 'production') {
+            return;
+        }
+
         $demoPatients = [
             [
                 'patient_number' => 'PAT-1001',

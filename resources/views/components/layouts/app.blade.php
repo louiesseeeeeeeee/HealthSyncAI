@@ -17,6 +17,10 @@
     >
         {{ $slot }}
 
+        @auth
+            <livewire:user-presence />
+        @endauth
+
         @livewireScripts
     </body>
 </html>

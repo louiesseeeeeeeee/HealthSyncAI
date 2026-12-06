@@ -2,10 +2,12 @@
 
 use App\Livewire\Appointments;
 use App\Livewire\CheckIns;
+use App\Livewire\UserPresence;
 use App\Models\Appointment;
 use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\User;
+use App\Notifications\AppointmentDuplicateDetected;
 use App\Notifications\PatientQueueTurnNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -180,6 +182,76 @@ it('prevents clinic staff from overbooking a full appointment slot', function ()
         ->assertSee('That date and time is full or unavailable.');
 
     $this->assertDatabaseCount('appointments', 4);
+});
+
+it('flags an exact patient and time duplicate and notifies active clinic staff', function () {
+    $this->travelTo('2026-12-07 07:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $otherStaff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $patient = Patient::factory()->create();
+    $existingAppointment = Appointment::factory()->for($patient)->create([
+        'appointment_code' => 'APT-EXISTING',
+        'scheduled_at' => '2026-12-07 09:00:00',
+        'provider' => 'Clinic Staff',
+        'appointment_type' => 'General Medical',
+        'status' => 'scheduled',
+    ]);
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->call('openForm')
+        ->set('patientId', $patient->id)
+        ->set('scheduledAt', '2026-12-07T09:00')
+        ->set('provider', 'Clinic Staff')
+        ->set('appointmentType', 'General Medical')
+        ->call('saveAppointment')
+        ->assertHasNoErrors()
+        ->assertSee('possible duplicate')
+        ->assertSee('staff were notified');
+
+    $newAppointment = Appointment::query()->where('appointment_code', '!=', $existingAppointment->appointment_code)->firstOrFail();
+    expect($newAppointment->scheduled_at->toDateTimeString())->toBe('2026-12-07 09:00:00');
+
+    foreach ([$staff, $otherStaff] as $recipient) {
+        $notification = $recipient->notifications()->firstOrFail();
+        expect($notification->type)->toBe(AppointmentDuplicateDetected::class)
+            ->and($notification->data['match_score'])->toBe(100)
+            ->and($notification->data['existing_appointment_code'])->toBe('APT-EXISTING');
+    }
+
+    expect($admin->notifications()->exists())->toBeFalse();
+
+    Livewire::actingAs($otherStaff)->test(UserPresence::class)
+        ->assertSee('AI appointment duplicate check')
+        ->call('dismissNotification', $notification->id)
+        ->assertDontSee('AI appointment duplicate check');
+
+    expect($otherStaff->notifications()->whereNotNull('read_at')->exists())->toBeTrue();
+});
+
+it('does not flag different patients booked at the same available time as duplicates', function () {
+    $this->travelTo('2026-12-07 07:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $existingPatient = Patient::factory()->create();
+    $newPatient = Patient::factory()->create();
+    Appointment::factory()->for($existingPatient)->create([
+        'scheduled_at' => '2026-12-07 09:00:00',
+        'status' => 'scheduled',
+    ]);
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->call('openForm')
+        ->set('patientId', $newPatient->id)
+        ->set('scheduledAt', '2026-12-07T09:00')
+        ->set('provider', 'Clinic Staff')
+        ->set('appointmentType', 'General Medical')
+        ->call('saveAppointment')
+        ->assertHasNoErrors()
+        ->assertSee('was created')
+        ->assertDontSee('possible duplicate');
+
+    expect(Appointment::query()->count())->toBe(2)
+        ->and($staff->notifications()->count())->toBe(0);
 });
 
 it('emails a signed visit-status link when clinic staff call a patient in the queue', function () {

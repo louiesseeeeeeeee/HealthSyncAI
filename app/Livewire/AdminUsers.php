@@ -288,6 +288,13 @@ class AdminUsers extends Component
                 ->orderByRaw("CASE WHEN approval_status = 'pending' THEN 0 ELSE 1 END")
                 ->orderBy('name')
                 ->paginate(15),
+            'activeUsers' => User::query()
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_ADMIN])
+                ->where('approval_status', User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->where('last_seen_at', '>=', now()->subMinutes(2))
+                ->orderByDesc('last_seen_at')
+                ->get(['id', 'name', 'role', 'last_seen_at']),
             'pendingCount' => User::query()
                 ->where('role', User::ROLE_CLINIC_STAFF)
                 ->where('approval_status', User::APPROVAL_PENDING)

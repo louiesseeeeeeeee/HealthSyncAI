@@ -252,7 +252,7 @@ class Patients extends Component
                 Rule::unique('patients', 'patient_number')->ignore($this->editingPatientId),
             ],
             'firstName' => ['required', 'string', 'max:100'],
-            'middleName' => ['required', 'string', 'max:100'],
+            'middleName' => [$this->editingPatientId === null ? 'required' : 'nullable', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
             'dateOfBirth' => ['nullable', 'date', 'before_or_equal:today'],
             'genderInput' => ['nullable', Rule::in(['Female', 'Male', 'Other'])],
@@ -284,7 +284,7 @@ class Patients extends Component
         ]);
 
         $firstName = trim($validated['firstName']);
-        $middleName = trim($validated['middleName']);
+        $middleName = trim($validated['middleName'] ?? '');
         $lastName = trim($validated['lastName']);
 
         if ($validated['dateOfBirth'] !== null && $validated['dateOfBirth'] !== '') {

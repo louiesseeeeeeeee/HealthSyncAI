@@ -158,13 +158,16 @@
 
             @if ($notifications->isNotEmpty())
                 <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <h2 class="text-lg font-semibold text-slate-900">Account messages</h2>
+                    <h2 class="text-lg font-semibold text-slate-900">Messages &amp; alerts</h2>
                     <div class="mt-4 space-y-3">
                         @foreach ($notifications as $notification)
                             <article wire:key="notification-{{ $notification->id }}" class="rounded-xl bg-slate-50 p-4">
-                                <p class="text-sm font-semibold text-slate-900">Application {{ $notification->data['decision'] ?? 'update' }}</p>
+                                <p class="text-sm font-semibold text-slate-900">{{ $notification->data['title'] ?? 'Application '.($notification->data['decision'] ?? 'update') }}</p>
                                 <p class="mt-1 text-sm leading-6 text-slate-600">{{ $notification->data['message'] ?? '' }}</p>
                                 <p class="mt-2 text-xs text-slate-400">{{ $notification->created_at->diffForHumans() }}</p>
+                                @if (($notification->data['type'] ?? null) === 'appointment_duplicate' && auth()->user()->isClinicStaff())
+                                    <a class="mt-3 inline-block text-sm font-semibold text-blue-700" href="{{ route('appointments') }}">Review appointments →</a>
+                                @endif
                             </article>
                         @endforeach
                     </div>

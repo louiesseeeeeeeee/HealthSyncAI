@@ -69,10 +69,20 @@ class PatientCheckInController extends Controller
     private function submit(Request $request, AppointmentAvailability $availability, ?Patient $patient = null): RedirectResponse
     {
         $isOnlineAppointment = $request->input('visit_type') === 'online_appointment';
+
+        if ($patient !== null) {
+            $request->merge([
+                'first_name' => $patient->first_name,
+                'middle_name' => $patient->middle_name,
+                'last_name' => $patient->last_name,
+                'date_of_birth' => $patient->date_of_birth?->toDateString(),
+            ]);
+        }
+
         $validated = $request->validate([
-            'first_name' => ['required', 'string', 'max:100'],
-            'middle_name' => ['required', 'string', 'max:100'],
-            'last_name' => ['required', 'string', 'max:100'],
+            'first_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
+            'middle_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
+            'last_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'email', 'max:255'],
@@ -99,9 +109,20 @@ class PatientCheckInController extends Controller
             'oxygen_saturation' => ['nullable', 'numeric', 'min:50', 'max:100'],
         ]);
 
-        $validated['first_name'] = trim($validated['first_name']);
-        $validated['middle_name'] = trim($validated['middle_name']);
-        $validated['last_name'] = trim($validated['last_name']);
+        if ($patient !== null) {
+            $validated = array_replace($validated, [
+                'first_name' => $patient->first_name,
+                'middle_name' => $patient->middle_name,
+                'last_name' => $patient->last_name,
+                'date_of_birth' => $patient->date_of_birth?->toDateString(),
+            ]);
+            unset($validated['existing_patient_number']);
+        } else {
+            $validated['first_name'] = trim($validated['first_name']);
+            $validated['middle_name'] = trim($validated['middle_name']);
+            $validated['last_name'] = trim($validated['last_name']);
+        }
+
         $visitType = $validated['visit_type'] ?? 'walk_in';
         $requestedAt = null;
 

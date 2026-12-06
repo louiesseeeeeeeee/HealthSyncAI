@@ -1,8 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex min-w-0 items-center gap-3">
-                <x-wcc-logo image-class="h-10 w-auto sm:h-12" />
+            <div class="flex min-w-0 items-center">
                 <h2 class="font-semibold text-xl text-gray-800 leading-tight">
                     {{ __('Edit profile') }}
                 </h2>
@@ -10,7 +9,7 @@
             <a
                 href="{{ route('dashboard') }}"
                 aria-label="Close profile and return to the home dashboard"
-                class="destructive-action inline-flex min-h-11 w-full items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 sm:w-auto"
+                class="profile-close-button inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
                 Close
             </a>
@@ -19,10 +18,9 @@
 
     <div>
         <div class="max-w-7xl mx-auto py-10 sm:px-6 lg:px-8">
-            <section class="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p class="text-sm font-semibold text-slate-500">WORKSPACE ACCESS</p>
-                <p class="mt-2 text-lg font-semibold text-slate-900">{{ auth()->user()->roleLabel() }}</p>
-                <p class="mt-1 text-sm text-slate-600">Account status: {{ auth()->user()->approval_status }}{{ auth()->user()->is_active ? '' : ' · inactive' }}</p>
+            <section class="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Workspace access</p>
+                <span class="workspace-role-badge">{{ auth()->user()->roleLabel() }}</span>
                 @if (auth()->user()->isClinicStaff())
                     <p class="mt-1 text-xs text-slate-500">Your role can only be changed by an administrator.</p>
                 @endif

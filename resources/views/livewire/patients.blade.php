@@ -20,10 +20,6 @@
             </div>
         </div>
 
-        @if (app()->environment('local', 'testing'))
-            <p class="clinical-notice" role="note">Demo/testing mode: use synthetic records only. Do not enter real patient information.</p>
-        @endif
-
         @if (session()->has('status'))
             <p class="clinical-notice" role="status">{{ session('status') }}</p>
         @endif
@@ -48,7 +44,7 @@
                             @error('firstName') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Middle name
-                            <input type="text" wire:model="middleName" required maxlength="100">
+                            <input type="text" wire:model="middleName" @required($editingPatientId === null) maxlength="100">
                             @error('middleName') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Last name

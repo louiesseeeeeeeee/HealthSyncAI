@@ -42,6 +42,31 @@
             @endforeach
         </section>
 
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" wire:poll.30s>
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div>
+                    <h2 class="font-semibold text-slate-900">Currently active</h2>
+                    <p class="mt-1 text-sm text-slate-500">Approved clinic staff and administrators seen within the last 2 minutes. Updates every 30 seconds.</p>
+                </div>
+                <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{{ $activeUsers->count() }} active</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+                @forelse ($activeUsers as $activeUser)
+                    <article wire:key="active-user-{{ $activeUser->id }}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                        <div>
+                            <p class="font-medium text-slate-900">{{ $activeUser->name }}</p>
+                            <p class="text-sm text-slate-500">{{ $activeUser->roleLabel() }}</p>
+                        </div>
+                        <time class="text-sm text-slate-500" datetime="{{ $activeUser->last_seen_at->toIso8601String() }}">
+                            Active · {{ $activeUser->last_seen_at->format('M j, Y g:i:s A') }}
+                        </time>
+                    </article>
+                @empty
+                    <p class="px-5 py-6 text-sm text-slate-500">No staff or administrators have an active session right now.</p>
+                @endforelse
+            </div>
+        </section>
+
         <section class="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
             <div class="border-b border-amber-100 px-5 py-4">
                 <h2 class="font-semibold text-slate-900">Profile change requests</h2>

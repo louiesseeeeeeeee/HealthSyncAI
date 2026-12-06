@@ -28,8 +28,6 @@ class PatientProfile extends Component
 
     public string $consentType = '';
 
-    public string $consentVersion = 'demo-1';
-
     public string $consentStatus = 'granted';
 
     public string $consentRecordedAt = '';
@@ -71,8 +69,13 @@ class PatientProfile extends Component
     public function recordConsent(): void
     {
         $validated = $this->validate([
-            'consentType' => ['required', 'string', 'max:150'],
-            'consentVersion' => ['required', 'string', 'max:50'],
+            'consentType' => ['required', Rule::in([
+                'Treatment',
+                'Privacy notice',
+                'Telehealth',
+                'Release of information',
+                'Other',
+            ])],
             'consentStatus' => ['required', Rule::in(['granted', 'declined', 'revoked'])],
             'consentRecordedAt' => ['required', 'date'],
             'consentNotes' => ['nullable', 'string', 'max:5000'],
@@ -80,7 +83,6 @@ class PatientProfile extends Component
 
         $this->patient->consents()->create([
             'consent_type' => $validated['consentType'],
-            'form_version' => $validated['consentVersion'],
             'status' => $validated['consentStatus'],
             'recorded_at' => $validated['consentRecordedAt'],
             'recorded_by_user_id' => auth()->id(),
@@ -118,7 +120,6 @@ class PatientProfile extends Component
     private function resetConsentForm(): void
     {
         $this->reset('consentType', 'consentNotes');
-        $this->consentVersion = 'demo-1';
         $this->consentStatus = 'granted';
         $this->consentRecordedAt = now()->format('Y-m-d\TH:i');
         $this->resetValidation();

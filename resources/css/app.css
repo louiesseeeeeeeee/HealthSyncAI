@@ -3449,6 +3449,603 @@ textarea {
     }
 }
 
+.profile-close-button {
+    text-decoration: none;
+}
+
+.workspace-role-badge {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    background: #eff6ff;
+    padding: 5px 11px;
+    color: #1e40af;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.consent-history-list {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+}
+
+.consent-history-entry {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    padding: 13px 15px;
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.consent-history-entry strong {
+    color: #1e293b;
+}
+
+.consent-history-entry p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.consent-decision {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.consent-granted {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.consent-declined {
+    background: #fff7ed;
+    color: #b45309;
+}
+
+.consent-revoked {
+    background: #fff1f2;
+    color: #be123c;
+}
+
+.healthsync-dashboard .workflow-assistant-widget {
+    right: 20px;
+    bottom: 20px;
+}
+
+.healthsync-dashboard .workflow-assistant-widget .workflow-assistant {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 16px;
+    width: min(560px, calc(100vw - 40px));
+    height: min(700px, calc(100vh - 112px));
+    max-height: min(700px, calc(100vh - 112px));
+    min-height: 360px;
+    overflow: hidden;
+    border: 1px solid #334155;
+    border-radius: 20px;
+    background: #101827;
+    padding: 20px;
+    color: #f8fafc;
+    box-shadow: 0 20px 60px rgba(2, 6, 23, .42);
+}
+
+.healthsync-dashboard .workflow-assistant-header {
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid #273449;
+    padding-bottom: 14px;
+}
+
+.healthsync-dashboard .workflow-assistant-heading {
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+}
+
+.healthsync-dashboard .workflow-assistant-mark {
+    border: 1px solid #3b82f6;
+    border-radius: 12px;
+    background: #1d3557;
+    color: #bfdbfe;
+}
+
+.healthsync-dashboard .workflow-assistant-heading p {
+    color: #93c5fd;
+    font-size: 10px;
+}
+
+.healthsync-dashboard .workflow-assistant-heading h2 {
+    color: #f8fafc;
+    font-size: 17px;
+    line-height: 1.35;
+}
+
+.healthsync-dashboard .workflow-assistant-heading small {
+    color: #94a3b8;
+    line-height: 1.45;
+}
+
+.healthsync-dashboard .workflow-assistant-header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.healthsync-dashboard .workflow-assistant-close,
+.healthsync-dashboard .workflow-assistant-reset {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #182437;
+    color: #e2e8f0;
+    font-size: 21px;
+    cursor: pointer;
+}
+
+.healthsync-dashboard .workflow-assistant-reset {
+    font-size: 20px;
+}
+
+.healthsync-dashboard .workflow-assistant-close:hover,
+.healthsync-dashboard .workflow-assistant-reset:hover {
+    border-color: #64748b;
+    background: #243248;
+}
+
+.healthsync-dashboard .workflow-assistant-chat {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 3px 8px;
+}
+
+.healthsync-dashboard .workflow-assistant-message {
+    display: flex;
+    max-width: 92%;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid #2d3b50;
+    border-radius: 14px;
+    background: #182437;
+    padding: 12px 14px;
+}
+
+.healthsync-dashboard .workflow-assistant-message p {
+    margin: 0;
+    color: #e2e8f0;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.healthsync-dashboard .workflow-assistant-message-mark {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    place-items: center;
+    border-radius: 8px;
+    background: #1d3557;
+    color: #bfdbfe;
+    font-size: 13px;
+}
+
+.healthsync-dashboard .workflow-assistant-turn {
+    display: grid;
+    gap: 12px;
+}
+
+.healthsync-dashboard .workflow-assistant-message.user-message {
+    align-self: flex-end;
+    border-color: #315d96;
+    background: #1c3e68;
+}
+
+.healthsync-dashboard .workflow-assistant-message.assistant-message {
+    align-self: flex-start;
+}
+
+.healthsync-dashboard .workflow-assistant-menu {
+    display: grid;
+    gap: 10px;
+}
+
+.healthsync-dashboard .workflow-assistant-section-label {
+    margin: 0;
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.healthsync-dashboard .workflow-assistant-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.healthsync-dashboard .workflow-assistant-card {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: 34px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #2d3b50;
+    border-radius: 12px;
+    background: #182437;
+    padding: 12px;
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, transform .15s;
+}
+
+.healthsync-dashboard .workflow-assistant-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+}
+
+.healthsync-dashboard .workflow-assistant-card:hover {
+    transform: translateY(-1px);
+    border-color: #5684bb;
+    background: #203047;
+}
+
+.healthsync-dashboard .workflow-assistant-card-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 10px;
+    background: #233d5f;
+    color: #bfdbfe;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.healthsync-dashboard .workflow-assistant-card strong,
+.healthsync-dashboard .workflow-assistant-card small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.healthsync-dashboard .workflow-assistant-card strong {
+    color: #f8fafc;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.healthsync-dashboard .workflow-assistant-card small {
+    margin-top: 3px;
+    color: #94a3b8;
+    font-size: 10px;
+    line-height: 1.4;
+}
+
+.healthsync-dashboard .workflow-assistant-card-arrow {
+    color: #94a3b8;
+    font-size: 15px;
+}
+
+.healthsync-dashboard .workflow-assistant-appointments {
+    display: grid;
+    gap: 7px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.healthsync-dashboard .workflow-assistant-appointments li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    border: 1px solid #34445a;
+    border-radius: 9px;
+    background: #111d2d;
+    padding: 9px 10px;
+    color: #cbd5e1;
+    font-size: 11px;
+}
+
+.healthsync-dashboard .workflow-assistant-appointments strong {
+    color: #bfdbfe;
+    white-space: nowrap;
+}
+
+.healthsync-dashboard .workflow-assistant-appointments span {
+    overflow-wrap: anywhere;
+}
+
+.healthsync-dashboard .workflow-assistant-open-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    border: 1px solid #3b82f6;
+    border-radius: 9px;
+    background: #1d3557;
+    padding: 9px 12px;
+    color: #dbeafe;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.healthsync-dashboard .workflow-assistant-open-link:hover {
+    background: #264970;
+}
+
+.healthsync-dashboard .workflow-assistant-form {
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    background: #182437;
+    padding: 6px;
+}
+
+.healthsync-dashboard .workflow-assistant-form input {
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font-size: 13px;
+}
+
+.healthsync-dashboard .workflow-assistant-form input::placeholder {
+    color: #94a3b8;
+}
+
+.healthsync-dashboard .workflow-assistant-form input:focus {
+    border: 0;
+    outline: none;
+    box-shadow: none;
+}
+
+.healthsync-dashboard .workflow-assistant-form button {
+    display: grid;
+    min-width: 42px;
+    min-height: 42px;
+    place-items: center;
+    border-radius: 11px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 20px;
+}
+
+.healthsync-dashboard .workflow-assistant-form button:hover {
+    background: #1d4ed8;
+}
+
+.healthsync-dashboard .workflow-assistant-note {
+    color: #94a3b8;
+    font-size: 10px;
+    line-height: 1.4;
+    text-align: center;
+}
+
+.healthsync-dashboard .workflow-assistant-error {
+    color: #fca5a5;
+}
+
+.healthsync-dashboard .workflow-assistant-close:focus-visible,
+.healthsync-dashboard .workflow-assistant-reset:focus-visible,
+.healthsync-dashboard .workflow-assistant-card:focus-visible,
+.healthsync-dashboard .workflow-assistant-form button:focus-visible {
+    outline: 3px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+    .healthsync-dashboard .workflow-assistant-widget {
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
+    }
+
+    .healthsync-dashboard .workflow-assistant-widget .workflow-assistant {
+        width: min(560px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+        height: min(700px, calc(100vh - 100px));
+        max-height: min(700px, calc(100vh - 100px));
+    }
+
+    .healthsync-dashboard .clinical-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 520px) {
+    .healthsync-dashboard .workflow-assistant-widget .workflow-assistant {
+        height: min(700px, calc(100vh - 92px));
+        max-height: min(700px, calc(100vh - 92px));
+        min-height: 320px;
+        padding: 15px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-heading h2 {
+        font-size: 15px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-heading small {
+        font-size: 10px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-card {
+        grid-template-columns: 30px minmax(0, 1fr) 12px;
+        gap: 7px;
+        padding: 10px 8px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-card-icon {
+        width: 30px;
+        height: 30px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-card strong {
+        font-size: 11px;
+    }
+
+    .healthsync-dashboard .workflow-assistant-card small {
+        font-size: 9px;
+    }
+
+    .healthsync-dashboard .calendar-event {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "time status"
+            "details edit";
+        align-items: center;
+        gap: 10px;
+    }
+
+    .healthsync-dashboard .calendar-event > strong {
+        grid-area: time;
+        width: auto;
+    }
+
+    .healthsync-dashboard .calendar-event > div {
+        grid-area: details;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .healthsync-dashboard .calendar-event > .status-pill {
+        grid-area: status;
+        justify-self: end;
+        grid-row: auto;
+    }
+
+    .healthsync-dashboard .calendar-event > .small-outline-button {
+        grid-area: edit;
+        justify-self: end;
+        grid-row: auto;
+    }
+}
+
+@supports (height: 100dvh) {
+    @media (max-width: 760px) {
+        .healthsync-dashboard .workflow-assistant-widget .workflow-assistant {
+            height: min(700px, calc(100dvh - 100px));
+            max-height: min(700px, calc(100dvh - 100px));
+        }
+    }
+
+    @media (max-width: 520px) {
+        .healthsync-dashboard .workflow-assistant-widget .workflow-assistant {
+            height: min(700px, calc(100dvh - 92px));
+            max-height: min(700px, calc(100dvh - 92px));
+        }
+    }
+}
+
+.staff-live-alerts {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 1200;
+    display: grid;
+    width: min(440px, calc(100vw - 40px));
+    gap: 10px;
+}
+
+.staff-live-alert {
+    border: 1px solid #bfdbfe;
+    border-radius: 14px;
+    background: #fff;
+    padding: 14px 16px;
+    color: #334155;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .2);
+}
+
+.staff-live-alert-heading,
+.staff-live-alert-footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.staff-live-alert-heading strong {
+    color: #1e3a5f;
+    font-size: 13px;
+}
+
+.staff-live-alert-heading button {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    place-items: center;
+    margin: -5px -7px 0 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748b;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.staff-live-alert-heading button:hover {
+    background: #eff6ff;
+    color: #1e3a5f;
+}
+
+.staff-live-alert > p {
+    margin: 8px 0 12px;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.staff-live-alert-footer {
+    align-items: center;
+    color: #64748b;
+    font-size: 10px;
+}
+
+.staff-live-alert-footer a {
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.staff-live-alert-footer a:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 520px) {
+    .staff-live-alerts {
+        top: 10px;
+        right: 10px;
+        width: calc(100vw - 20px);
+    }
+
+    .healthsync-dashboard .workflow-assistant-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .healthsync-dashboard .workflow-assistant-card:last-child:nth-child(odd) {
+        grid-column: auto;
+    }
+}
+
 [x-cloak] {
     display: none !important;
 }

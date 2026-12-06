@@ -10,6 +10,7 @@ use App\Models\PatientConsent;
 use App\Models\PatientVaccination;
 use App\Models\User;
 use Database\Seeders\DemoClinicSeeder;
+use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 
 it('requires authentication to open patient profiles and QR codes', function () {
@@ -140,6 +141,73 @@ it('allows clinic staff to correct a patient number while preserving uniqueness'
         ->assertHasErrors(['patientNumber' => 'unique']);
 });
 
+it('allows clinic staff to edit a patient whose middle name is not recorded', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $patient = Patient::factory()->create(['middle_name' => null]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('editPatient', $patient->id)
+        ->assertSet('showForm', true)
+        ->assertSee('Edit Patient')
+        ->set('phone', '555-0199')
+        ->call('savePatient')
+        ->assertHasNoErrors();
+
+    expect($patient->fresh()->phone)->toBe('555-0199');
+});
+
+it('prefills a signed patient check-in and keeps its linked identity server controlled', function () {
+    $patient = Patient::factory()->create([
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1990-04-12',
+        'phone' => '555-0101',
+        'email' => 'jamie@example.com',
+        'address' => 'Quezon City',
+        'gender' => 'Other',
+    ]);
+    $showUrl = URL::signedRoute('check-ins.show', ['patient' => $patient]);
+
+    $this->get($showUrl)
+        ->assertOk()
+        ->assertSee('value="Jamie"', false)
+        ->assertSee('value="Rivera"', false)
+        ->assertSee('value="555-0101"', false)
+        ->assertSee('value="jamie@example.com"', false)
+        ->assertSee('value="Quezon City"', false)
+        ->assertSee('readonly', false);
+
+    $this->post(URL::signedRoute('check-ins.store', ['patient' => $patient]), [
+        'first_name' => 'Different',
+        'middle_name' => 'Tampered',
+        'last_name' => 'Identity',
+        'date_of_birth' => '1980-01-01',
+        'phone' => '555-0199',
+        'email' => 'different@example.com',
+        'address' => 'Different address',
+        'gender' => 'Male',
+        'visit_type' => 'walk_in',
+        'reason_for_visit' => 'General consultation',
+        'consent_given' => '1',
+    ])->assertRedirect();
+
+    $this->assertDatabaseHas('check_ins', [
+        'patient_id' => $patient->id,
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1990-04-12 00:00:00',
+        'phone' => '555-0199',
+        'email' => 'different@example.com',
+        'address' => 'Different address',
+        'gender' => 'Male',
+    ]);
+
+    expect($patient->fresh()->phone)->toBe('555-0101')
+        ->and($patient->fresh()->email)->toBe('jamie@example.com');
+});
+
 it('soft deletes a patient with a reason and allows clinic staff to restore the record', function () {
     $staff = User::factory()->create();
     $patient = Patient::factory()->create(['patient_number' => 'PAT-REMOVE-100']);
@@ -234,7 +302,6 @@ it('records a vaccination and a consent decision against the selected patient', 
         ->call('recordVaccination')
         ->assertHasNoErrors()
         ->set('consentType', 'Treatment')
-        ->set('consentVersion', 'demo-1')
         ->set('consentStatus', 'granted')
         ->set('consentRecordedAt', now()->format('Y-m-d\TH:i'))
         ->set('consentNotes', 'Synthetic test decision.')
@@ -252,7 +319,7 @@ it('records a vaccination and a consent decision against the selected patient', 
     $this->assertDatabaseHas('patient_consents', [
         'patient_id' => $patient->id,
         'consent_type' => 'Treatment',
-        'form_version' => 'demo-1',
+        'form_version' => null,
         'status' => 'granted',
         'notes' => 'Synthetic test decision.',
         'recorded_by_user_id' => $user->id,
@@ -269,11 +336,9 @@ it('rejects future vaccination dates and incomplete consent decisions', function
         ->call('recordVaccination')
         ->assertHasErrors(['vaccineAdministeredAt' => 'before_or_equal'])
         ->set('vaccineAdministeredAt', now()->toDateString())
-        ->set('consentVersion', '')
         ->call('recordConsent')
-        ->assertHasErrors(['consentType' => 'required', 'consentVersion' => 'required'])
+        ->assertHasErrors(['consentType' => 'required'])
         ->set('consentType', 'Treatment')
-        ->set('consentVersion', 'demo-1')
         ->set('consentStatus', 'unrecognized')
         ->set('consentRecordedAt', now()->format('Y-m-d\TH:i'))
         ->call('recordConsent')
@@ -303,7 +368,6 @@ it('escapes free-text EHR data on the patient profile', function () {
     ]);
     PatientConsent::factory()->for($patient)->create([
         'consent_type' => $dangerousText,
-        'form_version' => 'demo-1',
         'notes' => $dangerousText,
     ]);
 
@@ -335,4 +399,13 @@ it('seeds synthetic EHR examples idempotently', function () {
     expect($patient->medical_history)->toContain('DEMO ONLY');
     $this->assertDatabaseCount('patient_vaccinations', 1);
     $this->assertDatabaseCount('patient_consents', 1);
+});
+
+it('does not add demo clinic records when the application is running in production', function () {
+    config(['app.env' => 'production']);
+
+    $this->seed(DemoClinicSeeder::class);
+
+    $this->assertDatabaseCount('patients', 0);
+    $this->assertDatabaseCount('appointments', 0);
 });

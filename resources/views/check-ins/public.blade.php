@@ -14,7 +14,13 @@
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Submit your information</h1>
-            <p class="mt-3 text-sm leading-6 text-slate-600">New and returning patients can use this form. Clinic staff will review your details before adding you to the queue. Submitting this form does not register you in the queue.</p>
+            <p class="mt-3 text-sm leading-6 text-slate-600">
+                @if ($patient)
+                    Confirm your saved details and provide information for this visit. Clinic staff will review your check-in before adding you to the queue.
+                @else
+                    New and returning patients can use this form. Clinic staff will review your details before adding you to the queue. Submitting this form does not register you in the queue.
+                @endif
+            </p>
 
             @if (session('status'))
                 <p class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">{{ session('status') }}</p>
@@ -103,41 +109,41 @@
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="text-sm font-medium text-slate-700">First name
-                        <input name="first_name" value="{{ old('first_name') }}" required maxlength="100" autocomplete="given-name" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="first_name" value="{{ old('first_name', $patient?->first_name) }}" required maxlength="100" autocomplete="given-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('first_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Middle name
-                        <input name="middle_name" value="{{ old('middle_name') }}" required maxlength="100" autocomplete="additional-name" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="middle_name" value="{{ old('middle_name', $patient?->middle_name) }}" @required($patient === null) maxlength="100" autocomplete="additional-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('middle_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Last name
-                        <input name="last_name" value="{{ old('last_name') }}" required maxlength="100" autocomplete="family-name" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="last_name" value="{{ old('last_name', $patient?->last_name) }}" required maxlength="100" autocomplete="family-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('last_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Date of birth
-                        <input name="date_of_birth" type="date" value="{{ old('date_of_birth') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="date_of_birth" type="date" value="{{ old('date_of_birth', $patient?->date_of_birth?->toDateString()) }}" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('date_of_birth') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Phone
-                        <input name="phone" type="tel" value="{{ old('phone') }}" maxlength="30" autocomplete="tel" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="phone" type="tel" value="{{ old('phone', $patient?->phone) }}" maxlength="30" autocomplete="tel" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('phone') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Gender
                         <select name="gender" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                             <option value="">Not specified</option>
-                            <option value="Female" @selected(old('gender') === 'Female')>Female</option>
-                            <option value="Male" @selected(old('gender') === 'Male')>Male</option>
-                            <option value="Other" @selected(old('gender') === 'Other')>Other</option>
+                            <option value="Female" @selected(old('gender', $patient?->gender) === 'Female')>Female</option>
+                            <option value="Male" @selected(old('gender', $patient?->gender) === 'Male')>Male</option>
+                            <option value="Other" @selected(old('gender', $patient?->gender) === 'Other')>Other</option>
                         </select>
                         @error('gender') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                 </div>
                 <label class="block text-sm font-medium text-slate-700">Email <span x-show="visitType === 'online_appointment'" class="font-normal text-slate-500">(required for appointment requests)</span>
-                    <input name="email" type="email" value="{{ old('email') }}" maxlength="255" autocomplete="email" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                    <input name="email" type="email" value="{{ old('email', $patient?->email) }}" maxlength="255" autocomplete="email" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                     @error('email') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
                 <label class="block text-sm font-medium text-slate-700">Address
-                    <input name="address" value="{{ old('address') }}" maxlength="255" autocomplete="street-address" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                    <input name="address" value="{{ old('address', $patient?->address) }}" maxlength="255" autocomplete="street-address" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                     @error('address') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
                 @unless ($patient)
@@ -156,31 +162,31 @@
                     <fieldset class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <legend class="px-2 text-sm font-semibold text-slate-700">Optional measurements</legend>
                     <label class="text-sm font-medium text-slate-700">Height (cm)
-                        <input name="height_cm" type="number" step="0.1" min="30" max="250" value="{{ old('height_cm') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="height_cm" type="number" step="0.1" min="30" max="250" value="{{ old('height_cm', $patient?->height_cm) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('height_cm') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Weight (kg)
-                        <input name="weight_kg" type="number" step="0.1" min="1" max="500" value="{{ old('weight_kg') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="weight_kg" type="number" step="0.1" min="1" max="500" value="{{ old('weight_kg', $patient?->weight_kg) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('weight_kg') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Blood pressure
-                        <input name="blood_pressure" value="{{ old('blood_pressure') }}" maxlength="20" placeholder="120/80" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="blood_pressure" value="{{ old('blood_pressure', $patient?->blood_pressure) }}" maxlength="20" placeholder="120/80" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('blood_pressure') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Temperature (C)
-                        <input name="temperature_c" type="number" step="0.1" min="25" max="45" value="{{ old('temperature_c') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="temperature_c" type="number" step="0.1" min="25" max="45" value="{{ old('temperature_c', $patient?->temperature_c) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('temperature_c') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Pulse (bpm)
-                        <input name="pulse_rate" type="number" min="20" max="300" value="{{ old('pulse_rate') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="pulse_rate" type="number" min="20" max="300" value="{{ old('pulse_rate', $patient?->pulse_rate) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('pulse_rate') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Respiratory rate
-                        <input name="respiratory_rate" type="number" min="4" max="80" value="{{ old('respiratory_rate') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="respiratory_rate" type="number" min="4" max="80" value="{{ old('respiratory_rate', $patient?->respiratory_rate) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('respiratory_rate') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Oxygen saturation (%)
-                        <input name="oxygen_saturation" type="number" step="0.1" min="50" max="100" value="{{ old('oxygen_saturation') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="oxygen_saturation" type="number" step="0.1" min="50" max="100" value="{{ old('oxygen_saturation', $patient?->oxygen_saturation) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('oxygen_saturation') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     </fieldset>

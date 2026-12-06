@@ -138,7 +138,12 @@ it('does not allow account activation to bypass a rejected application', functio
 });
 
 it('accepts basic measurements on a signed public check-in and stores it pending', function () {
-    $patient = Patient::factory()->create();
+    $patient = Patient::factory()->create([
+        'first_name' => 'Jamie',
+        'middle_name' => 'Marie',
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1994-05-12',
+    ]);
     $signedUrl = URL::signedRoute('check-ins.show', ['patient' => $patient]);
 
     $this->get($signedUrl)

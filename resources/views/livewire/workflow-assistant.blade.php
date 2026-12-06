@@ -1,68 +1,98 @@
 <div class="workflow-assistant-widget">
     @if ($isOpen)
         <section id="workflow-assistant-panel" class="workflow-assistant" aria-labelledby="workflow-assistant-title">
-            <div class="workflow-assistant-header">
+            <header class="workflow-assistant-header">
                 <div class="workflow-assistant-heading">
                     <span class="workflow-assistant-mark" aria-hidden="true">✦</span>
                     <div>
-                        <p>HealthSyncAI assistant</p>
+                        <p>HealthSyncAI · Workflow assistant</p>
                         <h2 id="workflow-assistant-title">Not sure where to go?</h2>
-                        <small>Ask about a task, appointment time, or who can manage it.</small>
+                        <small>Ask about a task or jump straight to a workspace.</small>
                     </div>
                 </div>
-                <button class="workflow-assistant-close destructive-action" type="button" wire:click="close" aria-label="Close assistant">×</button>
+                <div class="workflow-assistant-header-actions">
+                    @if ($conversation !== [])
+                        <button class="workflow-assistant-reset" type="button" wire:click="startNewConversation" aria-label="Start a new conversation" title="New conversation">↻</button>
+                    @endif
+                    <button class="workflow-assistant-close" type="button" wire:click="close" aria-label="Close assistant">×</button>
+                </div>
+            </header>
+
+            <div class="workflow-assistant-chat" aria-live="polite">
+                @if ($conversation === [])
+                    <div class="workflow-assistant-message assistant-message">
+                        <span class="workflow-assistant-message-mark" aria-hidden="true">✦</span>
+                        <p>Hello, {{ auth()->user()->first_name ?: auth()->user()->name }}. I can help you find the right clinic workflow.</p>
+                    </div>
+                    <div class="workflow-assistant-menu">
+                        <p class="workflow-assistant-section-label">Choose a workspace</p>
+                        <div class="workflow-assistant-cards">
+                            @foreach ($suggestions as $suggestion)
+                                <button
+                                    class="workflow-assistant-card"
+                                    type="button"
+                                    wire:key="assistant-suggestion-{{ $loop->index }}"
+                                    wire:click="askSuggestedQuestion('{{ $suggestion['question'] }}')"
+                                >
+                                    <span class="workflow-assistant-card-icon" aria-hidden="true">{{ $suggestion['icon'] }}</span>
+                                    <span>
+                                        <strong>{{ $suggestion['title'] }}</strong>
+                                        <small>{{ $suggestion['detail'] }}</small>
+                                    </span>
+                                    <span class="workflow-assistant-card-arrow" aria-hidden="true">→</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @else
+                    @foreach ($conversation as $message)
+                        <article wire:key="assistant-turn-{{ $loop->index }}" class="workflow-assistant-turn">
+                            <div class="workflow-assistant-message user-message">
+                                <p>{{ $message['question'] }}</p>
+                            </div>
+                            <div class="workflow-assistant-message assistant-message">
+                                <span class="workflow-assistant-message-mark" aria-hidden="true">✦</span>
+                                <div>
+                                    <p>{{ $message['answer'] }}</p>
+                                    @if ($message['scheduled_appointments'] !== [])
+                                        <ul class="workflow-assistant-appointments" aria-label="Scheduled appointments">
+                                            @foreach ($message['scheduled_appointments'] as $appointment)
+                                                <li wire:key="assistant-appointment-{{ $loop->parent->index }}-{{ $loop->index }}">
+                                                    <strong>{{ $appointment['time'] }}</strong>
+                                                    <span>{{ $appointment['name'] }} · {{ $appointment['appointment_type'] }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+                                    @if ($message['destination_route'] && isset($destinations[$message['destination_route']]))
+                                        <a class="workflow-assistant-open-link" href="{{ $destinations[$message['destination_route']]['url'] }}">
+                                            Open {{ $destinations[$message['destination_route']]['label'] }} <span aria-hidden="true">→</span>
+                                        </a>
+                                    @endif
+                                </div>
+                            </div>
+                        </article>
+                    @endforeach
+                @endif
             </div>
 
             <form class="workflow-assistant-form" wire:submit="ask">
-                <label class="sr-only" for="workflow-assistant-question">What do you need help finding?</label>
+                <label class="sr-only" for="workflow-assistant-question">Ask about a clinic workflow</label>
                 <input
                     id="workflow-assistant-question"
                     type="text"
                     wire:model="question"
                     maxlength="200"
-                    placeholder="e.g. Who is scheduled between 12 PM and 1 PM?"
+                    placeholder="Ask a question..."
                 >
-                <button type="submit">Ask</button>
+                <button type="submit" aria-label="Send question">↑</button>
             </form>
 
             @error('question')
-                <p class="workflow-assistant-error">{{ $message }}</p>
+                <p class="workflow-assistant-error" role="alert">{{ $message }}</p>
             @enderror
 
-            @if (auth()->user()->isAdmin())
-                <div class="workflow-assistant-suggestions" aria-label="Suggested questions">
-                    <button type="button" wire:click="askSuggestedQuestion('How do I approve an account?')">Approve an account</button>
-                    <button type="button" wire:click="askSuggestedQuestion('Where is the clinic overview?')">Clinic overview</button>
-                </div>
-            @else
-                <div class="workflow-assistant-suggestions" aria-label="Suggested questions">
-                    <button type="button" wire:click="askSuggestedQuestion('Where do I review patient check-ins?')">Patient check-in</button>
-                    <button type="button" wire:click="askSuggestedQuestion('Where do I find appointments and queue?')">Appointments &amp; queue</button>
-                    <button type="button" wire:click="askSuggestedQuestion('Who is scheduled between 12 PM and 1 PM today?')">Today’s noon appointments</button>
-                    <button type="button" wire:click="askSuggestedQuestion('Where can I search patient records?')">Patient records</button>
-                    <button type="button" wire:click="askSuggestedQuestion('Where can I find prescriptions?')">Prescription records</button>
-                </div>
-            @endif
-
-            @if ($answer !== '')
-                <div class="workflow-assistant-answer" role="status">
-                    <p>{{ $answer }}</p>
-                    @if ($scheduledAppointments !== [])
-                        <ul class="mt-3 space-y-2" aria-label="Scheduled appointments">
-                            @foreach ($scheduledAppointments as $appointment)
-                                <li class="rounded-lg bg-white/70 px-3 py-2 text-sm text-slate-800">
-                                    <strong>{{ $appointment['time'] }}</strong> · {{ $appointment['name'] }} · {{ $appointment['appointment_type'] }}
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-                    @if ($destination)
-                        <a href="{{ $destination['url'] }}">Open {{ $destination['label'] }} <span aria-hidden="true">→</span></a>
-                    @endif
-                </div>
-            @endif
-
-            <p class="workflow-assistant-note">Navigation help only. This assistant does not provide medical advice.</p>
+            <p class="workflow-assistant-note">Workflow guidance only; this assistant does not provide medical advice.</p>
         </section>
     @endif
 

@@ -47,6 +47,7 @@
                     <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
                 </div>
                 <form class="clinical-form" wire:submit="saveAppointment">
+                    <p class="clinical-notice" role="note">AI duplicate screening checks the selected patient, appointment time, and type. Possible matches are sent to active clinic staff for review; scheduling capacity rules still apply.</p>
                     <div class="clinical-form-grid">
                         <label>Patient
                             <select wire:model="patientId" required @disabled($editingAppointmentId !== null)>

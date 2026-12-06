@@ -44,7 +44,6 @@
                 </form>
 
                 <a href="{{ route('login') }}" class="mt-6 inline-block text-sm font-semibold text-blue-800 hover:text-blue-950">← Back to sign in</a>
-                <p class="mt-10 text-xs text-slate-500">For this prototype, no email will be sent.</p>
             </div>
         </section>
     </main>
