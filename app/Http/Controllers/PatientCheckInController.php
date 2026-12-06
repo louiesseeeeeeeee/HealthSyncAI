@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Models\User;
+use App\Notifications\PatientAppointmentDuplicateDetected;
 use App\Services\AppointmentAvailability;
+use App\Services\AppointmentDuplicateDetector;
 use App\Services\WaitingTimePredictor;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -152,6 +156,30 @@ class PatientCheckInController extends Controller
                 ->first();
         }
 
+        $duplicateMatch = null;
+        if ($visitType === 'online_appointment' && $requestedAt !== null) {
+            $patientNumber = filled($validated['existing_patient_number'] ?? null)
+                ? strtoupper(trim($validated['existing_patient_number']))
+                : null;
+            $knownPatient = $patient ?? $possibleMatchPatient;
+
+            if ($knownPatient === null && $patientNumber !== null) {
+                $knownPatient = Patient::query()
+                    ->where('patient_number', $patientNumber)
+                    ->first();
+            }
+
+            $duplicateMatch = app(AppointmentDuplicateDetector::class)->findForPatientRequest(
+                $validated['first_name'],
+                $validated['middle_name'] ?? null,
+                $validated['last_name'],
+                $validated['date_of_birth'] ?? null,
+                $knownPatient?->id,
+                $patientNumber,
+                $requestedAt,
+            );
+        }
+
         unset($validated['requested_date'], $validated['requested_time']);
 
         $checkIn = CheckIn::create([
@@ -166,6 +194,24 @@ class PatientCheckInController extends Controller
             'status' => 'pending',
             'check_in_date' => now()->toDateString(),
         ]);
+
+        if ($duplicateMatch !== null) {
+            $staffRecipients = User::query()
+                ->where('role', User::ROLE_CLINIC_STAFF)
+                ->where('approval_status', User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->get();
+
+            Notification::send($staffRecipients, new PatientAppointmentDuplicateDetected(
+                newCheckInId: $checkIn->id,
+                patientName: $checkIn->full_name,
+                scheduledAt: $checkIn->requested_at->format('M j, Y g:i A'),
+                matchScore: $duplicateMatch['match_score'],
+                source: $duplicateMatch['source'],
+                existingAppointmentCode: $duplicateMatch['appointment_code'],
+                existingCheckInId: $duplicateMatch['check_in_id'],
+            ));
+        }
 
         $statusUrl = URL::temporarySignedRoute(
             'patient-visits.status',

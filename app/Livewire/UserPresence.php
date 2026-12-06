@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
+use App\Notifications\PatientAppointmentDuplicateDetected;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -38,7 +39,10 @@ class UserPresence extends Component
 
         $user->unreadNotifications()
             ->whereKey($notificationId)
-            ->where('type', AppointmentDuplicateDetected::class)
+            ->whereIn('type', [
+                AppointmentDuplicateDetected::class,
+                PatientAppointmentDuplicateDetected::class,
+            ])
             ->firstOrFail()
             ->markAsRead();
     }
@@ -49,7 +53,10 @@ class UserPresence extends Component
 
         $notifications = $user instanceof User && $user->hasWorkspaceAccess() && $user->isClinicStaff()
             ? $user->unreadNotifications()
-                ->where('type', AppointmentDuplicateDetected::class)
+                ->whereIn('type', [
+                    AppointmentDuplicateDetected::class,
+                    PatientAppointmentDuplicateDetected::class,
+                ])
                 ->latest()
                 ->limit(3)
                 ->get()
