@@ -14,7 +14,11 @@
                     <p>{{ $notification->data['message'] ?? '' }}</p>
                     <div class="staff-live-alert-footer">
                         <time datetime="{{ $notification->created_at->toIso8601String() }}">{{ $notification->created_at->format('M j, Y g:i A') }}</time>
-                        <a href="{{ route('appointments') }}">Review schedule →</a>
+                        @if ($notification->type === \App\Notifications\PatientAppointmentDuplicateDetected::class)
+                            <a href="{{ route('check-ins.index') }}">Review patient requests →</a>
+                        @else
+                            <a href="{{ route('appointments') }}">Review schedule →</a>
+                        @endif
                     </div>
                 </article>
             @endforeach

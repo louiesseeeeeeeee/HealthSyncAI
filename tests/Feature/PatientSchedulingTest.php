@@ -8,6 +8,7 @@ use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
+use App\Notifications\PatientAppointmentDuplicateDetected;
 use App\Notifications\PatientQueueTurnNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -67,6 +68,99 @@ it('stores an online appointment request and shows its signed status page', func
         'queue_number' => null,
     ]);
     $this->assertDatabaseCount('appointments', 0);
+});
+
+it('alerts clinic staff when a patient requests the time of an existing appointment', function () {
+    $this->travelTo('2026-12-07 07:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $patient = Patient::factory()->create([
+        'first_name' => 'Jamie',
+        'middle_name' => 'Marie',
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1994-05-12',
+    ]);
+    Appointment::factory()->for($patient)->create([
+        'appointment_code' => 'APT-EXISTING',
+        'scheduled_at' => '2026-12-07 08:00:00',
+        'appointment_type' => 'General Medical',
+        'status' => 'scheduled',
+    ]);
+
+    $response = $this->post(route('patient-check-in.store'), [
+        'visit_type' => 'online_appointment',
+        'requested_date' => '2026-12-07',
+        'requested_time' => '08:00',
+        'first_name' => 'Jamie',
+        'middle_name' => 'Marie',
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1994-05-12',
+        'email' => 'jamie@example.com',
+        'consent_given' => '1',
+    ]);
+
+    $response->assertRedirect();
+    $checkIn = CheckIn::query()->where('email', 'jamie@example.com')->firstOrFail();
+    expect($checkIn->possible_match_patient_id)->toBe($patient->id);
+    $notification = $staff->notifications()->firstOrFail();
+
+    expect($notification->type)->toBe(PatientAppointmentDuplicateDetected::class)
+        ->and($notification->data['existing_appointment_code'])->toBe('APT-EXISTING')
+        ->and($notification->data['match_score'])->toBe(100);
+
+    Livewire::actingAs($staff)->test(UserPresence::class)
+        ->assertSee('AI appointment duplicate check')
+        ->assertSee('APT-EXISTING')
+        ->assertSee('Review patient requests')
+        ->call('dismissNotification', $notification->id)
+        ->assertDontSee('AI appointment duplicate check');
+});
+
+it('detects a repeat pending patient appointment request without flagging another patient at that time', function () {
+    $this->travelTo('2026-12-07 07:00:00');
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    CheckIn::factory()->create([
+        'first_name' => 'Jamie',
+        'middle_name' => 'M.',
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1994-05-12',
+        'visit_type' => 'online_appointment',
+        'requested_at' => '2026-12-07 08:00:00',
+        'status' => 'pending',
+    ]);
+    Notification::fake();
+
+    $this->post(route('patient-check-in.store'), [
+        'visit_type' => 'online_appointment',
+        'requested_date' => '2026-12-07',
+        'requested_time' => '08:00',
+        'first_name' => 'Jamie',
+        'middle_name' => 'Marie',
+        'last_name' => 'Rivera',
+        'date_of_birth' => '1994-05-12',
+        'email' => 'jamie@example.com',
+        'consent_given' => '1',
+    ])->assertRedirect();
+
+    $this->post(route('patient-check-in.store'), [
+        'visit_type' => 'online_appointment',
+        'requested_date' => '2026-12-07',
+        'requested_time' => '08:00',
+        'first_name' => 'Taylor',
+        'middle_name' => 'Ann',
+        'last_name' => 'Santos',
+        'date_of_birth' => '1991-04-03',
+        'email' => 'taylor@example.com',
+        'consent_given' => '1',
+    ])->assertRedirect();
+
+    Notification::assertSentTo(
+        $staff,
+        PatientAppointmentDuplicateDetected::class,
+        fn (PatientAppointmentDuplicateDetected $notification, array $channels): bool => $notification->source === 'patient_request'
+            && $notification->matchScore === 90
+            && in_array('database', $channels, true),
+    );
+    Notification::assertSentTimes(PatientAppointmentDuplicateDetected::class, 1);
 });
 
 it('does not expose a patient visit status page without a valid signature', function () {
