@@ -1,0 +1,141 @@
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    max-width: 100%;
+}
+
+body {
+    overflow-x: clip;
+}
+
+img,
+svg,
+video,
+canvas,
+iframe {
+    max-width: 100%;
+}
+
+:where(
+    main,
+    section,
+    article,
+    aside,
+    form,
+    fieldset,
+    .healthsync-dashboard,
+    .main-content,
+    .pending-content,
+    .max-w-7xl
+) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+:where(input, select, textarea, button) {
+    max-width: 100%;
+}
+
+:where(h1, h2, h3, p, a, button, label, td, th, li) {
+    overflow-wrap: anywhere;
+}
+
+pre,
+code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+table {
+    max-width: 100%;
+}
+
+@media (max-width: 767px) {
+    :where(.grid, .flex) > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    table {
+        display: block;
+        width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .healthsync-dashboard,
+    .healthsync-dashboard.no-sidebar {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .healthsync-dashboard .main-content,
+    .healthsync-dashboard .pending-content {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        margin-left: 0;
+        padding-inline: 1rem;
+    }
+
+    .healthsync-dashboard .main-content > *,
+    .healthsync-dashboard .pending-content > *,
+    .healthsync-dashboard .main-content :where(.grid, .flex) > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .healthsync-dashboard table {
+        display: block;
+        width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .healthsync-dashboard :where(.overflow-x-auto) {
+        max-width: 100%;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .healthsync-dashboard :where(.rounded-2xl, .rounded-3xl, .rounded-xl) {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .healthsync-dashboard :where(.flex.items-center.justify-between) {
+        flex-wrap: wrap;
+    }
+
+    .healthsync-dashboard :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+        width: 100%;
+    }
+
+    .staff-live-alerts {
+        right: 1rem;
+        left: 1rem;
+        width: auto;
+        max-width: none;
+    }
+}
+
+@media (max-width: 479px) {
+    .healthsync-dashboard .main-content,
+    .healthsync-dashboard .pending-content {
+        padding-inline: 0.75rem;
+    }
+
+    .healthsync-dashboard :where(.rounded-2xl, .rounded-3xl) {
+        border-radius: 1rem;
+    }
+}

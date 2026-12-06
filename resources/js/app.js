@@ -1,1 +1,1 @@
-//
+import '../css/responsive.css';
