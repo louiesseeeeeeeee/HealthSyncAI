@@ -33,20 +33,82 @@
                 class="mt-7 space-y-5"
                 x-data="{
                     visitType: @js(old('visit_type', 'walk_in')),
-                    selectedDate: @js(old('requested_date', \App\Support\ClinicTime::today()->toDateString())),
+                    selectedDate: @js(old('requested_date', '')),
                     selectedTime: @js(old('requested_time', '')),
                     selectedProviderId: @js(old('clinic_provider_id', '')),
+                    availableProviders: [],
                     availableSlots: [],
+                    providerRequestId: 0,
+                    slotRequestId: 0,
+                    loadingProviders: false,
                     loadingSlots: false,
                     slotError: '',
-                    availabilityMessage: 'Select a provider to check their availability.',
-                    async loadAvailableSlots() {
+                    dateFullyBooked: false,
+                    availabilityMessage: 'Select a date to view available physicians and dentists.',
+                    async loadProviderAvailability(preserveSelection = false) {
+                        const requestId = ++this.providerRequestId;
+                        this.slotRequestId++;
+                        this.loadingProviders = false;
+                        this.loadingSlots = false;
+                        const previousProviderId = preserveSelection ? String(this.selectedProviderId) : '';
+                        const previousTime = preserveSelection ? String(this.selectedTime) : '';
+                        this.availableProviders = [];
                         this.availableSlots = [];
                         this.slotError = '';
-                        if (! this.selectedDate) return;
-                        if (! this.selectedProviderId) {
+                        this.dateFullyBooked = false;
+                        this.selectedProviderId = previousProviderId;
+                        this.selectedTime = previousTime;
+                        if (! this.selectedDate) {
+                            this.selectedProviderId = '';
                             this.selectedTime = '';
-                            this.availabilityMessage = 'Select a provider to check their availability.';
+                            this.availabilityMessage = 'Select a date to view available physicians and dentists.';
+                            return;
+                        }
+                        this.loadingProviders = true;
+                        try {
+                            const params = new URLSearchParams({ date: this.selectedDate });
+                            const response = await fetch('{{ route('patient-appointments.availability') }}?' + params.toString(), { headers: { Accept: 'application/json' } });
+                            if (! response.ok) throw new Error('Provider availability could not be loaded.');
+                            const data = await response.json();
+                            if (requestId !== this.providerRequestId) return;
+                            this.availableProviders = data.providers;
+                            this.dateFullyBooked = data.date_fully_booked;
+                            if (! this.availableProviders.length) {
+                                this.selectedProviderId = '';
+                                this.selectedTime = '';
+                                this.availabilityMessage = this.dateFullyBooked
+                                    ? 'All appointment capacity is booked on this date. Choose another date.'
+                                    : (data.has_active_schedule
+                                        ? 'No Physician or Dentist has an open appointment time on this date. Choose another date or ask clinic staff to review availability.'
+                                        : 'No Physician or Dentist has a schedule on this date. The date remains selectable; choose another date or ask clinic staff about availability.');
+                                return;
+                            }
+                            this.availabilityMessage = 'Select an available Physician or Dentist to view valid appointment times.';
+                            if (previousProviderId && this.availableProviders.some(provider => String(provider.id) === previousProviderId)) {
+                                this.selectedProviderId = previousProviderId;
+                                await this.loadAvailableSlots(true);
+                            }
+                        } catch (error) {
+                            if (requestId === this.providerRequestId) {
+                                this.slotError = 'Could not load provider availability. Please try again.';
+                            }
+                        } finally {
+                            if (requestId === this.providerRequestId) this.loadingProviders = false;
+                        }
+                    },
+                    async loadAvailableSlots(preserveSelection = false) {
+                        const requestId = ++this.slotRequestId;
+                        this.loadingSlots = false;
+                        this.availableSlots = [];
+                        this.slotError = '';
+                        const previousTime = preserveSelection ? String(this.selectedTime) : '';
+                        if (! preserveSelection) this.selectedTime = '';
+                        if (! this.selectedDate) {
+                            this.availabilityMessage = 'Select a date to view available physicians and dentists.';
+                            return;
+                        }
+                        if (! this.selectedProviderId) {
+                            this.availabilityMessage = 'Select an available Physician or Dentist to view valid appointment times.';
                             return;
                         }
                         this.loadingSlots = true;
@@ -58,21 +120,24 @@
                             const response = await fetch('{{ route('patient-appointments.availability') }}?' + params.toString(), { headers: { Accept: 'application/json' } });
                             if (! response.ok) throw new Error('Availability could not be loaded.');
                             const data = await response.json();
+                            if (requestId !== this.slotRequestId) return;
                             this.availableSlots = data.slots;
-                            this.selectedTime = '';
+                            this.selectedTime = this.availableSlots.some(slot => slot.time === previousTime) ? previousTime : '';
                             this.availabilityMessage = this.availableSlots.length
                                 ? ''
                                 : (data.has_active_schedule
-                                    ? 'No appointment times are available on this date. Choose another date or ask clinic staff to review this provider’s availability.'
-                                    : 'No active schedule for this provider on this date. Clinic staff can activate or configure it in Appointments & queue > Schedule Provider.');
+                                    ? 'No appointment times remain for this Physician or Dentist on this date. Choose another provider or date.'
+                                    : 'This Physician or Dentist has no active schedule on this date. Choose another date or ask clinic staff to configure availability.');
                         } catch (error) {
-                            this.slotError = 'Could not load appointment times. Please try again.';
+                            if (requestId === this.slotRequestId) {
+                                this.slotError = 'Could not load appointment times. Please try again.';
+                            }
                         } finally {
-                            this.loadingSlots = false;
+                            if (requestId === this.slotRequestId) this.loadingSlots = false;
                         }
                     }
                 }"
-                x-init="if (visitType === 'online_appointment') loadAvailableSlots()"
+                x-init="if (visitType === 'online_appointment') loadProviderAvailability(true)"
             >
                 @csrf
                 <input type="hidden" name="symptom_main_complaint">
@@ -89,7 +154,7 @@
                             Walk-in check-in
                         </label>
                         <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
-                            <input type="radio" name="visit_type" value="online_appointment" x-model="visitType" @change="visitType = 'online_appointment'; loadAvailableSlots()" class="border-slate-300 text-blue-700 focus:ring-blue-600">
+                            <input type="radio" name="visit_type" value="online_appointment" x-model="visitType" @change="visitType = 'online_appointment'; loadProviderAvailability()" class="border-slate-300 text-blue-700 focus:ring-blue-600">
                             Request an online appointment
                         </label>
                     </div>
@@ -97,41 +162,42 @@
                 </fieldset>
 
                 <fieldset x-cloak x-show="visitType === 'online_appointment'" class="grid grid-cols-1 gap-4 rounded-2xl border border-blue-100 bg-blue-50/50 p-4 sm:grid-cols-2">
-                    <legend class="px-2 text-sm font-semibold text-slate-700">Choose an available appointment</legend>
-                    <label class="text-sm font-medium text-slate-700">Schedule provider
-                        <select
-                            name="clinic_provider_id"
-                            x-model="selectedProviderId"
-                            @change="loadAvailableSlots()"
-                            :required="visitType === 'online_appointment'"
-                            class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
-                        >
-                            <option value="">Select a physician / doctor</option>
-                            @foreach ($clinicProviders as $clinicProvider)
-                                <option value="{{ $clinicProvider->id }}">{{ $clinicProvider->name }}{{ $clinicProvider->provider_type ? ' · '.$clinicProvider->provider_type : '' }}</option>
-                            @endforeach
-                        </select>
-                        @error('clinic_provider_id') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Date
+                    <legend class="px-2 text-sm font-semibold text-slate-700">Choose a date, provider, and available time</legend>
+                    <label class="text-sm font-medium text-slate-700">Appointment date
                         <input
                             name="requested_date"
                             type="date"
                             x-model="selectedDate"
                             min="{{ \App\Support\ClinicTime::today()->toDateString() }}"
                             max="{{ \App\Support\ClinicTime::today()->addDays(90)->toDateString() }}"
-                            @change="loadAvailableSlots()"
+                            @change="loadProviderAvailability()"
                             :required="visitType === 'online_appointment'"
                             class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
                         >
                         @error('requested_date') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                    </label>
+                    <label class="text-sm font-medium text-slate-700">Available physician or dentist
+                        <select
+                            name="clinic_provider_id"
+                            x-model="selectedProviderId"
+                            @change="loadAvailableSlots()"
+                            :required="visitType === 'online_appointment'"
+                            :disabled="loadingProviders || !selectedDate || availableProviders.length === 0"
+                            class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm disabled:bg-slate-100"
+                        >
+                            <option value="" x-text="loadingProviders ? 'Checking availability…' : (!selectedDate ? 'Select a date first' : (availableProviders.length ? 'Select an available physician or dentist' : 'No providers available on this date'))"></option>
+                            <template x-for="provider in availableProviders" :key="provider.id">
+                                <option :value="provider.id" x-text="`${provider.name} · ${provider.role === 'dentist' ? 'Dentist' : 'Physician'}`"></option>
+                            </template>
+                        </select>
+                        @error('clinic_provider_id') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Time
                         <select
                             name="requested_time"
                             x-model="selectedTime"
                             :required="visitType === 'online_appointment'"
-                            :disabled="loadingSlots || availableSlots.length === 0"
+                            :disabled="loadingProviders || loadingSlots || availableSlots.length === 0"
                             class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm disabled:bg-slate-100"
                         >
                             <option value="" x-text="loadingSlots ? 'Checking availability…' : (availableSlots.length ? 'Select an open time' : 'No times available')"></option>
@@ -141,7 +207,7 @@
                         </select>
                         @error('requested_time') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
-                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availabilityMessage" x-text="availabilityMessage"></p>
+                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingProviders && !loadingSlots && availabilityMessage" x-text="availabilityMessage"></p>
                     <p class="text-xs text-rose-700 sm:col-span-2" x-show="slotError" x-text="slotError"></p>
                     <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, with up to {{ $hourlyCapacity }} appointments per hour. Requests count toward capacity but are not confirmed until clinic staff review them. Provide an email address for appointment updates.</p>
                 </fieldset>

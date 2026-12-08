@@ -57,6 +57,7 @@ function scheduledTestProviderId(): int
 beforeEach(function () {
     $provider = ClinicProvider::query()->create([
         'name' => 'Synthetic scheduled provider',
+        'provider_type' => User::ROLE_PHYSICIAN,
         'is_active' => true,
     ]);
 
@@ -136,6 +137,7 @@ it('explains when a selected provider has no active public availability', functi
     $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
     $provider = ClinicProvider::query()->create([
         'name' => 'Synthetic provider without schedule',
+        'provider_type' => User::ROLE_PHYSICIAN,
         'is_active' => true,
     ]);
 
@@ -149,8 +151,110 @@ it('explains when a selected provider has no active public availability', functi
 
     $this->get(route('patient-check-in'))
         ->assertOk()
-        ->assertSee('Select a physician / doctor')
-        ->assertSee('Schedule provider');
+        ->assertSee('Available physician or dentist')
+        ->assertSee('Select a date first');
+});
+
+it('lists only physicians and dentists with open slots after a date is selected', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-13T23:00:00+00:00'));
+    $physician = ClinicProvider::query()->create([
+        'name' => 'Available physician',
+        'provider_type' => User::ROLE_PHYSICIAN,
+        'is_active' => true,
+    ]);
+    $dentistAccount = User::factory()->create([
+        'role' => User::ROLE_DENTIST,
+        'approval_status' => User::APPROVAL_APPROVED,
+        'is_active' => true,
+    ]);
+    $dentist = ClinicProvider::query()->create([
+        'name' => $dentistAccount->name,
+        'provider_type' => User::ROLE_DENTIST,
+        'is_active' => true,
+        'user_id' => $dentistAccount->id,
+    ]);
+    $staffProvider = ClinicProvider::query()->create([
+        'name' => 'Clinic staff provider',
+        'provider_type' => User::ROLE_CLINIC_STAFF,
+        'is_active' => true,
+    ]);
+    $inactiveProvider = ClinicProvider::query()->create([
+        'name' => 'Inactive physician',
+        'provider_type' => User::ROLE_PHYSICIAN,
+        'is_active' => false,
+    ]);
+
+    foreach ([$physician, $dentist, $staffProvider, $inactiveProvider] as $provider) {
+        ProviderSchedule::query()->create([
+            'clinic_provider_id' => $provider->id,
+            'scheduled_date' => '2026-12-14',
+            'start_time' => '09:00:00',
+            'end_time' => '11:00:00',
+            'availability_status' => 'available',
+        ]);
+    }
+
+    $this->get(route('patient-appointments.availability', ['date' => '2026-12-14']))
+        ->assertOk()
+        ->assertJsonPath('date_fully_booked', false)
+        ->assertJsonPath('has_active_schedule', true)
+        ->assertJsonFragment(['id' => $physician->id, 'role' => User::ROLE_PHYSICIAN])
+        ->assertJsonFragment(['id' => $dentist->id, 'role' => User::ROLE_DENTIST])
+        ->assertJsonMissing(['id' => $staffProvider->id])
+        ->assertJsonMissing(['id' => $inactiveProvider->id]);
+
+    $this->get(route('patient-appointments.availability', [
+        'date' => '2026-12-14',
+        'clinic_provider_id' => $physician->id,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('slots.0.time', '09:00')
+        ->assertJsonPath('slots.0.remaining', 4);
+
+    $this->getJson(route('patient-appointments.availability', [
+        'date' => '2026-12-14',
+        'clinic_provider_id' => $staffProvider->id,
+    ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('clinic_provider_id');
+});
+
+it('keeps unscheduled dates selectable and marks a date full only when provider capacity is exhausted', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-13T23:00:00+00:00'));
+    $this->get(route('patient-appointments.availability', ['date' => '2026-12-14']))
+        ->assertOk()
+        ->assertJsonPath('providers', [])
+        ->assertJsonPath('has_active_schedule', false)
+        ->assertJsonPath('date_fully_booked', false);
+
+    $this->get(route('patient-check-in'))
+        ->assertOk()
+        ->assertSee('name="requested_date"', false)
+        ->assertSee('type="date"', false);
+
+    $provider = ClinicProvider::query()->create([
+        'name' => 'Fully booked physician',
+        'provider_type' => User::ROLE_PHYSICIAN,
+        'is_active' => true,
+    ]);
+    ProviderSchedule::query()->create([
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-14',
+        'start_time' => '09:00:00',
+        'end_time' => '10:00:00',
+        'availability_status' => 'available',
+    ]);
+    Appointment::factory()->count(4)->create([
+        'clinic_provider_id' => $provider->id,
+        'scheduled_at' => '2026-12-14 09:00:00',
+        'status' => 'scheduled',
+    ]);
+
+    $this->get(route('patient-appointments.availability', ['date' => '2026-12-14']))
+        ->assertOk()
+        ->assertJsonPath('providers', [])
+        ->assertJsonPath('has_active_schedule', true)
+        ->assertJsonPath('date_fully_booked', true);
 });
 
 it('uses Manila dates for the public appointment date picker across UTC midnight', function () {
@@ -158,7 +262,7 @@ it('uses Manila dates for the public appointment date picker across UTC midnight
 
     $this->get(route('patient-check-in'))
         ->assertOk()
-        ->assertSee("selectedDate: '2026-12-07'", false)
+        ->assertSee("selectedDate: ''", false)
         ->assertSee('min="2026-12-07"', false)
         ->assertSee('max="2027-03-07"', false);
 });

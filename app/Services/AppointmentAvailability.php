@@ -60,6 +60,76 @@ class AppointmentAvailability
     }
 
     /**
+     * @return array{
+     *   providers: list<array{id: int, name: string, role: string}>,
+     *   has_active_schedule: bool,
+     *   date_fully_booked: bool
+     * }
+     */
+    public function publicProviderAvailability(string $date): array
+    {
+        if (! Schema::hasTable('clinic_providers') || ! Schema::hasTable('provider_schedules')) {
+            return [
+                'providers' => [],
+                'has_active_schedule' => false,
+                'date_fully_booked' => false,
+            ];
+        }
+
+        $date = ClinicTime::parseAppointment($date)->toDateString();
+        $hasProviderUserLink = Schema::hasColumn('clinic_providers', 'user_id');
+        $providersQuery = ClinicProvider::query()
+            ->where(fn (Builder $query) => $this->constrainPublicProvider($query))
+            ->whereHas('schedules', fn (Builder $query) => $query
+                ->whereDate('scheduled_date', $date)
+                ->where('availability_status', 'available'));
+
+        if ($hasProviderUserLink) {
+            $providersQuery->with('user');
+        }
+
+        $providers = $providersQuery->orderBy('name')->get();
+        $hasFutureProviderSlots = false;
+        $availableProviders = [];
+
+        foreach ($providers as $provider) {
+            $slots = $this->dailySlots($date, clinicProviderId: $provider->id);
+            $providerHasAvailableSlot = false;
+
+            foreach ($slots as $slot) {
+                if (! $slot['provider_available'] || $slot['past'] || $slot['closed']) {
+                    continue;
+                }
+
+                $hasFutureProviderSlots = true;
+                $providerHasAvailableSlot = $providerHasAvailableSlot || $slot['available'];
+            }
+
+            if ($providerHasAvailableSlot) {
+                $availableProviders[] = [
+                    'id' => $provider->id,
+                    'name' => $provider->name,
+                    'role' => $provider->user?->role ?? strtolower((string) $provider->provider_type),
+                ];
+            }
+        }
+
+        return [
+            'providers' => $availableProviders,
+            'has_active_schedule' => $providers->isNotEmpty(),
+            'date_fully_booked' => $hasFutureProviderSlots && $availableProviders === [],
+        ];
+    }
+
+    public function isPublicBookableProvider(int $clinicProviderId): bool
+    {
+        return ClinicProvider::query()
+            ->whereKey($clinicProviderId)
+            ->where(fn (Builder $query) => $this->constrainPublicProvider($query))
+            ->exists();
+    }
+
+    /**
      * @return list<array{time: string, label: string, remaining: int}>
      */
     public function availableSlots(
@@ -319,5 +389,28 @@ class AppointmentAvailability
                         ->where('is_active', true));
             });
         }
+    }
+
+    private function constrainPublicProvider(Builder $query): void
+    {
+        $query->where('is_active', true)
+            ->where(function (Builder $query): void {
+                $roles = [User::ROLE_PHYSICIAN, User::ROLE_DENTIST];
+
+                if (Schema::hasColumn('clinic_providers', 'user_id')) {
+                    $query->whereHas('user', fn (Builder $user) => $user
+                        ->whereIn('role', $roles)
+                        ->where('approval_status', User::APPROVAL_APPROVED)
+                        ->where('is_active', true))
+                        ->orWhere(function (Builder $query) use ($roles): void {
+                            $query->whereNull('user_id')
+                                ->whereIn(DB::raw('LOWER(provider_type)'), $roles);
+                        });
+
+                    return;
+                }
+
+                $query->whereIn(DB::raw('LOWER(provider_type)'), $roles);
+            });
     }
 }
