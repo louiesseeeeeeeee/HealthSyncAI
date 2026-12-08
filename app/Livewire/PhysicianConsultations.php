@@ -3,13 +3,20 @@
 namespace App\Livewire;
 
 use App\Models\Appointment;
+use App\Models\ClinicProvider;
 use App\Models\MedicalRecord;
+use App\Models\ProviderDutyStatusEvent;
+use App\Models\ProviderSchedule;
 use App\Models\SecurityEvent;
+use App\Services\ClinicProviderAccountLinker;
+use App\Services\ProviderDutyStatusService;
 use App\Services\SecurityEventRecorder;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -18,6 +25,9 @@ use Livewire\WithPagination;
 class PhysicianConsultations extends Component
 {
     use WithPagination;
+
+    #[Locked]
+    public ?int $clinicProviderId = null;
 
     #[Locked]
     public ?int $appointmentId = null;
@@ -35,6 +45,46 @@ class PhysicianConsultations extends Component
         $user = auth()->user();
 
         abort_unless($user?->hasWorkspaceAccess() && $user->isPhysician(), 403);
+    }
+
+    public function mount(ClinicProviderAccountLinker $providerLinker): void
+    {
+        $this->clinicProviderId = $providerLinker->forUser(auth()->user(), auth()->user())->id;
+    }
+
+    public function setDutyStatus(string $dutyStatus, ProviderDutyStatusService $service): void
+    {
+        $validated = validator(
+            ['dutyStatus' => $dutyStatus],
+            ['dutyStatus' => [
+                'required',
+                Rule::in([
+                    ClinicProvider::DUTY_ON_DUTY,
+                    ClinicProvider::DUTY_ON_BREAK,
+                    ClinicProvider::DUTY_LUNCH_BREAK,
+                    ClinicProvider::DUTY_UNAVAILABLE,
+                ]),
+            ]],
+        )->validate();
+        $user = auth()->user();
+        $clinicProvider = ClinicProvider::query()
+            ->whereKey($this->clinicProviderId)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        $event = $service->setStatus(
+            $clinicProvider,
+            $user,
+            $validated['dutyStatus'],
+            ProviderDutyStatusEvent::SOURCE_PROVIDER,
+        );
+
+        session()->flash(
+            'status',
+            $event === null
+                ? 'Your duty status is already '.$clinicProvider->fresh()->dutyStatusLabel().'.'
+                : 'Your duty status is now '.$clinicProvider->fresh()->dutyStatusLabel().'.',
+        );
     }
 
     public function startConsultation(int $appointmentId): void
@@ -99,6 +149,8 @@ class PhysicianConsultations extends Component
 
     public function render(): View
     {
+        $clinicProvider = ClinicProvider::query()->findOrFail($this->clinicProviderId);
+
         return view('livewire.physician-consultations', [
             'appointments' => $this->assignedAppointments()
                 ->with('patient:id,patient_number,first_name,middle_name,last_name')
@@ -109,6 +161,12 @@ class PhysicianConsultations extends Component
                 : $this->assignedAppointments()
                     ->with('patient:id,patient_number,first_name,middle_name,last_name')
                     ->find($this->appointmentId),
+            'clinicProvider' => $clinicProvider,
+            'isScheduledToday' => ProviderSchedule::query()
+                ->where('clinic_provider_id', $clinicProvider->id)
+                ->whereDate('scheduled_date', ClinicTime::today()->toDateString())
+                ->where('availability_status', 'available')
+                ->exists(),
         ]);
     }
 

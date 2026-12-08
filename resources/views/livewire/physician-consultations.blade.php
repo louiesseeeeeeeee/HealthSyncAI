@@ -25,6 +25,32 @@
                 <h1 class="mt-1 text-xl font-semibold text-slate-900">Assigned consultations</h1>
             </header>
 
+        <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="provider-duty-heading">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-blue-700">Your attendance status</p>
+                    <h2 id="provider-duty-heading" class="mt-1 text-lg font-semibold text-slate-900">{{ $clinicProvider->dutyStatusLabel() }}</h2>
+                    @if ($clinicProvider->duty_status_changed_at)
+                        <p class="mt-1 text-sm text-slate-500">Last changed {{ $clinicProvider->duty_status_changed_at->format('M j, Y g:i A') }}</p>
+                    @endif
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" wire:click="setDutyStatus('{{ \App\Models\ClinicProvider::DUTY_ON_DUTY }}')" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">On Duty / Available</button>
+                    <button type="button" wire:click="setDutyStatus('{{ \App\Models\ClinicProvider::DUTY_ON_BREAK }}')" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">On Break</button>
+                    <button type="button" wire:click="setDutyStatus('{{ \App\Models\ClinicProvider::DUTY_LUNCH_BREAK }}')" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">Lunch Break</button>
+                    <button type="button" wire:click="setDutyStatus('{{ \App\Models\ClinicProvider::DUTY_UNAVAILABLE }}')" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Unavailable</button>
+                </div>
+            </div>
+            @if (! $isScheduledToday)
+                <p class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+                    You are not scheduled for today. Going On Duty will not make you bookable without an active schedule.
+                </p>
+            @endif
+            <p class="mt-3 text-xs leading-5 text-slate-500">
+                Break and unavailable statuses remain in effect until you change them or sign out. Lunch time blocks appointments from 12:00 PM to 1:00 PM. Sign out to set your status to Logged Out; an inactivity timeout does not change your duty status.
+            </p>
+        </section>
+
         @if (session()->has('status'))
             <p class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{{ session('status') }}</p>
         @endif

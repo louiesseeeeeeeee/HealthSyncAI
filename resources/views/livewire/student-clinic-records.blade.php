@@ -23,6 +23,129 @@
             Use requirement names from the school’s current policy. Statuses and follow-up notes support administrative tracking and do not determine clinical eligibility or provide medical judgment.
         </p>
 
+        <section class="directory-panel" aria-labelledby="student-attendance-heading">
+            <div class="panel-heading">
+                <div>
+                    <strong id="student-attendance-heading">Actual clinic attendance</strong>
+                    <small>Time-in/time-out is recorded only when Clinic Staff processes the student's physical arrival and departure. Booking time is kept separately.</small>
+                </div>
+                @if (! $openAttendance)
+                    <button type="button" wire:click="openAttendanceForm" class="primary-button">Time in student</button>
+                @else
+                    <button type="button" wire:click="timeOutStudent" class="primary-button">Time out student</button>
+                @endif
+            </div>
+            @error('attendance') <p class="clinical-error p-4" role="alert">{{ $message }}</p> @enderror
+
+            @if ($openAttendance)
+                <div class="clinical-notice">
+                    <strong>Currently in clinic</strong>
+                    <span> · {{ $openAttendance->visit_type === \App\Models\StudentClinicAttendance::VISIT_APPOINTMENT ? 'Appointment visit' : 'Walk-in visit' }}</span>
+                    <span> · Time-in {{ $openAttendance->time_in_at->format('M d, Y g:i A') }}</span>
+                    @if ($openAttendance->appointment)
+                        <span> · Appointment {{ $openAttendance->appointment->appointment_code }}</span>
+                    @endif
+                </div>
+            @endif
+
+            @if ($showAttendanceForm)
+                <form class="clinical-form" wire:submit="timeInStudent">
+                    <div class="clinical-form-grid">
+                        <label>Visit type
+                            <select wire:model.live="attendanceVisitType" required>
+                                <option value="{{ \App\Models\StudentClinicAttendance::VISIT_APPOINTMENT }}">Appointment</option>
+                                <option value="{{ \App\Models\StudentClinicAttendance::VISIT_WALK_IN }}">Walk-in</option>
+                            </select>
+                            @error('attendanceVisitType') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        @if ($attendanceVisitType === \App\Models\StudentClinicAttendance::VISIT_APPOINTMENT)
+                            <label>Today's appointment
+                                <select wire:model="attendanceAppointmentId" required>
+                                    <option value="">Select an appointment</option>
+                                    @foreach ($todayAppointments as $appointment)
+                                        <option value="{{ $appointment->id }}">
+                                            {{ $appointment->appointment_code }} · {{ $appointment->scheduled_at->format('g:i A') }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('attendanceAppointmentId') <small class="clinical-error">{{ $message }}</small> @enderror
+                            </label>
+                        @endif
+                    </div>
+                    <div class="clinical-form-actions">
+                        <button type="submit" class="primary-button">Record actual arrival</button>
+                        <button type="button" wire:click="cancelAttendanceForm" class="small-outline-button destructive-action">Cancel</button>
+                    </div>
+                </form>
+            @endif
+
+            @if ($correctionAttendanceId)
+                <form class="clinical-form" wire:submit="saveAttendanceCorrection">
+                    <p class="text-sm font-semibold text-slate-800">Correct attendance timestamps</p>
+                    <div class="clinical-form-grid">
+                        <label>Corrected time-in
+                            <input type="datetime-local" wire:model="correctionTimeIn" required>
+                            @error('correctionTimeIn') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label>Corrected time-out
+                            <input type="datetime-local" wire:model="correctionTimeOut">
+                            @error('correctionTimeOut') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label class="clinical-form-wide">Correction reason
+                            <input type="text" wire:model="correctionReason" maxlength="1000" required>
+                            @error('correctionReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                    </div>
+                    <div class="clinical-form-actions">
+                        <button type="submit" class="primary-button">Save corrected timestamps</button>
+                        <button type="button" wire:click="cancelAttendanceCorrection" class="small-outline-button destructive-action">Cancel</button>
+                    </div>
+                </form>
+            @endif
+
+            <div class="table-scroll">
+                <table class="health-table min-w-[760px]">
+                    <thead><tr><th>Visit</th><th>Original time-in</th><th>Original time-out</th><th>Effective timestamps</th><th>Staff / correction</th><th>Action</th></tr></thead>
+                    <tbody>
+                        @forelse ($attendanceHistory as $attendance)
+                            <tr wire:key="student-clinic-attendance-{{ $attendance->id }}">
+                                <td>
+                                    {{ $attendance->visit_type === \App\Models\StudentClinicAttendance::VISIT_APPOINTMENT ? 'Appointment' : 'Walk-in' }}
+                                    @if ($attendance->appointment)
+                                        <small>{{ $attendance->appointment->appointment_code }} · booked {{ $attendance->appointment->scheduled_at->format('M d, Y g:i A') }}</small>
+                                    @endif
+                                </td>
+                                <td>{{ $attendance->time_in_at->format('M d, Y g:i A') }}</td>
+                                <td>{{ $attendance->time_out_at?->format('M d, Y g:i A') ?? 'Still in clinic' }}</td>
+                                <td>
+                                    @if ($attendance->time_in_corrected_at || $attendance->time_out_corrected_at)
+                                        In {{ ($attendance->time_in_corrected_at ?? $attendance->time_in_at)->format('M d, Y g:i A') }}
+                                        <br>
+                                        Out {{ $attendance->time_out_corrected_at ? $attendance->time_out_corrected_at->format('M d, Y g:i A') : ($attendance->time_out_at ? $attendance->time_out_at->format('M d, Y g:i A') : 'Still in clinic') }}
+                                    @else
+                                        <span class="text-slate-500">No correction</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    In: {{ $attendance->timeInBy?->name ?? 'Staff unavailable' }}
+                                    @if ($attendance->timeOutBy)
+                                        <br>Out: {{ $attendance->timeOutBy->name }}
+                                    @endif
+                                    @if ($attendance->corrected_by_user_id)
+                                        <br>Corrected: {{ $attendance->corrected_at?->format('M d, Y g:i A') }} · {{ $attendance->correctedBy?->name }}
+                                        <br><span class="text-slate-500">{{ $attendance->correction_reason }}</span>
+                                    @endif
+                                </td>
+                                <td><button type="button" wire:click="openAttendanceCorrection({{ $attendance->id }})" class="small-outline-button">Correct</button></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="text-slate-500">No clinic attendance history is recorded.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">
                 <div class="panel-heading">

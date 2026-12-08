@@ -133,6 +133,11 @@ class Patient extends Model
         return $this->hasMany(CheckIn::class);
     }
 
+    public function clinicAttendances(): HasMany
+    {
+        return $this->hasMany(StudentClinicAttendance::class);
+    }
+
     public function appendCheckInSymptomSummary(CheckIn $checkIn): void
     {
         if ($checkIn->patient_id !== $this->id || blank($checkIn->symptom_summary)) {

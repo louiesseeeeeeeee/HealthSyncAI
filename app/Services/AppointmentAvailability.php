@@ -35,7 +35,7 @@ class AppointmentAvailability
             ->where('clinic_provider_id', $clinicProviderId)
             ->whereDate('scheduled_date', $date)
             ->where('availability_status', 'available')
-            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query))
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainEligibleProvider($query))
             ->exists();
     }
 
@@ -52,7 +52,7 @@ class AppointmentAvailability
             ->where('availability_status', 'available')
             ->where('start_time', '<=', $scheduledAt->format('H:i:s'))
             ->where('end_time', '>', $scheduledAt->format('H:i:s'))
-            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query, $clinicProviderId))
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainOnDutyProvider($query, $clinicProviderId))
             ->with('clinicProvider')
             ->orderBy('clinic_provider_id')
             ->first()
@@ -303,9 +303,14 @@ class AppointmentAvailability
             if ($clinicProviderId !== null) {
                 $hasProviderUserLink = Schema::hasTable('clinic_providers')
                     && Schema::hasColumn('clinic_providers', 'user_id');
+                if (! Schema::hasColumn('clinic_providers', 'duty_status')) {
+                    return null;
+                }
+
                 $provider = DB::table('clinic_providers')
                     ->where('id', $clinicProviderId)
                     ->where('is_active', true)
+                    ->where('duty_status', ClinicProvider::DUTY_ON_DUTY)
                     ->lockForUpdate()
                     ->first($hasProviderUserLink ? ['id', 'user_id'] : ['id']);
 
@@ -371,11 +376,11 @@ class AppointmentAvailability
             ->where('availability_status', 'available')
             ->where('start_time', '<=', $slot->format('H:i:s'))
             ->where('end_time', '>', $slot->format('H:i:s'))
-            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query, $clinicProviderId))
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainOnDutyProvider($query, $clinicProviderId))
             ->exists();
     }
 
-    private function constrainActiveProvider(Builder $query, ?int $clinicProviderId = null): void
+    private function constrainEligibleProvider(Builder $query, ?int $clinicProviderId = null): void
     {
         $query->where('is_active', true)
             ->when($clinicProviderId !== null, fn (Builder $query) => $query->whereKey($clinicProviderId));
@@ -389,6 +394,19 @@ class AppointmentAvailability
                         ->where('is_active', true));
             });
         }
+    }
+
+    private function constrainOnDutyProvider(Builder $query, ?int $clinicProviderId = null): void
+    {
+        $this->constrainEligibleProvider($query, $clinicProviderId);
+
+        if (Schema::hasColumn('clinic_providers', 'duty_status')) {
+            $query->where('duty_status', ClinicProvider::DUTY_ON_DUTY);
+
+            return;
+        }
+
+        $query->whereRaw('1 = 0');
     }
 
     private function constrainPublicProvider(Builder $query): void

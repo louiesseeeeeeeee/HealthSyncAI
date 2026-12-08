@@ -26,6 +26,17 @@
                 <p class="rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-900" role="status">{{ session('status') }}</p>
             @endif
 
+            @if ($hasClinicalWorkspace && $providersNotScheduledToday->isNotEmpty())
+                <section class="rounded-2xl border border-amber-300 bg-amber-50 p-5" role="status" aria-labelledby="provider-schedule-alert-heading">
+                    <h2 id="provider-schedule-alert-heading" class="font-semibold text-amber-950">Provider schedule alert for today</h2>
+                    <p class="mt-1 text-sm text-amber-900">These approved Physicians/Dentists have no active schedule for the current clinic day:</p>
+                    <p class="mt-2 text-sm font-medium text-amber-950">
+                        {{ $providersNotScheduledToday->map(fn ($provider) => $provider->name.' ('.str($provider->role)->title().')')->implode(', ') }}
+                    </p>
+                    <a href="{{ route('appointments') }}" class="mt-3 inline-block text-sm font-semibold text-amber-950 underline">Review provider schedules</a>
+                </section>
+            @endif
+
             @if (! auth()->user()->hasWorkspaceAccess())
                 <section class="rounded-3xl border border-amber-200 bg-amber-50 p-6 sm:p-8">
                     <p class="text-sm font-semibold uppercase tracking-wide text-amber-800">Workspace access is {{ auth()->user()->approval_status }}</p>

@@ -189,6 +189,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasOne(StudentProfile::class);
     }
 
+    public function clinicProvider(): HasOne
+    {
+        return $this->hasOne(ClinicProvider::class);
+    }
+
     public function sendPasswordResetNotification($token): void
     {
         if (! $this->isClinicStaff()

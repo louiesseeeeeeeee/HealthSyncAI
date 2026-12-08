@@ -41,6 +41,7 @@ it('allows only one SQLite reservation for the final appointment slot', function
             $table->id();
             $table->string('name');
             $table->boolean('is_active');
+            $table->string('duty_status')->default('unavailable');
         });
         Schema::create('provider_schedules', function (Blueprint $table): void {
             $table->id();
@@ -53,6 +54,7 @@ it('allows only one SQLite reservation for the final appointment slot', function
         DB::table('clinic_providers')->insert([
             'name' => 'Synthetic scheduled provider',
             'is_active' => true,
+            'duty_status' => 'on_duty',
         ]);
         DB::table('provider_schedules')->insert([
             'clinic_provider_id' => 1,

@@ -40,6 +40,98 @@
             <div class="appointment-stat"><span class="stat-icon completed-icon">▦</span><div><small>Completed</small><strong>{{ $completedCount }}</strong></div></div>
         </div>
 
+        <section class="directory-panel">
+            <div class="panel-heading">
+                <div>
+                    <strong>Provider duty status</strong>
+                    <small>Appointment schedules do not make a provider available. Only providers marked On Duty can receive new bookings.</small>
+                </div>
+            </div>
+            <div class="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
+                @forelse ($dutyProviders as $dutyProvider)
+                    <article wire:key="provider-duty-{{ $dutyProvider->id }}" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <h3 class="font-semibold text-slate-900">{{ $dutyProvider->user?->name ?? $dutyProvider->name }}</h3>
+                                <p class="text-xs text-slate-500">{{ $dutyProvider->user?->roleLabel() ?? str($dutyProvider->provider_type)->title() }}</p>
+                            </div>
+                            <span @class([
+                                'rounded-full px-2.5 py-1 text-xs font-semibold',
+                                'bg-emerald-100 text-emerald-800' => $dutyProvider->duty_status === \App\Models\ClinicProvider::DUTY_ON_DUTY,
+                                'bg-amber-100 text-amber-800' => in_array($dutyProvider->duty_status, [\App\Models\ClinicProvider::DUTY_ON_BREAK, \App\Models\ClinicProvider::DUTY_LUNCH_BREAK], true),
+                                'bg-slate-200 text-slate-700' => ! in_array($dutyProvider->duty_status, [\App\Models\ClinicProvider::DUTY_ON_DUTY, \App\Models\ClinicProvider::DUTY_ON_BREAK, \App\Models\ClinicProvider::DUTY_LUNCH_BREAK], true),
+                            ])>{{ $dutyProvider->dutyStatusLabel() }}</span>
+                        </div>
+                        @if ($dutyProvider->duty_status_changed_at)
+                            <p class="mt-2 text-xs text-slate-500">Changed {{ $dutyProvider->duty_status_changed_at->format('M j, Y g:i A') }}</p>
+                        @endif
+                    </article>
+                @empty
+                    <p class="text-sm text-slate-600">No active Physician or Dentist provider accounts are configured.</p>
+                @endforelse
+            </div>
+            <form class="clinical-form border-t border-slate-100" wire:submit="overrideProviderDutyStatus">
+                <p class="text-sm font-semibold text-slate-800">Manual availability override</p>
+                <p class="text-sm text-slate-600">Overrides are audited. Existing appointments are kept and flagged for review if availability is withdrawn.</p>
+                <div class="clinical-form-grid">
+                    <label>Provider
+                        <select wire:model="dutyOverrideProviderId" required>
+                            <option value="">Select a Physician or Dentist</option>
+                            @foreach ($dutyProviders as $dutyProvider)
+                                <option value="{{ $dutyProvider->id }}">{{ $dutyProvider->user?->name ?? $dutyProvider->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('dutyOverrideProviderId') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label>Override status
+                        <select wire:model="dutyOverrideStatus" required>
+                            <option value="{{ \App\Models\ClinicProvider::DUTY_ON_DUTY }}">On Duty / Available</option>
+                            <option value="{{ \App\Models\ClinicProvider::DUTY_UNAVAILABLE }}">Unavailable</option>
+                        </select>
+                        @error('dutyOverrideStatus') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label class="clinical-form-wide">Reason for override
+                        <input type="text" wire:model="dutyOverrideReason" maxlength="500" required>
+                        @error('dutyOverrideReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                </div>
+                <div class="clinical-form-actions">
+                    <button class="primary-button" type="submit">Save audited override</button>
+                </div>
+            </form>
+        </section>
+
+        @if ($providerDutyConflicts->isNotEmpty())
+            <section class="directory-panel border-amber-300" aria-labelledby="provider-duty-conflicts-heading">
+                <div class="panel-heading">
+                    <div>
+                        <strong id="provider-duty-conflicts-heading">Provider availability conflicts</strong>
+                        <small>These existing appointments were preserved when provider availability changed. Review and resolve each one.</small>
+                    </div>
+                    <span class="record-count">{{ $providerDutyConflicts->count() }} to review</span>
+                </div>
+                <div class="divide-y divide-slate-100">
+                    @foreach ($providerDutyConflicts as $conflict)
+                        <article wire:key="provider-duty-conflict-{{ $conflict->id }}" class="flex flex-wrap items-start justify-between gap-4 p-5">
+                            <div>
+                                <h3 class="font-semibold text-slate-900">{{ $conflict->appointment?->patient?->full_name ?? 'Patient record unavailable' }}</h3>
+                                <p class="text-sm text-slate-600">
+                                    {{ $conflict->clinicProvider?->name ?? 'Provider' }}
+                                    · {{ $conflict->appointment?->appointment_code ?? 'Appointment' }}
+                                    · {{ $conflict->appointment?->scheduled_at?->format('M j, Y g:i A') ?? 'Schedule unavailable' }}
+                                </p>
+                                <p class="mt-1 text-xs text-amber-800">
+                                    Provider status changed to {{ str($conflict->dutyStatusEvent?->new_status ?? 'unavailable')->replace('_', ' ')->title() }}
+                                    · flagged {{ $conflict->flagged_at->format('M j, Y g:i A') }}
+                                </p>
+                            </div>
+                            <button class="small-outline-button" type="button" wire:click="reviewProviderDutyConflict({{ $conflict->id }})">Mark reviewed</button>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         <section class="directory-panel appointment-slot-panel">
             <div class="panel-heading">
                 <div>

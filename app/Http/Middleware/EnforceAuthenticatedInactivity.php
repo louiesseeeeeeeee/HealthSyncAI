@@ -26,6 +26,7 @@ class EnforceAuthenticatedInactivity
 
         if (is_numeric($lastActivityAt)
             && now()->timestamp - (int) $lastActivityAt >= self::IDLE_TIMEOUT_SECONDS) {
+            $request->attributes->set('healthsync.logout_reason', 'session_timeout');
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

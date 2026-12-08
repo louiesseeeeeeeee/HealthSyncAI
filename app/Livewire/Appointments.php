@@ -10,6 +10,8 @@ use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
 use App\Models\ClinicProvider;
 use App\Models\Patient;
+use App\Models\ProviderDutyConflict;
+use App\Models\ProviderDutyStatusEvent;
 use App\Models\ProviderSchedule;
 use App\Models\SecurityEvent;
 use App\Models\User;
@@ -17,6 +19,8 @@ use App\Notifications\AppointmentDuplicateDetected;
 use App\Notifications\PatientAppointmentConfirmedNotification;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentDuplicateDetector;
+use App\Services\ClinicProviderAccountLinker;
+use App\Services\ProviderDutyStatusService;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
@@ -70,6 +74,12 @@ class Appointments extends Component
 
     public string $scheduleReason = '';
 
+    public ?int $dutyOverrideProviderId = null;
+
+    public string $dutyOverrideStatus = ClinicProvider::DUTY_UNAVAILABLE;
+
+    public string $dutyOverrideReason = '';
+
     public ?int $physicianUserId = null;
 
     public string $scheduledAt = '';
@@ -108,7 +118,7 @@ class Appointments extends Component
         $this->resetPage();
     }
 
-    public function activateSchedule(): void
+    public function activateSchedule(ClinicProviderAccountLinker $providerLinker): void
     {
         $validated = $this->validate([
             'scheduleProviderUserId' => [
@@ -132,7 +142,10 @@ class Appointments extends Component
         }
 
         $clinicProvider = filled($validated['scheduleProviderUserId'])
-            ? $this->clinicProviderForUser(User::query()->findOrFail($validated['scheduleProviderUserId']))
+            ? $providerLinker->forUser(
+                User::query()->findOrFail($validated['scheduleProviderUserId']),
+                auth()->user(),
+            )
             : ClinicProvider::query()->findOrFail($validated['availabilityProviderFilterId']);
 
         if (! $clinicProvider->is_active) {
@@ -456,8 +469,10 @@ class Appointments extends Component
         $this->showForm = true;
     }
 
-    public function saveAppointment(SecurityEventRecorder $events): void
-    {
+    public function saveAppointment(
+        SecurityEventRecorder $events,
+        ClinicProviderAccountLinker $providerLinker,
+    ): void {
         $existingAppointment = $this->editingAppointmentId === null
             ? null
             : Appointment::findOrFail($this->editingAppointmentId);
@@ -502,7 +517,7 @@ class Appointments extends Component
 
         if ($physicianUserId !== null) {
             $physicianUser = User::query()->findOrFail($physicianUserId);
-            $linkedProvider = $this->clinicProviderForUser($physicianUser);
+            $linkedProvider = $providerLinker->forUser($physicianUser, auth()->user());
 
             if (! $linkedProvider->is_active) {
                 $this->addError('physicianUserId', 'This provider is inactive and cannot receive appointments.');
@@ -725,6 +740,61 @@ class Appointments extends Component
         $this->resetPage();
     }
 
+    public function overrideProviderDutyStatus(ProviderDutyStatusService $dutyStatus): void
+    {
+        $validated = $this->validate([
+            'dutyOverrideProviderId' => [
+                'required',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
+            'dutyOverrideStatus' => [
+                'required',
+                Rule::in([ClinicProvider::DUTY_ON_DUTY, ClinicProvider::DUTY_UNAVAILABLE]),
+            ],
+            'dutyOverrideReason' => ['required', 'string', 'max:500'],
+        ]);
+        $provider = ClinicProvider::query()
+            ->whereKey($validated['dutyOverrideProviderId'])
+            ->where('is_active', true)
+            ->where(function ($query): void {
+                $query->whereHas('user', fn ($user) => $user
+                    ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                    ->where('approval_status', User::APPROVAL_APPROVED)
+                    ->where('is_active', true))
+                    ->orWhere(function ($query): void {
+                        $query->whereNull('user_id')
+                            ->whereIn(DB::raw('LOWER(provider_type)'), [User::ROLE_PHYSICIAN, User::ROLE_DENTIST]);
+                    });
+            })
+            ->firstOrFail();
+
+        $event = $dutyStatus->setStatus(
+            $provider,
+            auth()->user(),
+            $validated['dutyOverrideStatus'],
+            ProviderDutyStatusEvent::SOURCE_STAFF_OVERRIDE,
+            $validated['dutyOverrideReason'],
+        );
+
+        session()->flash(
+            'status',
+            $event === null
+                ? 'The provider already has that duty status.'
+                : 'Provider availability was overridden and recorded in the audit history.'
+                    .($event->conflicting_appointments_count > 0
+                        ? " {$event->conflicting_appointments_count} future appointment(s) were flagged for review."
+                        : ''),
+        );
+        $this->reset('dutyOverrideReason');
+    }
+
+    public function reviewProviderDutyConflict(int $conflictId, ProviderDutyStatusService $dutyStatus): void
+    {
+        $dutyStatus->markConflictReviewed($conflictId, auth()->user());
+        session()->flash('status', 'Provider duty conflict marked as reviewed.');
+    }
+
     public function cancelAppointment(int $appointmentId): void
     {
         $validated = $this->validate([
@@ -816,6 +886,32 @@ class Appointments extends Component
                 })
                 ->orderBy('name')
                 ->get(['id', 'name', 'provider_type']),
+            'dutyProviders' => ClinicProvider::query()
+                ->where('is_active', true)
+                ->where(function ($query): void {
+                    $query->whereHas('user', fn ($user) => $user
+                        ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                        ->where('approval_status', User::APPROVAL_APPROVED)
+                        ->where('is_active', true))
+                        ->orWhere(function ($query): void {
+                            $query->whereNull('user_id')
+                                ->whereIn(DB::raw('LOWER(provider_type)'), [User::ROLE_PHYSICIAN, User::ROLE_DENTIST]);
+                        });
+                })
+                ->with('user:id,name,role')
+                ->orderBy('name')
+                ->get(),
+            'providerDutyConflicts' => ProviderDutyConflict::query()
+                ->whereNull('reviewed_at')
+                ->with([
+                    'appointment.patient:id,patient_number,first_name,middle_name,last_name',
+                    'clinicProvider:id,name',
+                    'dutyStatusEvent:id,new_status,source,reason',
+                ])
+                ->orderBy('flagged_at')
+                ->orderBy('id')
+                ->limit(50)
+                ->get(),
             'providerSchedules' => $this->showProviderSchedule && $this->scheduleProviderId !== null
                 ? ProviderSchedule::query()
                     ->where('clinic_provider_id', $this->scheduleProviderId)
@@ -845,44 +941,6 @@ class Appointments extends Component
         $this->scheduledAt = '';
         $this->showForm = false;
         $this->resetValidation();
-    }
-
-    private function clinicProviderForUser(User $user): ClinicProvider
-    {
-        return DB::transaction(function () use ($user): ClinicProvider {
-            $existingProvider = ClinicProvider::query()
-                ->where('user_id', $user->id)
-                ->lockForUpdate()
-                ->first();
-
-            if ($existingProvider !== null) {
-                return $existingProvider;
-            }
-
-            $matchingProviders = ClinicProvider::query()
-                ->whereNull('user_id')
-                ->where('name', $user->name)
-                ->whereRaw('LOWER(provider_type) = ?', [$user->role])
-                ->orderBy('id')
-                ->limit(2)
-                ->lockForUpdate()
-                ->get();
-
-            if ($matchingProviders->count() === 1) {
-                $matchingProvider = $matchingProviders->sole();
-                $matchingProvider->forceFill(['user_id' => $user->id])->save();
-
-                return $matchingProvider->fresh();
-            }
-
-            return ClinicProvider::query()->create([
-                'name' => $user->name,
-                'provider_type' => $user->role,
-                'is_active' => true,
-                'created_by_user_id' => auth()->id(),
-                'user_id' => $user->id,
-            ]);
-        });
     }
 
     private function recordCancellation(Appointment $appointment, ?string $reason): void

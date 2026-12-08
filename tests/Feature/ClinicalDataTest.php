@@ -239,6 +239,7 @@ it('creates an appointment and links it to a patient', function () {
     $provider = ClinicProvider::query()->create([
         'name' => 'Synthetic scheduled provider',
         'is_active' => true,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     ProviderSchedule::query()->create([
         'clinic_provider_id' => $provider->id,

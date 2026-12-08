@@ -59,6 +59,7 @@ beforeEach(function () {
         'name' => 'Synthetic scheduled provider',
         'provider_type' => User::ROLE_PHYSICIAN,
         'is_active' => true,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
 
     foreach (['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'] as $scheduledDate) {
@@ -101,6 +102,7 @@ it('lets clinic staff activate a provider schedule and serves its real availabil
         'name' => 'Synthetic configurable provider',
         'provider_type' => 'Physician',
         'is_active' => true,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
 
     Livewire::actingAs($staff)->test(Appointments::class)
@@ -161,6 +163,7 @@ it('lists only physicians and dentists with open slots after a date is selected'
         'name' => 'Available physician',
         'provider_type' => User::ROLE_PHYSICIAN,
         'is_active' => true,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     $dentistAccount = User::factory()->create([
         'role' => User::ROLE_DENTIST,
@@ -172,6 +175,7 @@ it('lists only physicians and dentists with open slots after a date is selected'
         'provider_type' => User::ROLE_DENTIST,
         'is_active' => true,
         'user_id' => $dentistAccount->id,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     $staffProvider = ClinicProvider::query()->create([
         'name' => 'Clinic staff provider',
@@ -236,6 +240,7 @@ it('keeps unscheduled dates selectable and marks a date full only when provider 
         'name' => 'Fully booked physician',
         'provider_type' => User::ROLE_PHYSICIAN,
         'is_active' => true,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     ProviderSchedule::query()->create([
         'clinic_provider_id' => $provider->id,
@@ -1537,6 +1542,7 @@ it('links dentist accounts to provider schedules and exposes their configured pu
         ->assertHasNoErrors();
 
     $provider = ClinicProvider::query()->where('user_id', $dentist->id)->firstOrFail();
+    $provider->update(['duty_status' => ClinicProvider::DUTY_ON_DUTY]);
     $this->assertDatabaseHas('provider_schedules', [
         'clinic_provider_id' => $provider->id,
         'scheduled_date' => '2026-12-14 00:00:00',
@@ -1567,6 +1573,7 @@ it('preselects the scheduled provider and patient when creating a walk-in appoin
         'provider_type' => User::ROLE_DENTIST,
         'is_active' => true,
         'user_id' => $dentist->id,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     ProviderSchedule::query()->create([
         'clinic_provider_id' => $provider->id,
@@ -1611,6 +1618,7 @@ it('assigns an online appointment confirmation to its linked physician or dentis
         'provider_type' => User::ROLE_DENTIST,
         'is_active' => true,
         'user_id' => $dentist->id,
+        'duty_status' => ClinicProvider::DUTY_ON_DUTY,
     ]);
     ProviderSchedule::query()->create([
         'clinic_provider_id' => $provider->id,

@@ -73,6 +73,7 @@ Route::middleware([
     Route::get('/dashboard', function () {
         $user = request()->user();
         $recentActivity = collect();
+        $providersNotScheduledToday = collect();
 
         if ($user->hasWorkspaceAccess() && $user->isSuperAdmin()) {
             return redirect()->route('super-admin.dashboard');
@@ -92,6 +93,16 @@ Route::middleware([
         $recentReschedules = collect();
 
         if ($user->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin())) {
+            $providersNotScheduledToday = User::query()
+                ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                ->where('approval_status', User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->whereDoesntHave('clinicProvider.schedules', fn ($schedules) => $schedules
+                    ->whereDate('scheduled_date', ClinicTime::today()->toDateString())
+                    ->where('availability_status', 'available'))
+                ->orderBy('name')
+                ->get(['id', 'name', 'role']);
+
             $clinicStats = [
                 'Patients' => Patient::query()->count(),
                 "Today's appointments" => ClinicTime::whereBusinessDate(Appointment::query(), 'scheduled_at')->count(),
@@ -182,6 +193,7 @@ Route::middleware([
 
         return view('dashboard', [
             'stats' => $stats,
+            'providersNotScheduledToday' => $providersNotScheduledToday,
             'pendingCheckIns' => $pendingCheckIns,
             'todayQueue' => $todayQueue,
             'recentReschedules' => $recentReschedules,

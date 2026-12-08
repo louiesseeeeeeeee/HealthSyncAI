@@ -15,6 +15,8 @@ class SecurityEvent extends Model
 
     public const LOGGED_OUT = 'auth.logged_out';
 
+    public const SESSION_TIMED_OUT = 'auth.session_timed_out';
+
     public const PASSWORD_RESET = 'auth.password_reset';
 
     public const EMAIL_VERIFIED = 'auth.email_verified';
@@ -57,6 +59,10 @@ class SecurityEvent extends Model
 
     public const PROVIDER_SCHEDULE_UPDATED = 'clinical.provider_schedule_updated';
 
+    public const PROVIDER_DUTY_OVERRIDDEN = 'clinical.provider_duty_overridden';
+
+    public const PROVIDER_DUTY_CONFLICT_REVIEWED = 'clinical.provider_duty_conflict_reviewed';
+
     public const MEDICAL_SUPPLIES_DISPENSED = 'clinical.medical_supplies_dispensed';
 
     public const MEDICAL_SUPPLY_DISPENSE_REVERSED = 'clinical.medical_supply_dispense_reversed';
@@ -86,6 +92,8 @@ class SecurityEvent extends Model
         self::APPOINTMENT_CREATED,
         self::APPOINTMENT_UPDATED,
         self::PROVIDER_SCHEDULE_UPDATED,
+        self::PROVIDER_DUTY_OVERRIDDEN,
+        self::PROVIDER_DUTY_CONFLICT_REVIEWED,
         self::MEDICAL_SUPPLIES_DISPENSED,
         self::MEDICAL_SUPPLY_DISPENSE_REVERSED,
         self::QUEUE_ENTRY_REGISTERED,

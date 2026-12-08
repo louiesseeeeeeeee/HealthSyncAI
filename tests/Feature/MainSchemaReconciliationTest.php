@@ -105,6 +105,10 @@ it('respects active provider hours, lunch closure, and student reservation capac
     try {
         $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
 
+        $dutyStatusMigration = require database_path('migrations/2026_12_08_222851_add_duty_status_to_clinic_providers_table.php');
+        $dutyStatusMigration->up();
+        DB::table('clinic_providers')->whereIn('id', [31, 32])->update(['duty_status' => 'on_duty']);
+
         $service = app(AppointmentAvailability::class);
         expect($service->isAvailable(ClinicTime::parseAppointment('2026-12-07 09:00'), clinicProviderId: 31))->toBeTrue()
             ->and($service->isAvailable(ClinicTime::parseAppointment('2026-12-07 09:00'), clinicProviderId: 32))->toBeFalse()
