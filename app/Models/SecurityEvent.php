@@ -47,6 +47,8 @@ class SecurityEvent extends Model
 
     public const IDENTITY_UPDATED = 'identity.record_updated';
 
+    public const DUPLICATE_IDENTITIES_RESOLVED = 'identity.duplicates_resolved';
+
     public const STUDENT_REQUIREMENT_UPDATED = 'clinical.student_requirement_updated';
 
     public const APPOINTMENT_CREATED = 'clinical.appointment_created';
@@ -77,6 +79,7 @@ class SecurityEvent extends Model
         self::PATIENT_CREATED,
         self::PATIENT_UPDATED,
         self::IDENTITY_UPDATED,
+        self::DUPLICATE_IDENTITIES_RESOLVED,
         self::STUDENT_REQUIREMENT_UPDATED,
         self::STUDENT_IDENTITY_IMPORT_COMPLETED,
         self::IDENTITY_IMPORT_COMPLETED,

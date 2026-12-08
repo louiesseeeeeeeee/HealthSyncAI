@@ -4,11 +4,14 @@ namespace App\Services;
 
 use App\Models\Appointment;
 use App\Models\CheckIn;
+use App\Models\ClinicProvider;
 use App\Models\ProviderSchedule;
 use App\Models\StudentMedicalScheduleReservation;
+use App\Models\User;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -32,8 +35,28 @@ class AppointmentAvailability
             ->where('clinic_provider_id', $clinicProviderId)
             ->whereDate('scheduled_date', $date)
             ->where('availability_status', 'available')
-            ->whereHas('clinicProvider', fn ($query) => $query->where('is_active', true))
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query))
             ->exists();
+    }
+
+    public function providerForSlot(Carbon $scheduledAt, ?int $clinicProviderId = null): ?ClinicProvider
+    {
+        if (! Schema::hasTable('clinic_providers') || ! Schema::hasTable('provider_schedules')) {
+            return null;
+        }
+
+        $scheduledAt = ClinicTime::parseAppointment($scheduledAt);
+
+        return ProviderSchedule::query()
+            ->whereDate('scheduled_date', $scheduledAt->toDateString())
+            ->where('availability_status', 'available')
+            ->where('start_time', '<=', $scheduledAt->format('H:i:s'))
+            ->where('end_time', '>', $scheduledAt->format('H:i:s'))
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query, $clinicProviderId))
+            ->with('clinicProvider')
+            ->orderBy('clinic_provider_id')
+            ->first()
+            ?->clinicProvider;
     }
 
     /**
@@ -208,14 +231,30 @@ class AppointmentAvailability
 
         return DB::transaction(function () use ($scheduledAt, $reservation, $exceptAppointmentId, $exceptCheckInId, $clinicProviderId): mixed {
             if ($clinicProviderId !== null) {
+                $hasProviderUserLink = Schema::hasTable('clinic_providers')
+                    && Schema::hasColumn('clinic_providers', 'user_id');
                 $provider = DB::table('clinic_providers')
                     ->where('id', $clinicProviderId)
                     ->where('is_active', true)
                     ->lockForUpdate()
-                    ->first(['id']);
+                    ->first($hasProviderUserLink ? ['id', 'user_id'] : ['id']);
 
                 if ($provider === null) {
                     return null;
+                }
+
+                if ($hasProviderUserLink && $provider->user_id !== null) {
+                    $providerUser = DB::table('users')
+                        ->where('id', $provider->user_id)
+                        ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                        ->where('approval_status', User::APPROVAL_APPROVED)
+                        ->where('is_active', true)
+                        ->lockForUpdate()
+                        ->first(['id']);
+
+                    if ($providerUser === null) {
+                        return null;
+                    }
                 }
             }
 
@@ -262,10 +301,23 @@ class AppointmentAvailability
             ->where('availability_status', 'available')
             ->where('start_time', '<=', $slot->format('H:i:s'))
             ->where('end_time', '>', $slot->format('H:i:s'))
-            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId): void {
-                $providers->where('is_active', true)
-                    ->when($clinicProviderId !== null, fn ($query) => $query->whereKey($clinicProviderId));
-            })
+            ->whereHas('clinicProvider', fn (Builder $query) => $this->constrainActiveProvider($query, $clinicProviderId))
             ->exists();
+    }
+
+    private function constrainActiveProvider(Builder $query, ?int $clinicProviderId = null): void
+    {
+        $query->where('is_active', true)
+            ->when($clinicProviderId !== null, fn (Builder $query) => $query->whereKey($clinicProviderId));
+
+        if (Schema::hasColumn('clinic_providers', 'user_id')) {
+            $query->where(function (Builder $query): void {
+                $query->whereNull('user_id')
+                    ->orWhereHas('user', fn (Builder $user) => $user
+                        ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                        ->where('approval_status', User::APPROVAL_APPROVED)
+                        ->where('is_active', true));
+            });
+        }
     }
 }

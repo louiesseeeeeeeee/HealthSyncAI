@@ -11,6 +11,9 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('patient-identities.import') }}" class="small-outline-button">Import student or employee CSV / XLSX</a>
+                @if (auth()->user()?->isAdmin())
+                    <button type="button" wire:click="openDuplicateResolution" class="small-outline-button">Resolve duplicates</button>
+                @endif
                 <button type="button" wire:click="openForm" class="primary-button">+ Add identity</button>
             </div>
         </div>
@@ -22,6 +25,88 @@
         <p class="clinical-notice" role="note">
             Identifiers are stored as text so leading zeroes are preserved. This tracker does not verify IDs against school or HR records; staff must verify them before linking. Patient links use exact identifiers only, never names.
         </p>
+
+        @if ($showDuplicateResolution && auth()->user()?->isAdmin())
+            <section class="directory-panel">
+                <div class="panel-heading">
+                    <div>
+                        <strong>Resolve duplicate identities</strong>
+                        <small>Choose exactly one record to retain in each group. Records linked to patients or student history cannot be removed.</small>
+                    </div>
+                    <button type="button" wire:click="closeDuplicateResolution" class="small-outline-button">Close</button>
+                </div>
+
+                @error('duplicateKeepSelections') <p class="clinical-error px-4" role="alert">{{ $message }}</p> @enderror
+
+                @forelse ($duplicateGroups as $groupKey => $group)
+                    <article class="border-b border-slate-100 p-4" wire:key="duplicate-group-{{ $groupKey }}">
+                        <div class="mb-3">
+                            <strong>{{ ucfirst($group['type']) }} duplicate group</strong>
+                            <small class="block">{{ $group['criterion'] }}</small>
+                        </div>
+                        <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            @foreach ($group['records'] as $duplicateIdentity)
+                                @php
+                                    $hasLinkedRecords = $duplicateIdentity->patient_count > 0
+                                        || $duplicateIdentity->requirements_count > 0
+                                        || $duplicateIdentity->requirement_histories_count > 0;
+                                    $isKept = (int) ($duplicateKeepSelections[$groupKey] ?? 0) === $duplicateIdentity->id;
+                                @endphp
+                                <label class="rounded-lg border p-4 {{ $isKept ? 'border-blue-600 bg-blue-50' : 'border-slate-200' }}">
+                                    <span class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            name="duplicate-keep-{{ $groupKey }}"
+                                            value="{{ $duplicateIdentity->id }}"
+                                            wire:model="duplicateKeepSelections.{{ $groupKey }}"
+                                            @disabled($showDuplicateConfirmation)
+                                            required
+                                        >
+                                        <span class="min-w-0">
+                                            <strong class="block">{{ $duplicateIdentity->last_name }}, {{ $duplicateIdentity->first_name }} {{ $duplicateIdentity->middle_name }}</strong>
+                                            <small class="block">{{ $group['type'] === 'student' ? 'Student number' : 'Employee number' }}: {{ $duplicateIdentity->school_id ?: $duplicateIdentity->employee_id ?: 'Not recorded' }}</small>
+                                            @if ($group['type'] === 'student')
+                                                <small class="block">{{ $duplicateIdentity->program ?: 'Program not recorded' }} · {{ $duplicateIdentity->year_level ?: 'Year not recorded' }} · {{ $duplicateIdentity->section ?: 'Section not recorded' }}</small>
+                                            @else
+                                                <small class="block">{{ $duplicateIdentity->department ?: 'Department not recorded' }} · {{ $duplicateIdentity->position ?: 'Position not recorded' }}</small>
+                                            @endif
+                                            <small class="block">Date of birth: {{ $duplicateIdentity->date_of_birth?->format('M d, Y') ?: 'Not recorded' }}</small>
+                                            @if ($isKept)
+                                                <span class="mt-2 inline-block rounded-full bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-800">Selected record to keep</span>
+                                            @elseif ($showDuplicateConfirmation)
+                                                <span class="mt-2 inline-block rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-800">Selected for removal</span>
+                                            @endif
+                                            @if ($hasLinkedRecords)
+                                                <span class="clinical-notice mt-2 block" role="note">Linked patient or student-history records detected. This identity cannot be removed unless selected as the record to keep.</span>
+                                            @endif
+                                        </span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error("duplicateKeepSelections.{$groupKey}") <p class="clinical-error mt-2" role="alert">{{ $message }}</p> @enderror
+                    </article>
+                @empty
+                    <p class="empty-state">No duplicate student or employee identities were detected.</p>
+                @endforelse
+
+                @if ($duplicateGroups !== [])
+                    <div class="clinical-form-actions p-4">
+                        @if ($showDuplicateConfirmation)
+                            <button type="button" wire:click="cancelDuplicateReview" class="small-outline-button">Back to selections</button>
+                            <button
+                                type="button"
+                                wire:click="confirmDuplicateResolution"
+                                wire:confirm="Permanently remove only the unlinked duplicate identity records selected for removal? This cannot be undone."
+                                class="primary-button destructive-action"
+                            >Confirm permanent deletion</button>
+                        @else
+                            <button type="button" wire:click="reviewDuplicateResolution" class="primary-button">Review selections</button>
+                        @endif
+                    </div>
+                @endif
+            </section>
+        @endif
 
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">

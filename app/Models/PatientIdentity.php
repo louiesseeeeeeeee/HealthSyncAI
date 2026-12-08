@@ -60,4 +60,9 @@ class PatientIdentity extends Model
     {
         return $this->hasMany(StudentRequirement::class);
     }
+
+    public function requirementHistories(): HasMany
+    {
+        return $this->hasMany(StudentRequirementHistory::class);
+    }
 }

@@ -59,6 +59,9 @@
                                             {{ $event->metadata['from_role'] }} → {{ $event->metadata['to_role'] }}
                                         @elseif (isset($event->metadata['is_active']))
                                             {{ $event->metadata['is_active'] ? 'Account enabled' : 'Account disabled' }}
+                                        @elseif (isset($event->metadata['records_removed']))
+                                            {{ $event->metadata['records_removed'] }} identity records removed
+                                            ({{ $event->metadata['records_blocked'] ?? 0 }} blocked)
                                         @elseif (isset($event->metadata['source']))
                                             {{ str($event->metadata['source'])->replace('_', ' ')->title() }}
                                         @else

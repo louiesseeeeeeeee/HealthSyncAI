@@ -46,7 +46,7 @@
                     <strong>Appointment time availability</strong>
                     <small>Hourly capacity for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}. Pending patient requests count as reserved.</small>
                 </div>
-                <label>Schedule provider
+                <label>Filter availability by provider
                     <select wire:model.live="availabilityProviderFilterId" class="filter-select">
                         <option value="">Any active provider</option>
                         @foreach ($clinicProviders as $clinicProvider)
@@ -54,16 +54,20 @@
                         @endforeach
                     </select>
                 </label>
-                <button
-                    class="primary-button"
-                    type="button"
-                    wire:click="activateSchedule"
-                    @disabled(! $availabilityProviderFilterId)
-                >Activate Schedule</button>
+                <label>Configure schedule for
+                    <select wire:model.live="scheduleProviderUserId" class="filter-select">
+                        <option value="">Select a physician or dentist</option>
+                        @foreach ($physicians as $physician)
+                            <option value="{{ $physician->id }}">{{ $physician->name }} · {{ ucfirst($physician->role) }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <button class="primary-button" type="button" wire:click="activateSchedule" @disabled(! $scheduleProviderUserId && ! $availabilityProviderFilterId)>Activate Schedule</button>
             </div>
+            @error('scheduleProviderUserId') <p class="clinical-error" role="alert">{{ $message }}</p> @enderror
             @error('availabilityProviderFilterId') <p class="clinical-error" role="alert">{{ $message }}</p> @enderror
             @if ($availabilityProviderFilterId && ! collect($dailySlots)->contains(fn (array $slot): bool => $slot['provider_available']))
-                <p class="clinical-notice" role="status">No active provider availability is configured for this date. Select the provider and choose Activate Schedule to view or configure it.</p>
+                <p class="clinical-notice" role="status">No active provider availability is configured for this date. Choose a physician or dentist above to configure a schedule.</p>
             @endif
             @if ($dailySlots === [])
                 <p class="empty-state">No appointment slots are offered on this date.</p>

@@ -365,6 +365,7 @@ class CheckIns extends Component
                     'patient_id' => $patient->id,
                     'check_in_id' => $lockedCheckIn->id,
                     'clinic_provider_id' => $lockedCheckIn->clinic_provider_id,
+                    'physician_user_id' => $lockedCheckIn->clinicProvider?->user_id,
                     'appointment_code' => $appointment->appointment_code ?: 'APT-'.Str::upper(Str::random(8)),
                     'scheduled_at' => ClinicTime::formatAppointment($requestedAt, 'Y-m-d H:i:s'),
                     'provider' => 'Clinic Staff',

@@ -13,6 +13,7 @@ class ClinicProvider extends Model
         'provider_type',
         'is_active',
         'created_by_user_id',
+        'user_id',
     ];
 
     protected function casts(): array
@@ -23,6 +24,11 @@ class ClinicProvider extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function schedules(): HasMany

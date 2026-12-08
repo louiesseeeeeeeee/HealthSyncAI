@@ -227,9 +227,10 @@ it('lets only a super admin create accounts and leaves new accounts pending', fu
     ]);
 });
 
-it('creates student accounts with their linked identity profile and requires student details', function () {
+it('does not offer or create student accounts from the add-account role selector', function () {
     $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
-    $component = Livewire::actingAs($superAdmin)->test(Accounts::class)
+    Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->assertDontSee('value="student"', false)
         ->set('firstName', 'Jamie')
         ->set('lastName', 'Rivera')
         ->set('email', 'jamie.student@example.test')
@@ -237,29 +238,9 @@ it('creates student accounts with their linked identity profile and requires stu
         ->set('password', 'Password123!')
         ->set('passwordConfirmation', 'Password123!')
         ->call('createAccount')
-        ->assertHasErrors();
+        ->assertHasErrors(['role']);
 
     $this->assertDatabaseMissing('users', ['email' => 'jamie.student@example.test']);
-
-    $component->set('schoolId', 'QC-TEST-2026')
-        ->set('yearLevel', 'Third')
-        ->call('createAccount')
-        ->assertHasNoErrors();
-
-    $student = User::query()->where('email', 'jamie.student@example.test')->firstOrFail();
-    expect($student)
-        ->role->toBe(User::ROLE_STUDENT)
-        ->approval_status->toBe(User::APPROVAL_PENDING)
-        ->is_active->toBeFalse();
-    expect($student->studentProfile)
-        ->school_id->toBe('QC-TEST-2026')
-        ->year_level->toBe('Third')
-        ->verification_status->toBe(StudentProfile::VERIFICATION_PENDING);
-    $this->assertDatabaseHas('security_events', [
-        'event_type' => SecurityEvent::ACCOUNT_CREATED,
-        'actor_user_id' => $superAdmin->id,
-        'target_user_id' => $student->id,
-    ]);
 });
 
 it('lists and manages existing future-role accounts without allowing self role changes', function () {
@@ -485,4 +466,43 @@ it('prevents ordinary administrators from changing a clinic staff role through t
 
     expect($staff->fresh()->role)->toBe(User::ROLE_CLINIC_STAFF)
         ->and(SecurityEvent::query()->count())->toBe(0);
+});
+
+it('allows super admins to create super admin and dentist accounts but not student accounts from the role selector', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $accountForm = Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->assertSee('Super Admin')
+        ->assertSee('Dentist')
+        ->assertDontSee('value="student"', false);
+
+    foreach ([
+        [User::ROLE_SUPER_ADMIN, 'additional.superadmin@example.test'],
+        [User::ROLE_DENTIST, 'dentist.account@example.test'],
+    ] as [$role, $email]) {
+        Livewire::actingAs($superAdmin)->test(Accounts::class)
+            ->set('firstName', 'Taylor')
+            ->set('lastName', 'Rivera')
+            ->set('email', $email)
+            ->set('role', $role)
+            ->set('password', 'Password123!')
+            ->set('passwordConfirmation', 'Password123!')
+            ->call('createAccount')
+            ->assertHasNoErrors();
+
+        $createdAccount = User::query()->where('email', $email)->firstOrFail();
+        expect($createdAccount->role)->toBe($role)
+            ->and($createdAccount->approval_status)->toBe(User::APPROVAL_PENDING)
+            ->and($createdAccount->is_active)->toBeFalse();
+    }
+
+    $accountForm->set('firstName', 'Student')
+        ->set('lastName', 'Applicant')
+        ->set('email', 'student.dropdown@example.test')
+        ->set('role', User::ROLE_STUDENT)
+        ->set('password', 'Password123!')
+        ->set('passwordConfirmation', 'Password123!')
+        ->call('createAccount')
+        ->assertHasErrors(['role']);
+
+    $this->assertDatabaseMissing('users', ['email' => 'student.dropdown@example.test']);
 });

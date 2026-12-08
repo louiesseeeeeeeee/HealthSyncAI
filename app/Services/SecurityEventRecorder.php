@@ -62,6 +62,10 @@ class SecurityEventRecorder
             'rows_created',
             'rows_skipped',
             'rows_failed',
+            'records_removed',
+            'records_blocked',
+            'student_records_removed',
+            'employee_records_removed',
         ];
 
         return array_filter(

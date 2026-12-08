@@ -1413,6 +1413,126 @@ it('sends a limited queue-call notification without internal queue estimates', f
     );
 });
 
+it('links dentist accounts to provider schedules and exposes their configured public slots', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $dentist = User::factory()->create([
+        'role' => User::ROLE_DENTIST,
+        'approval_status' => User::APPROVAL_APPROVED,
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('scheduleProviderUserId', $dentist->id)
+        ->call('activateSchedule')
+        ->assertHasNoErrors()
+        ->set('scheduleDate', '2026-12-14')
+        ->set('scheduleStartTime', '09:00')
+        ->set('scheduleEndTime', '11:00')
+        ->call('saveProviderSchedule')
+        ->assertHasNoErrors();
+
+    $provider = ClinicProvider::query()->where('user_id', $dentist->id)->firstOrFail();
+    $this->assertDatabaseHas('provider_schedules', [
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-14 00:00:00',
+        'start_time' => '09:00:00',
+        'end_time' => '11:00:00',
+        'availability_status' => 'available',
+    ]);
+
+    $this->get(route('patient-appointments.availability', [
+        'date' => '2026-12-14',
+        'clinic_provider_id' => $provider->id,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('has_active_schedule', true)
+        ->assertJsonPath('slots.0.time', '09:00');
+});
+
+it('preselects the scheduled provider and patient when creating a walk-in appointment', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $dentist = User::factory()->create([
+        'role' => User::ROLE_DENTIST,
+        'approval_status' => User::APPROVAL_APPROVED,
+        'is_active' => true,
+    ]);
+    $provider = ClinicProvider::query()->create([
+        'name' => $dentist->name,
+        'provider_type' => User::ROLE_DENTIST,
+        'is_active' => true,
+        'user_id' => $dentist->id,
+    ]);
+    ProviderSchedule::query()->create([
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-07',
+        'start_time' => '09:00:00',
+        'end_time' => '11:00:00',
+        'availability_status' => 'available',
+    ]);
+    $patient = Patient::factory()->create();
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('patientFilter', $patient->id)
+        ->set('availabilityProviderFilterId', $provider->id)
+        ->call('scheduleWalkInAt', '2026-12-07 10:00:00')
+        ->assertSet('showForm', true)
+        ->assertSet('patientId', $patient->id)
+        ->assertSet('clinicProviderId', $provider->id)
+        ->assertSet('physicianUserId', $dentist->id)
+        ->assertSet('provider', $dentist->name)
+        ->call('saveAppointment')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseHas('appointments', [
+        'patient_id' => $patient->id,
+        'clinic_provider_id' => $provider->id,
+        'physician_user_id' => $dentist->id,
+        'scheduled_at' => '2026-12-07 10:00:00',
+        'appointment_type' => 'Walk-in Consultation',
+    ]);
+});
+
+it('assigns an online appointment confirmation to its linked physician or dentist account', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $dentist = User::factory()->create([
+        'role' => User::ROLE_DENTIST,
+        'approval_status' => User::APPROVAL_APPROVED,
+        'is_active' => true,
+    ]);
+    $provider = ClinicProvider::query()->create([
+        'name' => $dentist->name,
+        'provider_type' => User::ROLE_DENTIST,
+        'is_active' => true,
+        'user_id' => $dentist->id,
+    ]);
+    ProviderSchedule::query()->create([
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-07',
+        'start_time' => '09:00:00',
+        'end_time' => '11:00:00',
+        'availability_status' => 'available',
+    ]);
+    $checkIn = CheckIn::factory()->create([
+        'clinic_provider_id' => $provider->id,
+        'visit_type' => 'online_appointment',
+        'requested_at' => '2026-12-07 10:00:00',
+        'status' => 'pending',
+        'queue_number' => null,
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->call('registerInQueue', $checkIn->id)
+        ->assertHasNoErrors();
+
+    $appointment = Appointment::query()->where('check_in_id', $checkIn->id)->firstOrFail();
+    expect($appointment->clinic_provider_id)->toBe($provider->id)
+        ->and($appointment->physician_user_id)->toBe($dentist->id)
+        ->and($appointment->patient_id)->toBe($checkIn->fresh()->patient_id);
+});
+
 it('estimates an approved online appointment from its requested slot, not the earlier review time', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-07T03:00:00+00:00'));
     $checkIn = CheckIn::factory()->create([

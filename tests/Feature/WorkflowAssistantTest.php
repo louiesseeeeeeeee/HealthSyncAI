@@ -157,3 +157,42 @@ it('directs staff account-approval questions to administrators', function () {
         ->assertSee('System accounts can only be created and managed by a Super Admin')
         ->assertDontSee(route('super-admin.accounts'), false);
 });
+
+it('returns clinic-staff navigation links without exposing them to the admin workspace', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    Livewire::actingAs($staff)->test(WorkflowAssistant::class)
+        ->set('question', 'Where can I find the workspace navigation?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'dashboard')
+        ->assertSee(route('check-ins.index'), false)
+        ->assertSee(route('appointments'), false)
+        ->assertSee(route('patients'), false)
+        ->assertSee(route('prescriptions'), false);
+
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    Livewire::actingAs($admin)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I navigate my workspace?')
+        ->call('ask')
+        ->assertSee(route('patient-identities'), false)
+        ->assertDontSee(route('appointments'), false)
+        ->assertDontSee(route('patients'), false);
+});
+
+it('shows only role-appropriate navigation links to super admins and dentists', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    Livewire::actingAs($superAdmin)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I navigate my workspace?')
+        ->call('ask')
+        ->assertSee(route('super-admin.accounts'), false)
+        ->assertSee(route('super-admin.monitoring'), false)
+        ->assertSee(route('super-admin.security'), false)
+        ->assertDontSee(route('patients'), false);
+
+    $dentist = User::factory()->create(['role' => User::ROLE_DENTIST]);
+    Livewire::actingAs($dentist)->test(WorkflowAssistant::class)
+        ->set('question', 'Where can I find the workspace navigation?')
+        ->call('ask')
+        ->assertSee(route('physician.consultations'), false)
+        ->assertDontSee(route('appointments'), false)
+        ->assertDontSee(route('patients'), false);
+});

@@ -12,6 +12,7 @@ use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -65,6 +66,15 @@ class PatientIdentityTracker extends Component
     public array $selectedIdentityIds = [];
 
     public bool $selectAllOnPage = false;
+
+    public bool $showDuplicateResolution = false;
+
+    public bool $showDuplicateConfirmation = false;
+
+    /**
+     * @var array<string, int|string>
+     */
+    public array $duplicateKeepSelections = [];
 
     public function updatedSearch(): void
     {
@@ -403,12 +413,246 @@ class PatientIdentityTracker extends Component
         );
     }
 
+    public function openDuplicateResolution(): void
+    {
+        $this->authorizeDuplicateResolution();
+        $this->showDuplicateResolution = true;
+        $this->showDuplicateConfirmation = false;
+        $this->duplicateKeepSelections = [];
+    }
+
+    public function reviewDuplicateResolution(): void
+    {
+        $this->authorizeDuplicateResolution();
+        $this->validatedDuplicateGroups();
+        $this->showDuplicateConfirmation = true;
+    }
+
+    public function cancelDuplicateReview(): void
+    {
+        $this->authorizeDuplicateResolution();
+        $this->showDuplicateConfirmation = false;
+    }
+
+    public function closeDuplicateResolution(): void
+    {
+        $this->authorizeDuplicateResolution();
+        $this->showDuplicateResolution = false;
+        $this->showDuplicateConfirmation = false;
+        $this->duplicateKeepSelections = [];
+        $this->resetValidation();
+    }
+
+    public function confirmDuplicateResolution(SecurityEventRecorder $events): void
+    {
+        $this->authorizeDuplicateResolution();
+        abort_unless($this->showDuplicateConfirmation, 403);
+        $groups = $this->validatedDuplicateGroups();
+        $groupIds = collect($groups)->flatMap(
+            fn (array $group): array => $group['records']->pluck('id')->all(),
+        )->unique()->values()->all();
+        $keepSelections = array_map('intval', $this->duplicateKeepSelections);
+
+        $result = DB::transaction(function () use ($groups, $groupIds, $keepSelections, $events): array {
+            $identities = Identity::query()
+                ->whereIn('id', $groupIds)
+                ->withCount(['patient', 'requirements', 'requirementHistories'])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $currentGroups = $this->findDuplicateGroups($identities->values());
+
+            foreach ($groups as $groupKey => $group) {
+                $currentGroup = $currentGroups[$groupKey] ?? null;
+
+                if ($currentGroup === null
+                    || $currentGroup['records']->pluck('id')->all() !== $group['records']->pluck('id')->all()) {
+                    throw ValidationException::withMessages([
+                        'duplicateKeepSelections' => 'The duplicate records changed. Review the current groups before confirming.',
+                    ]);
+                }
+            }
+
+            $recordsToRemove = collect($groups)->flatMap(
+                fn (array $group, string $key): Collection => $group['records']
+                    ->reject(fn (Identity $identity): bool => $identity->id === $keepSelections[$key]),
+            )->unique('id')->values();
+
+            $blocked = $recordsToRemove->filter(function (Identity $identity): bool {
+                return $identity->patient()->lockForUpdate()->exists()
+                    || $identity->requirements()->lockForUpdate()->exists()
+                    || $identity->requirementHistories()->lockForUpdate()->exists();
+            });
+
+            if ($blocked->isNotEmpty()) {
+                $events->record(
+                    SecurityEvent::DUPLICATE_IDENTITIES_RESOLVED,
+                    actor: auth()->user(),
+                    subject: 'identity-duplicate-resolution',
+                    metadata: [
+                        'source' => 'identity_duplicate_resolution',
+                        'records_removed' => 0,
+                        'records_blocked' => $blocked->count(),
+                        'student_records_removed' => 0,
+                        'employee_records_removed' => 0,
+                    ],
+                );
+
+                return ['removed' => 0, 'blocked' => $blocked->count()];
+            }
+
+            $studentRemoved = 0;
+            $employeeRemoved = 0;
+
+            foreach ($recordsToRemove as $identity) {
+                if (! $identity->delete()) {
+                    throw new RuntimeException('An identity record could not be deleted; the duplicate resolution was rolled back.');
+                }
+
+                if ($identity->identity_type === 'student') {
+                    $studentRemoved++;
+                } else {
+                    $employeeRemoved++;
+                }
+            }
+
+            $removed = $recordsToRemove->count();
+            $events->record(
+                SecurityEvent::DUPLICATE_IDENTITIES_RESOLVED,
+                actor: auth()->user(),
+                subject: 'identity-duplicate-resolution',
+                metadata: [
+                    'source' => 'identity_duplicate_resolution',
+                    'records_removed' => $removed,
+                    'records_blocked' => 0,
+                    'student_records_removed' => $studentRemoved,
+                    'employee_records_removed' => $employeeRemoved,
+                ],
+            );
+
+            return ['removed' => $removed, 'blocked' => 0];
+        }, 5);
+
+        $this->clearSelection();
+        $this->resetPage();
+        $this->showDuplicateConfirmation = false;
+
+        if ($result['blocked'] > 0) {
+            session()->flash(
+                'status',
+                "{$result['blocked']} selected duplicate record(s) have linked patient or student records and were retained. No duplicate records were deleted.",
+            );
+
+            return;
+        }
+
+        $this->showDuplicateResolution = false;
+        $this->duplicateKeepSelections = [];
+        session()->flash('status', "{$result['removed']} duplicate identity record(s) were permanently removed. Retained records and linked operational data were preserved.");
+    }
+
     public function render(): View
     {
         return view('livewire.patient-identity-tracker', [
             'identities' => $this->identityQuery()->paginate(10),
             'yearLevels' => User::STUDENT_YEAR_LEVELS,
+            'duplicateGroups' => $this->canResolveDuplicates() && $this->showDuplicateResolution
+                ? $this->findDuplicateGroups()
+                : [],
         ]);
+    }
+
+    /**
+     * @return array<string, array{type: string, criterion: string, records: Collection<int, Identity>}>
+     */
+    private function findDuplicateGroups(?Collection $identities = null): array
+    {
+        $identities ??= Identity::query()
+            ->withCount(['patient', 'requirements', 'requirementHistories'])
+            ->orderBy('id')
+            ->get();
+        $buckets = [];
+
+        foreach ($identities as $identity) {
+            $type = $identity->identity_type;
+            $identifier = trim((string) ($type === 'student' ? $identity->school_id : $identity->employee_id));
+
+            if ($identifier !== '') {
+                $bucketKey = $type.'|identifier|'.strtolower($identifier);
+                $criterion = $type === 'student' ? 'Student number' : 'Employee number';
+            } elseif ($identity->date_of_birth !== null) {
+                $name = strtolower(trim(implode(' ', array_filter([
+                    $identity->first_name,
+                    $identity->middle_name,
+                    $identity->last_name,
+                ]))));
+                $bucketKey = $type.'|name-dob|'.$name.'|'.$identity->date_of_birth->toDateString();
+                $criterion = 'Matching name and date of birth (identifier unavailable)';
+            } else {
+                continue;
+            }
+
+            $buckets[$bucketKey]['type'] = $type;
+            $buckets[$bucketKey]['criterion'] = $criterion;
+            $buckets[$bucketKey]['records'][] = $identity;
+        }
+
+        $duplicateGroups = [];
+
+        foreach ($buckets as $bucket) {
+            if (count($bucket['records']) < 2) {
+                continue;
+            }
+
+            $records = collect($bucket['records'])->sortBy('id')->values();
+            $groupKey = $bucket['type'].'-'.implode('-', $records->pluck('id')->all());
+            $duplicateGroups[$groupKey] = [
+                'type' => $bucket['type'],
+                'criterion' => $bucket['criterion'],
+                'records' => $records,
+            ];
+        }
+
+        return $duplicateGroups;
+    }
+
+    /**
+     * @return array<string, array{type: string, criterion: string, records: Collection<int, Identity>}>
+     */
+    private function validatedDuplicateGroups(): array
+    {
+        $groups = $this->findDuplicateGroups();
+
+        if ($groups === []) {
+            throw ValidationException::withMessages([
+                'duplicateKeepSelections' => 'No duplicate identity groups are currently available to resolve.',
+            ]);
+        }
+
+        $rules = [];
+
+        foreach ($groups as $key => $group) {
+            $rules["duplicateKeepSelections.{$key}"] = [
+                'required',
+                'integer',
+                Rule::in($group['records']->pluck('id')->all()),
+            ];
+        }
+
+        $this->validate($rules);
+
+        return $groups;
+    }
+
+    private function authorizeDuplicateResolution(): void
+    {
+        abort_unless($this->canResolveDuplicates(), 403);
+    }
+
+    private function canResolveDuplicates(): bool
+    {
+        return auth()->user()?->isAdmin() ?? false;
     }
 
     private function identityQuery(): Builder

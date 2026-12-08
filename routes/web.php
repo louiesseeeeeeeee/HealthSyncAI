@@ -212,7 +212,7 @@ Route::middleware([
     });
 
     Route::get('/physician/consultations', PhysicianConsultations::class)
-        ->middleware('role:physician')
+        ->middleware('role:physician,dentist')
         ->name('physician.consultations');
 
     Route::middleware('role:super_admin')
