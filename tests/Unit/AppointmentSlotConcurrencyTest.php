@@ -31,6 +31,36 @@ it('allows only one SQLite reservation for the final appointment slot', function
             $table->dateTime('scheduled_at');
             $table->string('status');
         });
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('role');
+            $table->string('approval_status');
+            $table->boolean('is_active');
+        });
+        Schema::create('clinic_providers', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->boolean('is_active');
+        });
+        Schema::create('provider_schedules', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('clinic_provider_id');
+            $table->date('scheduled_date');
+            $table->time('start_time');
+            $table->time('end_time');
+            $table->string('availability_status');
+        });
+        DB::table('clinic_providers')->insert([
+            'name' => 'Synthetic scheduled provider',
+            'is_active' => true,
+        ]);
+        DB::table('provider_schedules')->insert([
+            'clinic_provider_id' => 1,
+            'scheduled_date' => '2026-12-07',
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'availability_status' => 'available',
+        ]);
 
         it('allocates distinct daily queue numbers to simultaneous SQLite registrations', function () {
             if (! function_exists('pcntl_fork')) {

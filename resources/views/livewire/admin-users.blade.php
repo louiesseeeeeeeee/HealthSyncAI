@@ -1,20 +1,20 @@
 <div class="healthsync-dashboard">
-    @include('livewire.partials.clinical-navigation', ['active' => 'admin'])
+    @include('livewire.partials.super-admin-navigation', ['active' => 'accounts'])
 
     <main class="main-content">
-        @include('livewire.partials.workspace-topbar', ['section' => 'Administration / User accounts'])
+        @include('livewire.partials.workspace-topbar', ['section' => 'Super Admin / Account details'])
 
         <div class="mx-auto max-w-7xl space-y-6">
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
                 <div class="flex gap-4 text-sm font-medium">
-                    <a href="{{ route('dashboard') }}" class="text-blue-700 hover:text-blue-900">Clinic overview</a>
+                    <a href="{{ route('super-admin.accounts') }}" class="text-blue-700 hover:text-blue-900">Accounts and roles</a>
                     <span class="text-slate-400">/</span>
-                    <span class="text-slate-500">User accounts</span>
+                    <span class="text-slate-500">Account details</span>
                 </div>
-                <p class="mt-5 text-sm font-semibold text-slate-500">ADMINISTRATION</p>
-                <h1 class="mt-1 text-3xl font-semibold tracking-tight text-slate-900">Account administration</h1>
-                <p class="mt-2 text-sm text-slate-500">Manage clinic staff and student accounts. Administrator access is managed separately. {{ $pendingCount }} application(s) awaiting review.</p>
+                <p class="mt-5 text-sm font-semibold text-slate-500">SUPER ADMINISTRATION</p>
+                <h1 class="mt-1 text-3xl font-semibold tracking-tight text-slate-900">Account details and profile reviews</h1>
+                <p class="mt-2 text-sm text-slate-500">Super Admin account-management workspace. {{ $pendingCount }} application(s) awaiting review.</p>
             </div>
         </header>
 
@@ -44,14 +44,14 @@
         </section>
 
         <p class="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
-            Before approving a student, compare the submitted school ID with the official school record and use “Mark ID reviewed” only after that check. The application cannot verify school records automatically.
+        Before approving a student, compare the submitted school ID with the official school record and use “Mark ID reviewed” only after that check. The application cannot verify school records automatically.
         </p>
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" wire:poll.30s>
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div>
                     <h2 class="font-semibold text-slate-900">Currently active</h2>
-                    <p class="mt-1 text-sm text-slate-500">Approved clinic staff and students seen within the last 2 minutes. Updates every 30 seconds.</p>
+                    <p class="mt-1 text-sm text-slate-500">Approved accounts seen within the last 2 minutes. Updates every 30 seconds.</p>
                 </div>
                 <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{{ $activeUsers->count() }} active</span>
             </div>
@@ -135,7 +135,7 @@
                         @error('email') <small class="text-rose-600">{{ $message }}</small> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Role
-                        <p class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{{ $role === \App\Models\User::ROLE_STUDENT ? 'Student' : 'Clinic Staff' }}</p>
+                        <p class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{{ str($role)->replace('_', ' ')->title() }}</p>
                     </label>
                     @if ($role === \App\Models\User::ROLE_STUDENT)
                         <label class="text-sm font-medium text-slate-700">Quezon City school ID
@@ -164,8 +164,9 @@
                 <input wire:model.live.debounce.300ms="search" type="search" placeholder="Search name or email" class="rounded-xl border-slate-300 text-sm">
                 <select wire:model.live="roleFilter" class="rounded-xl border-slate-300 text-sm">
                     <option value="">All roles</option>
-                    <option value="clinic_staff">Clinic Staff</option>
-                    <option value="student">Student</option>
+                    @foreach ($managedRoles as $availableRole)
+                        <option value="{{ $availableRole }}">{{ str($availableRole)->replace('_', ' ')->title() }}</option>
+                    @endforeach
                 </select>
                 <select wire:model.live="statusFilter" class="rounded-xl border-slate-300 text-sm">
                     <option value="">All statuses</option>
@@ -195,10 +196,10 @@
                                 <td class="px-5 py-4">
                                     <p class="font-medium text-slate-800">{{ $account->roleLabel() }}</p>
                                     @if ($account->isStudent())
-                                        <p class="mt-1 text-xs text-slate-600">School ID: {{ $account->school_id ?: 'Not provided' }}</p>
-                                        <p class="text-xs text-slate-500">Year: {{ $account->year_level ?: 'Not provided' }}</p>
-                                        <p class="mt-1 text-xs font-medium {{ $account->school_id_verified_at ? 'text-emerald-700' : 'text-amber-700' }}">
-                                            {{ $account->school_id_verified_at ? 'School ID reviewed by '.($account->schoolIdVerifiedBy?->name ?? 'an administrator') : 'School ID not reviewed' }}
+                                        <p class="mt-1 text-xs text-slate-600">School ID: {{ $account->studentProfile?->school_id ?: 'Not provided' }}</p>
+                                        <p class="text-xs text-slate-500">Year: {{ $account->studentProfile?->year_level ?: 'Not provided' }}</p>
+                                        <p class="mt-1 text-xs font-medium {{ $account->studentProfile?->isVerified() ? 'text-emerald-700' : 'text-amber-700' }}">
+                                            {{ $account->studentProfile?->isVerified() ? 'School ID reviewed by '.($account->studentProfile?->verifiedBy?->name ?? 'an administrator') : 'School ID not reviewed' }}
                                         </p>
                                     @endif
                                 </td>
@@ -213,11 +214,11 @@
                                 <td class="min-w-64 px-5 py-4">
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" wire:click="editUser({{ $account->id }})" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</button>
-                                        @if ($account->approval_status === 'pending' && in_array($account->role, [\App\Models\User::ROLE_CLINIC_STAFF, \App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_STUDENT], true))
-                                            @if ($account->isStudent() && ! $account->school_id_verified_at && filled($account->school_id))
+                                        @if ($account->approval_status === 'pending')
+                                            @if ($account->isStudent() && ! $account->studentProfile?->isVerified() && filled($account->studentProfile?->school_id))
                                                 <button type="button" wire:click="verifyStudentSchoolId({{ $account->id }})" class="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50">Mark ID reviewed</button>
                                             @endif
-                                            <button type="button" wire:click="acceptApplication({{ $account->id }})" @disabled($account->isStudent() && ! $account->school_id_verified_at) class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">Accept</button>
+                                            <button type="button" wire:click="acceptApplication({{ $account->id }})" @disabled($account->isStudent() && ! $account->studentProfile?->isVerified()) class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">Accept</button>
                                             <button type="button" wire:click="rejectApplication({{ $account->id }})" class="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800">Reject</button>
                                         @elseif ($account->approval_status === 'approved' && ! $account->is(auth()->user()))
                                             <button type="button" wire:click="toggleAccount({{ $account->id }})" @class(['rounded-lg border px-3 py-1.5 text-xs font-semibold', 'destructive-action' => $account->is_active, 'border-slate-300 text-slate-700 hover:bg-slate-50' => ! $account->is_active])>{{ $account->is_active ? 'Deactivate' : 'Activate' }}</button>

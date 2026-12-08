@@ -6,6 +6,7 @@ use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\PatientIdentity;
 use App\Models\SecurityEvent;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
@@ -32,7 +33,7 @@ it('renders role-specific clinic dashboard links', function () {
         ->assertSee('Clinic operations')
         ->assertSee('Patient care')
         ->assertSee('href="'.route('patient-check-in.qr').'"', false)
-        ->assertDontSee('href="'.route('admin.accounts').'"', false)
+        ->assertDontSee('User accounts')
         ->assertDontSee('href="'.route('super-admin.dashboard').'"', false)
         ->assertDontSee('href="'.route('physician.consultations').'"', false)
         ->assertDontSee('Laboratory')
@@ -49,7 +50,7 @@ it('organizes administrator navigation around its available account and clinic m
         ->assertSee('Administration')
         ->assertSee('Clinic operations')
         ->assertSee('Patient care')
-        ->assertSee('href="'.route('admin.accounts').'"', false)
+        ->assertDontSee('User accounts')
         ->assertSee('href="'.route('patient-identities').'"', false)
         ->assertSee('href="'.route('check-ins.index').'"', false)
         ->assertSee('href="'.route('appointments').'"', false)
@@ -77,7 +78,7 @@ it('gives physicians a consultation-only sidebar with profile access', function 
         ->assertDontSee('href="'.route('patients').'"', false)
         ->assertDontSee('href="'.route('appointments').'"', false)
         ->assertDontSee('href="'.route('prescriptions').'"', false)
-        ->assertDontSee('href="'.route('admin.accounts').'"', false)
+        ->assertDontSee('User accounts')
         ->assertDontSee('href="'.route('super-admin.dashboard').'"', false);
 });
 
@@ -160,10 +161,10 @@ it('allows clinic staff to open the profile editor from their sidebar name', fun
         ->assertOk()
         ->assertSee('Personal information')
         ->assertSee('Save profile')
-        ->assertSee('Changes to your name or email require administrator approval.');
+        ->assertSee('Changes to your name or email require Super Admin approval.');
 });
 
-it('shows a pending application message after registration', function () {
+it('directs people seeking accounts to the Super Admin', function () {
     $this->post('/register', [
         'first_name' => 'Casey',
         'last_name' => 'Santos',
@@ -171,9 +172,12 @@ it('shows a pending application message after registration', function () {
         'role' => 'clinic_staff',
         'password' => 'Password123!',
         'password_confirmation' => 'Password123!',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertMethodNotAllowed();
 
-    $this->get('/dashboard')->assertSee('awaiting review');
+    $this->assertDatabaseMissing('users', ['email' => 'casey@example.com']);
+    $this->get('/register')
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'HealthSyncAI accounts can only be created by a Super Admin. Contact your Super Admin for access.');
 });
 
 it('gives administrators clinic overview totals without patient queue details', function () {
@@ -183,7 +187,7 @@ it('gives administrators clinic overview totals without patient queue details', 
         ->get('/dashboard')
         ->assertOk()
         ->assertSee('Clinic overview')
-        ->assertSee('Manage accounts')
+        ->assertDontSee('Manage accounts')
         ->assertSee('AI assistant')
         ->assertSee('Patient records and queue details remain restricted')
         ->assertDontSee('Patient check-in review');
@@ -227,9 +231,12 @@ it('shows administrators aggregate student, employee, and queue summaries with r
 });
 
 it('shows students only their separate fictional practice workspace', function () {
-    $student = User::factory()->create([
-        'role' => User::ROLE_STUDENT,
+    $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+    StudentProfile::query()->create([
+        'user_id' => $student->id,
         'school_id' => 'QC-2026-003',
+        'first_name' => $student->first_name,
+        'last_name' => $student->last_name,
         'year_level' => 'First',
     ]);
 

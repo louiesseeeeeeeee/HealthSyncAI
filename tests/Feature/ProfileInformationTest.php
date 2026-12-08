@@ -4,6 +4,7 @@ use App\Livewire\AccountProfile;
 use App\Livewire\AdminUsers;
 use App\Livewire\UserPresence;
 use App\Models\ProfileChangeRequest;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Notifications\AccountProfileChangeDecisionNotification;
 use App\Support\ClinicTime;
@@ -63,9 +64,9 @@ test('users can upload profile photos and authorized users can view them private
     ]))->get(route('profile-photos.show', $staff))
         ->assertForbidden();
 
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-    $this->actingAs($admin)
-        ->get(route('admin.accounts'))
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $this->actingAs($superAdmin)
+        ->get(route('super-admin.account-details'))
         ->assertSee(route('profile-photos.show', $staff), false);
 });
 
@@ -97,7 +98,8 @@ test('the profile page uses the approval-aware account editor', function () {
         ->assertOk()
         ->assertSee('Personal information')
         ->assertSee('Save profile')
-        ->assertSee('require administrator approval')
+        ->assertSee('require Super Admin approval')
+        ->assertDontSee('Delete Account')
         ->assertSee('Edit profile')
         ->assertSee('Close')
         ->assertSee('workspace-role-badge')
@@ -106,9 +108,9 @@ test('the profile page uses the approval-aware account editor', function () {
         ->assertSee('href="'.route('dashboard').'"', false);
 });
 
-it('shows administrators a timestamped list of recently active clinic users', function () {
+it('shows Super Admins a timestamped list of recently active accounts', function () {
     $this->travelTo('2026-12-06 09:00:00');
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $activeStaff = User::factory()->create([
         'role' => User::ROLE_CLINIC_STAFF,
         'last_seen_at' => now()->subSeconds(30),
@@ -118,7 +120,7 @@ it('shows administrators a timestamped list of recently active clinic users', fu
         'last_seen_at' => now()->subMinutes(3),
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->assertSee('Currently active')
         ->assertSee($activeStaff->name)
         ->assertSee(ClinicTime::formatSystemTimestamp($activeStaff->last_seen_at, 'M j, Y g:i:s A'))
@@ -139,7 +141,7 @@ it('refreshes the signed-in clinic user presence heartbeat', function () {
     ]);
 });
 
-test('clinic staff profile updates wait for administrator approval and preserve their role', function () {
+test('clinic staff profile updates wait for Super Admin approval and preserve their role', function () {
     $staff = User::factory()->create([
         'first_name' => 'Casey',
         'middle_name' => 'Marie',
@@ -170,7 +172,7 @@ test('clinic staff profile updates wait for administrator approval and preserve 
     ]);
 });
 
-test('an administrator can approve profile changes and the applicant is notified', function () {
+test('a super admin can approve profile changes and the applicant is notified', function () {
     Notification::fake();
     $staff = User::factory()->create([
         'first_name' => 'Casey',
@@ -179,7 +181,7 @@ test('an administrator can approve profile changes and the applicant is notified
         'name' => 'Casey Santos',
         'email' => 'casey@example.com',
     ]);
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $request = ProfileChangeRequest::factory()->create([
         'user_id' => $staff->id,
         'changes' => [
@@ -190,7 +192,7 @@ test('an administrator can approve profile changes and the applicant is notified
         ],
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->assertSee('Profile change requests')
         ->assertSee('casey@example.com')
         ->call('approveProfileChange', $request->id)
@@ -204,7 +206,45 @@ test('an administrator can approve profile changes and the applicant is notified
     Notification::assertSentTo($staff, AccountProfileChangeDecisionNotification::class, fn ($notification) => $notification->decision === 'approved');
 });
 
-test('an administrator can reject a profile request without changing account data', function () {
+test('approved student name changes update the linked profile and preserve school ID verification', function () {
+    Notification::fake();
+    $student = User::factory()->create([
+        'role' => User::ROLE_STUDENT,
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+        'name' => 'Jamie Rivera',
+    ]);
+    $studentProfile = StudentProfile::query()->create([
+        'user_id' => $student->id,
+        'school_id' => 'SYNTH-STUDENT-201',
+        'first_name' => 'Jamie',
+        'last_name' => 'Rivera',
+        'year_level' => 'Third',
+        'verification_status' => StudentProfile::VERIFICATION_VERIFIED,
+        'verified_at' => '2026-12-01 09:00:00',
+    ]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $request = ProfileChangeRequest::factory()->create([
+        'user_id' => $student->id,
+        'changes' => [
+            'first_name' => 'Jamie Updated',
+            'last_name' => 'Rivera',
+        ],
+    ]);
+
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
+        ->call('approveProfileChange', $request->id)
+        ->assertHasNoErrors();
+
+    expect($studentProfile->fresh())
+        ->first_name->toBe('Jamie Updated')
+        ->school_id->toBe('SYNTH-STUDENT-201')
+        ->verified_at->not->toBeNull()
+        ->verification_status->toBe(StudentProfile::VERIFICATION_VERIFIED);
+});
+
+test('a super admin can reject a profile request without changing account data', function () {
     Notification::fake();
     $staff = User::factory()->create([
         'name' => 'Casey Santos',
@@ -212,7 +252,7 @@ test('an administrator can reject a profile request without changing account dat
         'last_name' => 'Santos',
         'email' => 'casey@example.com',
     ]);
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $request = ProfileChangeRequest::factory()->create([
         'user_id' => $staff->id,
         'changes' => [
@@ -222,7 +262,7 @@ test('an administrator can reject a profile request without changing account dat
         ],
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->call('rejectProfileChange', $request->id)
         ->assertHasNoErrors();
 

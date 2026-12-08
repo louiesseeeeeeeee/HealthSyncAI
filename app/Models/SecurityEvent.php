@@ -21,6 +21,8 @@ class SecurityEvent extends Model
 
     public const ACCOUNT_ROLE_CHANGED = 'account.role_changed';
 
+    public const ACCOUNT_CREATED = 'account.created';
+
     public const PROFILE_UPDATED = 'account.profile_updated';
 
     public const STUDENT_ID_REVIEWED = 'account.student_id_reviewed';

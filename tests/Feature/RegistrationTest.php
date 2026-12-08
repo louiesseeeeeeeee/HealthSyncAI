@@ -2,11 +2,10 @@
 
 use App\Exceptions\ResendDeliveryException;
 use App\Livewire\AdminUsers;
-use App\Livewire\SuperAdmin\Accounts;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
 use App\Notifications\NewStaffRegistrationNotification;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Fortify\Features;
@@ -15,21 +14,23 @@ use Laravel\Jetstream\Jetstream;
 test('registration screen can be rendered', function () {
     $response = $this->get('/register');
 
-    $response->assertStatus(200)
-        ->assertSee('Clinic Staff')
-        ->assertSee('Student')
-        ->assertSee('Admin');
-})->skip(function () {
-    return ! Features::enabled(Features::registration());
-}, 'Registration support is not enabled.');
+    $response->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'HealthSyncAI accounts can only be created by a Super Admin. Contact your Super Admin for access.');
+});
 
-test('registration screen cannot be rendered if support is disabled', function () {
-    $response = $this->get('/register');
+test('public registration submissions cannot create accounts', function () {
+    $response = $this->post('/register', [
+        'first_name' => 'Taylor',
+        'last_name' => 'Rivera',
+        'email' => 'taylor.rivera@example.test',
+        'role' => User::ROLE_ADMIN,
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ]);
 
-    $response->assertStatus(404);
-})->skip(function () {
-    return Features::enabled(Features::registration());
-}, 'Registration support is enabled.');
+    $response->assertMethodNotAllowed();
+    $this->assertDatabaseMissing('users', ['email' => 'taylor.rivera@example.test']);
+});
 
 test('new users can register', function () {
     Notification::fake();
@@ -59,7 +60,7 @@ test('new users can register', function () {
         NewStaffRegistrationNotification::class,
         fn (NewStaffRegistrationNotification $notification): bool => $notification->resendTemplateName() === 'new_staff_registration'
             && $notification->resendTemplateVariables($admin) === [
-                'ADMIN_DASHBOARD_URL' => route('admin.accounts'),
+                'ADMIN_DASHBOARD_URL' => route('super-admin.accounts'),
                 'REQUESTED_ROLE' => 'Clinic Staff',
                 'REGISTRATION_DATE' => $notification->registeredAt,
                 'APPLICANT_NAME' => $notification->staffName,
@@ -135,10 +136,12 @@ test('student applications require a school id and year level and remain pending
     ])->assertRedirect(route('dashboard', absolute: false));
 
     $student = User::query()->where('email', 'jamie-student@example.com')->firstOrFail();
+    $studentProfile = $student->studentProfile;
     expect($student->role)->toBe(User::ROLE_STUDENT)
-        ->and($student->school_id)->toBe('QC-2026-001')
-        ->and($student->year_level)->toBe('Third')
-        ->and($student->school_id_verified_at)->toBeNull()
+        ->and($studentProfile->school_id)->toBe('QC-2026-001')
+        ->and($studentProfile->year_level)->toBe('Third')
+        ->and($studentProfile->verification_status)->toBe(StudentProfile::VERIFICATION_PENDING)
+        ->and($studentProfile->verified_at)->toBeNull()
         ->and($student->approval_status)->toBe(User::APPROVAL_PENDING)
         ->and($student->is_active)->toBeFalse();
 
@@ -149,7 +152,8 @@ test('student applications require a school id and year level and remain pending
     Livewire\Livewire::actingAs($admin)->test(AdminUsers::class)
         ->call('verifyStudentSchoolId', $student->id)
         ->assertHasNoErrors();
-    expect($student->fresh()->school_id_verified_by_user_id)->toBe($admin->id);
+    expect($student->fresh()->studentProfile->verified_by_user_id)->toBe($admin->id)
+        ->and($student->fresh()->studentProfile->verification_status)->toBe(StudentProfile::VERIFICATION_VERIFIED);
 
     Livewire\Livewire::actingAs($admin)->test(AdminUsers::class)
         ->call('acceptApplication', $student->id)
@@ -178,11 +182,13 @@ test('student applications require a school id and year level and remain pending
         ->call('saveUser')
         ->assertHasNoErrors();
 
-    expect($student->fresh())
+    expect($student->fresh()->studentProfile)
         ->first_name->toBe('Jamie Updated')
         ->school_id->toBe('QC-2026-101')
-        ->school_id_verified_at->toBeNull()
-        ->school_id_verified_by_user_id->toBeNull()
+        ->verification_status->toBe(StudentProfile::VERIFICATION_PENDING)
+        ->verified_at->toBeNull()
+        ->verified_by_user_id->toBeNull();
+    expect($student->fresh())
         ->approval_status->toBe(User::APPROVAL_PENDING)
         ->is_active->toBeFalse();
 })->skip(function () {
@@ -190,9 +196,11 @@ test('student applications require a school id and year level and remain pending
 }, 'Registration support is not enabled.');
 
 test('student applications reject duplicate school ids and unsupported year levels', function () {
-    User::factory()->create([
-        'role' => User::ROLE_STUDENT,
+    StudentProfile::query()->create([
         'school_id' => 'QC-2026-002',
+        'first_name' => 'Existing',
+        'last_name' => 'Student',
+        'year_level' => 'Second',
     ]);
 
     $this->post('/register', [
@@ -211,41 +219,17 @@ test('student applications reject duplicate school ids and unsupported year leve
     return ! Features::enabled(Features::registration());
 }, 'Registration support is not enabled.');
 
-test('administrator applicants remain pending until a super admin approves them', function () {
-    Notification::fake();
+test('an administrator cannot create an account through public registration', function () {
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
-    $this->post('/register', [
+
+    $this->actingAs($admin)->post('/register', [
         'first_name' => 'Jamie',
         'last_name' => 'Rivera',
         'email' => 'jamie-admin@example.com',
-        'role' => 'admin',
+        'role' => User::ROLE_ADMIN,
         'password' => 'Password123!',
         'password_confirmation' => 'Password123!',
-    ])->assertRedirect(route('dashboard', absolute: false));
+    ])->assertMethodNotAllowed();
 
-    $applicant = User::query()->where('email', 'jamie-admin@example.com')->firstOrFail();
-    expect($applicant->role)->toBe(User::ROLE_ADMIN)
-        ->and($applicant->approval_status)->toBe(User::APPROVAL_PENDING)
-        ->and($applicant->is_active)->toBeFalse();
-
-    expect(fn () => Livewire\Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('acceptApplication', $applicant->id))
-        ->toThrow(ModelNotFoundException::class);
-
-    expect($applicant->fresh())
-        ->approval_status->toBe(User::APPROVAL_PENDING)
-        ->is_active->toBeFalse();
-
-    Livewire\Livewire::actingAs($superAdmin)->test(Accounts::class)
-        ->call('approveApplication', $applicant->id)
-        ->assertHasNoErrors();
-
-    expect($applicant->fresh()->approval_status)->toBe(User::APPROVAL_APPROVED)
-        ->and($applicant->fresh()->is_active)->toBeTrue();
-    Notification::assertSentTo(
-        $applicant,
-        AccountDecisionNotification::class,
-        fn (AccountDecisionNotification $notification): bool => $notification->decision === 'accepted',
-    );
+    $this->assertDatabaseMissing('users', ['email' => 'jamie-admin@example.com']);
 });

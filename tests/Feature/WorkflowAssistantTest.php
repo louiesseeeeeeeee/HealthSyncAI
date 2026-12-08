@@ -16,15 +16,15 @@ it('guides clinic staff to the matching workflow', function () {
         ->assertSee('href="'.route('check-ins.index').'"', false);
 });
 
-it('guides administrators to account management without exposing clinic links', function () {
+it('directs administrators to a super admin for account management without exposing clinic links', function () {
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
     $this->actingAs($admin);
 
     Livewire::test(WorkflowAssistant::class)
         ->set('question', 'How do I approve a staff application?')
         ->call('ask')
-        ->assertSee('Review applications and manage authorized staff accounts')
-        ->assertSee('href="'.route('admin.accounts').'"', false)
+        ->assertSee('System accounts can only be created and managed by a Super Admin')
+        ->assertDontSee('href="'.route('super-admin.accounts').'"', false)
         ->assertDontSee(route('patients'), false);
 });
 
@@ -154,6 +154,6 @@ it('directs staff account-approval questions to administrators', function () {
     Livewire::actingAs($staff)->test(WorkflowAssistant::class)
         ->set('question', 'How do I approve a staff application?')
         ->call('ask')
-        ->assertSee('Account approvals and staff-account changes are managed by administrators')
-        ->assertDontSee(route('admin.accounts'), false);
+        ->assertSee('System accounts can only be created and managed by a Super Admin')
+        ->assertDontSee(route('super-admin.accounts'), false);
 });

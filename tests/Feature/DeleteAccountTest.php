@@ -1,31 +1,46 @@
 <?php
 
+use App\Actions\Jetstream\RejectUserDeletion;
+use App\Models\SecurityEvent;
 use App\Models\User;
-use Laravel\Jetstream\Features;
-use Laravel\Jetstream\Http\Livewire\DeleteUserForm;
-use Livewire\Livewire;
+use App\Services\SecurityEventRecorder;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Gate;
 
-test('user accounts can be deleted', function () {
-    $this->actingAs($user = User::factory()->create());
+it('permanently denies account deletion and preserves accounts and history for every role', function (string $role) {
+    $user = User::factory()->create(['role' => $role]);
+    app(SecurityEventRecorder::class)->record(
+        SecurityEvent::ACCOUNT_CREATED,
+        actor: $user,
+        target: $user,
+        metadata: ['source' => 'test'],
+    );
+    $event = SecurityEvent::query()->sole();
 
-    Livewire::test(DeleteUserForm::class)
-        ->set('password', 'password')
-        ->call('deleteUser');
+    $this->actingAs($user);
 
-    expect($user->fresh())->toBeNull();
-})->skip(function () {
-    return ! Features::hasAccountDeletionFeatures();
-}, 'Account deletion is not enabled.');
+    expect(Gate::allows('delete', $user))->toBeFalse();
+    expect(fn () => app(RejectUserDeletion::class)->delete($user))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => $user->delete())
+        ->toThrow(AuthorizationException::class);
 
-test('correct password must be provided before account can be deleted', function () {
-    $this->actingAs($user = User::factory()->create());
+    $this->assertModelExists($user->fresh());
+    $this->assertModelExists($event->fresh());
+    $this->delete('/user')->assertNotFound();
+})->with([
+    'Super Admin' => User::ROLE_SUPER_ADMIN,
+    'Admin' => User::ROLE_ADMIN,
+    'Physician' => User::ROLE_PHYSICIAN,
+    'Clinic Staff' => User::ROLE_CLINIC_STAFF,
+    'Student' => User::ROLE_STUDENT,
+    'Future role' => 'future_internal_role',
+]);
 
-    Livewire::test(DeleteUserForm::class)
-        ->set('password', 'wrong-password')
-        ->call('deleteUser')
-        ->assertHasErrors(['password']);
-
-    expect($user->fresh())->not->toBeNull();
-})->skip(function () {
-    return ! Features::hasAccountDeletionFeatures();
-}, 'Account deletion is not enabled.');
+it('does not render a delete account control on the profile page', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('profile.show'))
+        ->assertOk()
+        ->assertDontSee('Delete Account')
+        ->assertSee('Account deletion is permanently disabled');
+});

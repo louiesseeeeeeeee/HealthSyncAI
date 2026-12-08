@@ -33,15 +33,34 @@ class AppointmentRescheduler
             throw new InvalidArgumentException('The appointment reschedule source is invalid.');
         }
 
+        $expectedPhysicianUserId = $appointment->physician_user_id === null
+            ? null
+            : (int) $appointment->physician_user_id;
+        $expectedClinicProviderId = $appointment->clinic_provider_id === null
+            ? null
+            : (int) $appointment->clinic_provider_id;
+
         return $this->availability->reserveIfAvailable(
             $newScheduledAt,
-            function () use ($appointment, $expectedScheduledAt, $newScheduledAt, $initiatedBy, $userId): Appointment {
+            function () use (
+                $appointment,
+                $expectedScheduledAt,
+                $newScheduledAt,
+                $initiatedBy,
+                $userId,
+                $expectedPhysicianUserId,
+                $expectedClinicProviderId,
+            ): Appointment {
                 $lockedAppointment = Appointment::query()
                     ->lockForUpdate()
                     ->findOrFail($appointment->id);
 
                 if ($lockedAppointment->status !== 'scheduled'
-                    || ! $lockedAppointment->scheduled_at->equalTo($expectedScheduledAt)) {
+                    || ! $lockedAppointment->scheduled_at->equalTo($expectedScheduledAt)
+                    || ($lockedAppointment->physician_user_id === null ? null : (int) $lockedAppointment->physician_user_id)
+                        !== $expectedPhysicianUserId
+                    || ($lockedAppointment->clinic_provider_id === null ? null : (int) $lockedAppointment->clinic_provider_id)
+                        !== $expectedClinicProviderId) {
                     throw ValidationException::withMessages([
                         'rescheduleTime' => 'This appointment has changed. Refresh the page before rescheduling.',
                     ]);
@@ -65,6 +84,7 @@ class AppointmentRescheduler
                 return $lockedAppointment;
             },
             $appointment->id,
+            clinicProviderId: $expectedClinicProviderId,
         );
     }
 }

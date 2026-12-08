@@ -12,7 +12,7 @@
         ])>
             <h3 class="font-semibold">
                 @if ($latestChangeRequest->status === \App\Models\ProfileChangeRequest::STATUS_PENDING)
-                    Profile changes awaiting administrator approval
+                    Profile changes awaiting Super Admin approval
                 @elseif ($latestChangeRequest->status === \App\Models\ProfileChangeRequest::STATUS_APPROVED)
                     Your profile changes were approved
                 @else
@@ -71,7 +71,7 @@
                 @if (auth()->user()->isAdmin())
                     Administrator changes, including your role, take effect immediately.
                 @else
-                    Changes to your name or email require administrator approval. Your role cannot be changed here.
+                    Changes to your name or email require Super Admin approval. Your role cannot be changed here.
                 @endif
             </p>
         </div>

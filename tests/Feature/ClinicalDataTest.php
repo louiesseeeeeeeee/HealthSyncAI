@@ -6,10 +6,12 @@ use App\Livewire\MedicalRecords;
 use App\Livewire\Patients;
 use App\Livewire\Prescriptions;
 use App\Models\Appointment;
+use App\Models\ClinicProvider;
 use App\Models\LabOrder;
 use App\Models\MedicalRecord;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\ProviderSchedule;
 use App\Models\User;
 use Database\Seeders\DemoClinicSeeder;
 use Livewire\Livewire;
@@ -234,6 +236,17 @@ it('allows assigning only an active approved clinic staff provider', function ()
 it('creates an appointment and links it to a patient', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T01:00:00+00:00'));
     $this->actingAs(User::factory()->create());
+    $provider = ClinicProvider::query()->create([
+        'name' => 'Synthetic scheduled provider',
+        'is_active' => true,
+    ]);
+    ProviderSchedule::query()->create([
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-07',
+        'start_time' => '08:00:00',
+        'end_time' => '17:00:00',
+        'availability_status' => 'available',
+    ]);
     $patient = Patient::factory()->create();
 
     Livewire::test(Appointments::class)

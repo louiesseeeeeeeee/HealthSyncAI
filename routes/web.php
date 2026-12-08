@@ -38,7 +38,10 @@ Route::get('/', function () {
 });
 
 Route::view('/login', 'auth.login')->name('login');
-Route::view('/register', 'auth.register')->name('register');
+Route::get('/register', fn () => redirect()->route('login')->with(
+    'status',
+    'HealthSyncAI accounts can only be created by a Super Admin. Contact your Super Admin for access.',
+))->name('register');
 Route::get('/patient-check-in', [PatientCheckInController::class, 'showPublic'])
     ->name('patient-check-in');
 Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'])
@@ -204,10 +207,6 @@ Route::middleware([
             ->name('patient-check-in.qr');
     });
 
-    Route::get('/admin/accounts', AdminUsers::class)
-        ->middleware('role:admin')
-        ->name('admin.accounts');
-
     Route::get('/physician/consultations', PhysicianConsultations::class)
         ->middleware('role:physician')
         ->name('physician.consultations');
@@ -218,6 +217,7 @@ Route::middleware([
         ->group(function (): void {
             Route::get('/', Dashboard::class)->name('dashboard');
             Route::get('/accounts', Accounts::class)->name('accounts');
+            Route::get('/account-details', AdminUsers::class)->name('account-details');
             Route::get('/monitoring', SystemMonitoring::class)->name('monitoring');
             Route::get('/security', SecurityCenter::class)->name('security');
         });

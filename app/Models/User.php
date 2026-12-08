@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Notifications\StaffPasswordResetNotification;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\MustVerifyEmail;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -30,6 +31,13 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public const ROLE_PHYSICIAN = 'physician';
 
     public const ROLE_DISABLED = 'disabled';
+
+    public const CREATABLE_ROLES = [
+        self::ROLE_ADMIN,
+        self::ROLE_CLINIC_STAFF,
+        self::ROLE_PHYSICIAN,
+        self::ROLE_STUDENT,
+    ];
 
     public const STUDENT_YEAR_LEVELS = [
         'First',
@@ -72,8 +80,6 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'role',
         'approval_status',
         'is_active',
-        'school_id',
-        'year_level',
     ];
 
     /**
@@ -86,9 +92,6 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'remember_token',
         'two_factor_recovery_codes',
         'two_factor_secret',
-        'school_id',
-        'school_id_verified_at',
-        'school_id_verified_by_user_id',
     ];
 
     /**
@@ -99,6 +102,13 @@ class User extends Authenticatable implements MustVerifyEmailContract
     protected $appends = [
         'profile_photo_url',
     ];
+
+    protected static function booted(): void
+    {
+        static::deleting(static function (): never {
+            throw new AuthorizationException('User account deletion is permanently disabled.');
+        });
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -170,9 +180,9 @@ class User extends Authenticatable implements MustVerifyEmailContract
         return $this->hasMany(AppointmentRescheduleHistory::class, 'rescheduled_by_user_id');
     }
 
-    public function schoolIdVerifiedBy(): BelongsTo
+    public function studentProfile(): HasOne
     {
-        return $this->belongsTo(self::class, 'school_id_verified_by_user_id');
+        return $this->hasOne(StudentProfile::class);
     }
 
     public function sendPasswordResetNotification($token): void

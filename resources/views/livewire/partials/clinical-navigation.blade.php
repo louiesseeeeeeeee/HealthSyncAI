@@ -29,11 +29,8 @@
             <a href="{{ route('dashboard') }}" @if ($active === 'dashboard') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'dashboard'])>
                 <span class="nav-icon" aria-hidden="true">▦</span> Clinic overview
             </a>
-            <details @if (in_array($active, ['admin', 'identity-tracker'], true)) open @endif>
+            <details @if ($active === 'identity-tracker') open @endif>
                 <summary class="nav-title cursor-pointer select-none">Administration</summary>
-                <a href="{{ route('admin.accounts') }}" @if ($active === 'admin') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'admin'])>
-                    <span class="nav-icon" aria-hidden="true">▤</span> User accounts
-                </a>
                 <a href="{{ route('patient-identities') }}" @if ($active === 'identity-tracker') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'identity-tracker'])>
                     <span class="nav-icon" aria-hidden="true">♙</span> Student &amp; employee identities
                 </a>

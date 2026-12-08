@@ -11,12 +11,18 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('security_events')) {
+            return;
+        }
+
         Schema::create('security_events', function (Blueprint $table): void {
             $table->id();
             $table->string('event_type', 80);
             $table->foreignId('actor_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('target_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->char('subject_fingerprint', 64)->nullable();
+            $table->char('ip_fingerprint', 64)->nullable();
+            $table->char('identifier_fingerprint', 64)->nullable();
             $table->json('metadata')->nullable();
             $table->timestamp('occurred_at')->useCurrent();
             $table->timestamps();

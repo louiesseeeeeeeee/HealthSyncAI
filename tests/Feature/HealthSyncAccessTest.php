@@ -7,6 +7,7 @@ use App\Livewire\Prescriptions;
 use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
 use App\Notifications\Channels\ResendTemplateChannel;
@@ -21,14 +22,14 @@ use Livewire\Livewire;
 
 it('rejects a clinic application and notifies the applicant without granting access', function () {
     Notification::fake();
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $staff = User::factory()->create([
         'role' => User::ROLE_CLINIC_STAFF,
         'approval_status' => User::APPROVAL_PENDING,
         'is_active' => false,
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->call('rejectApplication', $staff->id)
         ->assertHasNoErrors();
 
@@ -52,14 +53,14 @@ it('rejects a clinic application and notifies the applicant without granting acc
 
 it('accepts a clinic application and activates access', function () {
     Notification::fake();
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $staff = User::factory()->create([
         'role' => User::ROLE_CLINIC_STAFF,
         'approval_status' => User::APPROVAL_PENDING,
         'is_active' => false,
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->call('acceptApplication', $staff->id)
         ->assertHasNoErrors();
 
@@ -139,18 +140,18 @@ it('renders acceptance and rejection decisions as applicant emails', function ()
 it('does not let clinic staff open the admin account workspace', function () {
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
 
-    $this->actingAs($staff)->get('/admin/accounts')->assertForbidden();
+    $this->actingAs($staff)->get(route('super-admin.accounts'))->assertForbidden();
 });
 
-it('allows an administrator to edit clinic staff account information', function () {
-    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+it('allows a super admin to edit clinic staff account information', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $staff = User::factory()->create([
         'role' => User::ROLE_CLINIC_STAFF,
         'first_name' => 'Old',
         'last_name' => 'Name',
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
+    Livewire::actingAs($superAdmin)->test(AdminUsers::class)
         ->call('editUser', $staff->id)
         ->set('firstName', 'Updated')
         ->set('middleName', 'Clinic')
@@ -175,9 +176,7 @@ it('does not let an administrator promote pending clinic staff through profile e
     ]);
 
     Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('editUser', $staff->id)
-        ->call('saveUser')
-        ->assertHasNoErrors();
+        ->assertForbidden();
 
     expect($staff->fresh())
         ->role->toBe(User::ROLE_CLINIC_STAFF)
@@ -196,9 +195,7 @@ it('does not let an administrator reactivate inactive clinic staff through profi
     ]);
 
     Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('editUser', $staff->id)
-        ->call('saveUser')
-        ->assertHasNoErrors();
+        ->assertForbidden();
 
     expect($staff->fresh())
         ->role->toBe(User::ROLE_CLINIC_STAFF)
@@ -217,16 +214,14 @@ it('does not let an administrator change a rejected clinic staff role through pr
     ]);
 
     Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('editUser', $staff->id)
-        ->call('saveUser')
-        ->assertHasNoErrors();
+        ->assertForbidden();
 
     expect($staff->fresh())
         ->role->toBe(User::ROLE_CLINIC_STAFF)
         ->approval_status->toBe(User::APPROVAL_REJECTED)
         ->is_active->toBeFalse();
 
-    $this->actingAs($staff->fresh())->get('/admin/accounts')->assertRedirect(route('dashboard'));
+    $this->actingAs($staff->fresh())->get(route('super-admin.accounts'))->assertRedirect(route('dashboard'));
 });
 
 it('does not allow account activation to bypass a rejected application', function () {
@@ -237,9 +232,7 @@ it('does not allow account activation to bypass a rejected application', functio
         'is_active' => false,
     ]);
 
-    Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('toggleAccount', $applicant->id)
-        ->assertStatus(422);
+    Livewire::actingAs($admin)->test(AdminUsers::class)->assertForbidden();
 
     expect($applicant->fresh())
         ->approval_status->toBe(User::APPROVAL_REJECTED)
@@ -829,7 +822,12 @@ it('preserves legacy prescription fields and status when editing a record', func
 it('allows approved students into fictional practice cases but blocks clinic records', function () {
     $student = User::factory()->create([
         'role' => User::ROLE_STUDENT,
+    ]);
+    StudentProfile::query()->create([
+        'user_id' => $student->id,
         'school_id' => 'QC-2026-002',
+        'first_name' => $student->first_name,
+        'last_name' => $student->last_name,
         'year_level' => 'Second',
     ]);
     $clinicPatient = Patient::factory()->create([
@@ -847,7 +845,7 @@ it('allows approved students into fictional practice cases but blocks clinic rec
     $this->get(route('patients'))->assertForbidden();
     $this->get(route('appointments'))->assertForbidden();
     $this->get(route('prescriptions'))->assertForbidden();
-    $this->get(route('admin.accounts'))->assertForbidden();
+    $this->get(route('super-admin.accounts'))->assertForbidden();
     $this->get(route('check-ins.index'))->assertForbidden();
 });
 
@@ -863,8 +861,16 @@ it('keeps deactivated legacy accounts out of all workspaces', function () {
 });
 
 it('stores student school identity and verification data for admin review', function () {
-    expect(Schema::hasColumn('users', 'school_id'))->toBeTrue()
-        ->and(Schema::hasColumn('users', 'year_level'))->toBeTrue()
-        ->and(Schema::hasColumn('users', 'school_id_verified_at'))->toBeTrue()
-        ->and(Schema::hasColumn('users', 'school_id_verified_by_user_id'))->toBeTrue();
+    $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+    $profile = StudentProfile::query()->create([
+        'user_id' => $student->id,
+        'school_id' => 'SYNTH-SCHOOL-002',
+        'first_name' => 'Synthetic',
+        'last_name' => 'Student',
+        'year_level' => 'Second',
+    ]);
+
+    expect(Schema::hasTable('student_profiles'))->toBeTrue()
+        ->and(Schema::hasColumn('users', 'school_id'))->toBeFalse()
+        ->and($student->fresh()->studentProfile->is($profile))->toBeTrue();
 });

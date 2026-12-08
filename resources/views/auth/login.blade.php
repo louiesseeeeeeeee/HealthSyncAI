@@ -61,9 +61,7 @@
                         <button type="submit" class="w-full rounded-xl bg-[#192f52] px-4 py-3 font-semibold text-white transition hover:bg-[#29456c]">Sign in</button>
                     </form>
 
-                    <p class="mt-7 text-center text-sm text-slate-600">New to HealthSyncAI?
-                        <a href="{{ route('register') }}" class="font-semibold text-blue-700 hover:text-blue-900">Create an account</a>
-                    </p>
+                    <p class="mt-7 text-center text-sm text-slate-600">Need an account? Contact your Super Admin.</p>
                 </div>
                 <p class="mt-6 text-center text-xs leading-5 text-slate-500">Only approved and active accounts can access their role workspace.</p>
             </div>

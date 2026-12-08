@@ -17,6 +17,7 @@ class Appointment extends Model
     protected $fillable = [
         'patient_id',
         'check_in_id',
+        'clinic_provider_id',
         'physician_user_id',
         'appointment_code',
         'scheduled_at',
@@ -47,6 +48,11 @@ class Appointment extends Model
     public function physician(): BelongsTo
     {
         return $this->belongsTo(User::class, 'physician_user_id');
+    }
+
+    public function clinicProvider(): BelongsTo
+    {
+        return $this->belongsTo(ClinicProvider::class);
     }
 
     public function rescheduleHistories(): HasMany

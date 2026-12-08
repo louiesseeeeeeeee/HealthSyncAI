@@ -22,11 +22,14 @@
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Workspace access</p>
                 <span class="workspace-role-badge">{{ auth()->user()->roleLabel() }}</span>
                 @if (auth()->user()->isClinicStaff())
-                    <p class="mt-1 text-xs text-slate-500">Your role can only be changed by an administrator.</p>
+                    <p class="mt-1 text-xs text-slate-500">Your role can only be changed by a Super Admin.</p>
                 @endif
             </section>
 
             @livewire('account-profile')
+            <section class="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                Account deletion is permanently disabled to preserve account history and associated records.
+            </section>
 
             <x-section-border />
 
@@ -50,13 +53,6 @@
                 @livewire('profile.logout-other-browser-sessions-form')
             </div>
 
-            @if (Laravel\Jetstream\Jetstream::hasAccountDeletionFeatures())
-                <x-section-border />
-
-                <div class="mt-10 sm:mt-0">
-                    @livewire('profile.delete-user-form')
-                </div>
-            @endif
         </div>
     </div>
 </x-app-layout>

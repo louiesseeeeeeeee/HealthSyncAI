@@ -10,7 +10,9 @@ use App\Livewire\UserPresence;
 use App\Models\Appointment;
 use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
+use App\Models\ClinicProvider;
 use App\Models\Patient;
+use App\Models\ProviderSchedule;
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
 use App\Notifications\AppointmentRescheduledNotification;
@@ -44,6 +46,45 @@ function markPatientAppointmentIdentityVerified(string $subjectType, int $subjec
         now()->addMinutes(30)->timestamp,
     );
 }
+
+beforeEach(function () {
+    $provider = ClinicProvider::query()->create([
+        'name' => 'Synthetic scheduled provider',
+        'is_active' => true,
+    ]);
+
+    foreach (['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'] as $scheduledDate) {
+        ProviderSchedule::query()->create([
+            'clinic_provider_id' => $provider->id,
+            'scheduled_date' => $scheduledDate,
+            'start_time' => '08:00:00',
+            'end_time' => '17:00:00',
+            'availability_status' => 'available',
+        ]);
+    }
+});
+
+it('does not assign an appointment to a clinic provider without an active schedule for that time', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $providerWithoutSchedule = ClinicProvider::query()->create([
+        'name' => 'Synthetic unscheduled provider',
+        'is_active' => true,
+    ]);
+    $patient = Patient::factory()->create();
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('patientId', $patient->id)
+        ->set('clinicProviderId', $providerWithoutSchedule->id)
+        ->set('scheduledAt', '2026-12-07T09:30')
+        ->set('provider', 'Synthetic provider')
+        ->set('appointmentType', 'General Medical')
+        ->set('status', 'scheduled')
+        ->call('saveAppointment')
+        ->assertHasErrors(['scheduledAt']);
+
+    $this->assertDatabaseCount('appointments', 0);
+});
 
 it('uses Manila dates for the public appointment date picker across UTC midnight', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T16:30:00+00:00'));

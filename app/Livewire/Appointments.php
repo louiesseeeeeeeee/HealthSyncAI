@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentCancellationHistory;
 use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
+use App\Models\ClinicProvider;
 use App\Models\Patient;
 use App\Models\SecurityEvent;
 use App\Models\User;
@@ -45,6 +46,10 @@ class Appointments extends Component
     public ?int $editingAppointmentId = null;
 
     public ?int $patientId = null;
+
+    public ?int $clinicProviderId = null;
+
+    public ?int $availabilityProviderFilterId = null;
 
     public ?int $physicianUserId = null;
 
@@ -107,6 +112,7 @@ class Appointments extends Component
     {
         $this->resetForm();
         $this->patientId = $this->patientFilter;
+        $this->clinicProviderId = $this->availabilityProviderFilterId;
         $this->appointmentType = 'General Medical';
         $this->scheduledAt = ClinicTime::parseAppointment($this->selectedDate)
             ->setTime(9, 0)
@@ -122,7 +128,10 @@ class Appointments extends Component
         )->validate();
         $scheduledAt = ClinicTime::parseAppointment($validated['scheduledAt']);
 
-        if (! app(AppointmentAvailability::class)->isAvailable($scheduledAt)) {
+        if (! app(AppointmentAvailability::class)->isAvailable(
+            $scheduledAt,
+            clinicProviderId: $this->availabilityProviderFilterId,
+        )) {
             $this->addError('scheduledAt', 'That date and time is no longer available. Choose an open slot.');
 
             return;
@@ -130,6 +139,7 @@ class Appointments extends Component
 
         $this->resetForm();
         $this->patientId = $this->patientFilter;
+        $this->clinicProviderId = $this->availabilityProviderFilterId;
         $this->appointmentType = 'Walk-in Consultation';
         $this->scheduledAt = $scheduledAt->format('Y-m-d\TH:i');
         $this->showForm = true;
@@ -141,6 +151,7 @@ class Appointments extends Component
 
         $this->editingAppointmentId = $appointment->id;
         $this->patientId = $appointment->patient_id;
+        $this->clinicProviderId = $appointment->clinic_provider_id;
         $this->physicianUserId = $appointment->physician_user_id;
         $this->scheduledAt = $appointment->scheduled_at->format('Y-m-d\TH:i');
         $this->provider = $appointment->provider;
@@ -165,6 +176,11 @@ class Appointments extends Component
 
         $validated = $this->validate([
             'patientId' => $patientIdRules,
+            'clinicProviderId' => [
+                'nullable',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
             'physicianUserId' => [
                 'nullable',
                 Rule::exists('users', 'id')
@@ -182,15 +198,33 @@ class Appointments extends Component
 
         $availability = app(AppointmentAvailability::class);
         $scheduledAt = ClinicTime::parseAppointment($validated['scheduledAt']);
+        $physicianUserId = filled($validated['physicianUserId'])
+            ? (int) $validated['physicianUserId']
+            : null;
+        $clinicProviderId = filled($validated['clinicProviderId'])
+            ? (int) $validated['clinicProviderId']
+            : null;
         $scheduledAtChanged = $existingAppointment === null
             || $previousScheduledAt !== $scheduledAt->format('Y-m-d H:i');
+        $physicianChanged = $existingAppointment !== null
+            && ($existingAppointment->physician_user_id === null ? null : (int) $existingAppointment->physician_user_id)
+                !== $physicianUserId;
+        $clinicProviderChanged = $existingAppointment !== null
+            && ($existingAppointment->clinic_provider_id === null ? null : (int) $existingAppointment->clinic_provider_id)
+                !== $clinicProviderId;
         $requiresSlotReservation = in_array($validated['status'], ['pending', 'scheduled', 'in_progress'], true)
             && ($existingAppointment === null
                 || ! in_array($previousStatus, ['pending', 'scheduled', 'in_progress'], true)
-                || $scheduledAtChanged);
+                || $scheduledAtChanged
+                || $physicianChanged
+                || $clinicProviderChanged);
 
         if ($requiresSlotReservation
-            && ! $availability->isAvailable($scheduledAt, $existingAppointment?->id)) {
+            && ! $availability->isAvailable(
+                $scheduledAt,
+                $existingAppointment?->id,
+                clinicProviderId: $clinicProviderId,
+            )) {
             $this->addError('scheduledAt', 'That date and time is full or unavailable. Choose another open slot.');
 
             return;
@@ -207,6 +241,7 @@ class Appointments extends Component
 
         $attributes = [
             'patient_id' => $validated['patientId'],
+            'clinic_provider_id' => $clinicProviderId,
             'physician_user_id' => $validated['physicianUserId'] ?: null,
             'scheduled_at' => ClinicTime::formatAppointment($scheduledAt, 'Y-m-d H:i:s'),
             'provider' => $validated['provider'],
@@ -298,6 +333,7 @@ class Appointments extends Component
                 $scheduledAt,
                 $saveAppointment,
                 $existingAppointment?->id,
+                clinicProviderId: $clinicProviderId,
             );
 
             if ($appointment === null) {
@@ -444,14 +480,20 @@ class Appointments extends Component
                 ->with([
                     'patient:id,patient_number,first_name,middle_name,last_name',
                     'physician:id,name',
+                    'clinicProvider:id,name',
                 ])
                 ->orderBy('scheduled_at')
                 ->paginate(15),
             'dailySlots' => app(AppointmentAvailability::class)->dailySlots(
                 $this->selectedDate,
                 $this->editingAppointmentId,
+                clinicProviderId: $this->availabilityProviderFilterId,
             ),
             'patients' => Patient::query()->orderBy('last_name')->orderBy('first_name')->get(),
+            'clinicProviders' => ClinicProvider::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'provider_type']),
             'physicians' => User::query()
                 ->where('role', User::ROLE_PHYSICIAN)
                 ->where('approval_status', User::APPROVAL_APPROVED)
@@ -466,7 +508,7 @@ class Appointments extends Component
 
     private function resetForm(): void
     {
-        $this->reset('editingAppointmentId', 'patientId', 'physicianUserId', 'provider', 'appointmentType', 'notes', 'cancellationReason');
+        $this->reset('editingAppointmentId', 'patientId', 'clinicProviderId', 'physicianUserId', 'provider', 'appointmentType', 'notes', 'cancellationReason');
         $this->status = 'scheduled';
         $this->scheduledAt = '';
         $this->showForm = false;

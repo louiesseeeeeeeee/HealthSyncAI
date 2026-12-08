@@ -87,8 +87,8 @@ class WorkflowAssistant extends Component
         if ($destination === null) {
             $this->answer = match (true) {
                 auth()->user()->isAdmin() && in_array($intent, ['check_ins', 'appointments_queue', 'patient_records', 'prescriptions'], true) => 'This clinic workflow is managed by clinic staff. Please contact clinic staff for patient records, appointments, check-ins, or prescriptions.',
-                auth()->user()->isClinicStaff() && $intent === 'admin_accounts' => 'Account approvals and staff-account changes are managed by administrators. Please contact an administrator.',
-                auth()->user()->isAdmin() => 'Try asking about account approvals, staff accounts, or the clinic overview.',
+                $intent === 'admin_accounts' => 'System accounts can only be created and managed by a Super Admin. Please contact your Super Admin.',
+                auth()->user()->isAdmin() => 'Try asking about the clinic overview or patient identity tracking.',
                 default => 'Try asking about patient check-in, patient records, appointments and queue, or prescription records.',
             };
             $this->destinationRoute = null;
@@ -138,11 +138,6 @@ class WorkflowAssistant extends Component
 
         if ($user->isAdmin()) {
             return match ($intent) {
-                'admin_accounts' => [
-                    'answer' => 'Review applications and manage authorized staff accounts in User accounts.',
-                    'route' => 'admin.accounts',
-                    'label' => 'User accounts',
-                ],
                 'clinic_overview' => [
                     'answer' => 'The Clinic overview shows aggregate activity and account shortcuts.',
                     'route' => 'dashboard',
@@ -249,7 +244,6 @@ class WorkflowAssistant extends Component
 
         $destinations = auth()->user()->isAdmin()
             ? [
-                'admin.accounts' => ['url' => route('admin.accounts'), 'label' => 'User accounts'],
                 'dashboard' => ['url' => route('dashboard'), 'label' => 'Clinic overview'],
             ]
             : [

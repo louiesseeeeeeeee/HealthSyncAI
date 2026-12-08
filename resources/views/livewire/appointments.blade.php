@@ -46,6 +46,14 @@
                     <strong>Appointment time availability</strong>
                     <small>Hourly capacity for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}. Pending patient requests count as reserved.</small>
                 </div>
+                <label>Schedule provider
+                    <select wire:model.live="availabilityProviderFilterId" class="filter-select">
+                        <option value="">Any active provider</option>
+                        @foreach ($clinicProviders as $clinicProvider)
+                            <option value="{{ $clinicProvider->id }}">{{ $clinicProvider->name }}</option>
+                        @endforeach
+                    </select>
+                </label>
             </div>
             @if ($dailySlots === [])
                 <p class="empty-state">No appointment slots are offered on this date.</p>
@@ -61,6 +69,10 @@
                                 <strong>{{ $slot['label'] }}</strong>
                                 @if ($slot['past'])
                                     <span class="appointment-slot-badge">Past</span>
+                                @elseif ($slot['closed'])
+                                    <span class="appointment-slot-badge">Lunch break</span>
+                                @elseif (! $slot['provider_available'])
+                                    <span class="appointment-slot-badge">No provider scheduled</span>
                                 @elseif ($slot['remaining'] === 0)
                                     <span class="appointment-slot-badge">Full</span>
                                 @else
@@ -109,6 +121,15 @@
                         <label>Provider
                             <input type="text" wire:model="provider" required maxlength="150">
                             @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label>Clinic provider schedule
+                            <select wire:model="clinicProviderId">
+                                <option value="">Use any available provider</option>
+                                @foreach ($clinicProviders as $clinicProvider)
+                                    <option value="{{ $clinicProvider->id }}">{{ $clinicProvider->name }}{{ $clinicProvider->provider_type ? ' · '.$clinicProvider->provider_type : '' }}</option>
+                                @endforeach
+                            </select>
+                            @error('clinicProviderId') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Assigned physician (optional)
                             <select wire:model="physicianUserId">
@@ -192,6 +213,9 @@
                                     <td><a href="{{ route('patients') }}">{{ $appointment->patient->patient_number }} — {{ $appointment->patient->full_name }}</a></td>
                                     <td>
                                         {{ $appointment->provider }}
+                                        @if ($appointment->clinicProvider)
+                                            <small class="block text-slate-500">Clinic provider: {{ $appointment->clinicProvider->name }}</small>
+                                        @endif
                                         @if ($appointment->physician)
                                             <small class="block text-slate-500">Assigned: {{ $appointment->physician->name }}</small>
                                         @endif

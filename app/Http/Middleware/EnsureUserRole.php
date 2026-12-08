@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -20,7 +21,7 @@ class EnsureUserRole
         abort_unless($user !== null, 403);
 
         if (! $user->hasWorkspaceAccess()) {
-            return redirect()->route('dashboard');
+            return new RedirectResponse(route('dashboard'));
         }
 
         abort_unless(in_array($user->role, $roles, true), 403);

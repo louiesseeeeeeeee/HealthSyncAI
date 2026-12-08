@@ -180,7 +180,6 @@
                             <p class="mt-2 text-sm text-slate-500">Review school identity totals, clinic capacity, and audited staff activity.</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            <a href="{{ route('admin.accounts') }}" class="rounded-lg bg-[#192f52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#29456c]">Manage accounts</a>
                             <a href="{{ route('activity') }}" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Staff activity</a>
                         </div>
                     </div>

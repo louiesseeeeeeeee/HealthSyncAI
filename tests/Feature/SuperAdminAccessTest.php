@@ -1,18 +1,20 @@
 <?php
 
+use App\Actions\SuperAdmin\ProvisionAccount;
 use App\Livewire\AdminUsers;
 use App\Livewire\SuperAdmin\Accounts;
 use App\Livewire\SuperAdmin\Dashboard;
 use App\Models\SecurityEvent;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
+use App\Policies\UserPolicy;
 use App\Services\SecurityEventRecorder;
 use App\Services\SystemMonitoringService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Notifications\VerifyEmail;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
-use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 it('allows active super admins to open the dedicated oversight pages', function () {
@@ -36,6 +38,11 @@ it('allows active super admins to open the dedicated oversight pages', function 
         ->get(route('super-admin.accounts'))
         ->assertOk()
         ->assertSee('Accounts and roles');
+
+    $this->actingAs($superAdmin)
+        ->get(route('super-admin.account-details'))
+        ->assertOk()
+        ->assertSee('Account details and profile reviews');
 
     $this->actingAs($superAdmin)
         ->get(route('super-admin.monitoring'))
@@ -83,8 +90,8 @@ it('requires email verification for super admins without changing administrator 
         ->assertRedirect(route('verification.notice'));
 
     $this->actingAs($admin)
-        ->get(route('admin.accounts'))
-        ->assertOk();
+        ->get(route('super-admin.accounts'))
+        ->assertForbidden();
 });
 
 it('sends email verification notifications only to super admins', function () {
@@ -122,7 +129,7 @@ it('records successful super admin email verification in the security log', func
     ]);
 });
 
-it('does not let administrators edit or approve administrator accounts', function () {
+it('does not let ordinary roles access account management', function () {
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
     $otherAdmin = User::factory()->create([
         'role' => User::ROLE_ADMIN,
@@ -131,19 +138,165 @@ it('does not let administrators edit or approve administrator accounts', functio
     ]);
 
     $this->actingAs($admin)
-        ->get(route('admin.accounts'))
-        ->assertOk()
-        ->assertDontSee($otherAdmin->email);
+        ->get(route('super-admin.accounts'))
+        ->assertForbidden();
 
-    expect(fn () => Livewire::actingAs($admin)->test(AdminUsers::class)->call('editUser', $otherAdmin->id))
-        ->toThrow(ModelNotFoundException::class);
-    expect(fn () => Livewire::actingAs($admin)->test(AdminUsers::class)->call('acceptApplication', $otherAdmin->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($admin)->test(AdminUsers::class)->assertForbidden();
+    Livewire::actingAs($admin)->test(Accounts::class)->assertForbidden();
 
     expect($otherAdmin->fresh())
         ->role->toBe(User::ROLE_ADMIN)
         ->approval_status->toBe(User::APPROVAL_PENDING)
         ->is_active->toBeFalse();
+});
+
+it('allows only active super admins to view, create, and update user accounts', function () {
+    $target = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $policy = new UserPolicy;
+
+    expect($policy->viewAny($superAdmin))->toBeTrue()
+        ->and($policy->create($superAdmin))->toBeTrue()
+        ->and($policy->update($superAdmin, $target))->toBeTrue();
+
+    foreach ([
+        User::ROLE_ADMIN,
+        User::ROLE_PHYSICIAN,
+        User::ROLE_CLINIC_STAFF,
+        User::ROLE_STUDENT,
+        'future_internal_role',
+    ] as $role) {
+        $user = User::factory()->create(['role' => $role]);
+
+        expect($policy->viewAny($user))->toBeFalse()
+            ->and($policy->create($user))->toBeFalse()
+            ->and($policy->update($user, $target))->toBeFalse();
+    }
+
+    $inactiveSuperAdmin = User::factory()->create([
+        'role' => User::ROLE_SUPER_ADMIN,
+        'is_active' => false,
+    ]);
+    expect($policy->viewAny($inactiveSuperAdmin))->toBeFalse()
+        ->and($policy->create($inactiveSuperAdmin))->toBeFalse()
+        ->and($policy->update($inactiveSuperAdmin, $target))->toBeFalse();
+});
+
+it('lets only a super admin create accounts and leaves new accounts pending', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $input = [
+        'first_name' => 'Taylor',
+        'middle_name' => '',
+        'last_name' => 'Rivera',
+        'email' => 'taylor.rivera@example.test',
+        'role' => User::ROLE_CLINIC_STAFF,
+        'school_id' => '',
+        'year_level' => '',
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ];
+
+    expect(fn () => app(ProvisionAccount::class)->create($admin, $input))
+        ->toThrow(AuthorizationException::class);
+    $this->assertDatabaseMissing('users', ['email' => $input['email']]);
+
+    Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->set('firstName', 'Taylor')
+        ->set('lastName', 'Rivera')
+        ->set('email', $input['email'])
+        ->set('role', User::ROLE_CLINIC_STAFF)
+        ->set('password', $input['password'])
+        ->set('passwordConfirmation', $input['password_confirmation'])
+        ->call('createAccount')
+        ->assertHasNoErrors()
+        ->assertSee('Account created as pending');
+
+    $this->assertDatabaseHas('users', [
+        'email' => $input['email'],
+        'role' => User::ROLE_CLINIC_STAFF,
+        'approval_status' => User::APPROVAL_PENDING,
+        'is_active' => false,
+    ]);
+});
+
+it('creates student accounts with their linked identity profile and requires student details', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $component = Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->set('firstName', 'Jamie')
+        ->set('lastName', 'Rivera')
+        ->set('email', 'jamie.student@example.test')
+        ->set('role', User::ROLE_STUDENT)
+        ->set('password', 'Password123!')
+        ->set('passwordConfirmation', 'Password123!')
+        ->call('createAccount')
+        ->assertHasErrors();
+
+    $this->assertDatabaseMissing('users', ['email' => 'jamie.student@example.test']);
+
+    $component->set('schoolId', 'QC-TEST-2026')
+        ->set('yearLevel', 'Third')
+        ->call('createAccount')
+        ->assertHasNoErrors();
+
+    $student = User::query()->where('email', 'jamie.student@example.test')->firstOrFail();
+    expect($student)
+        ->role->toBe(User::ROLE_STUDENT)
+        ->approval_status->toBe(User::APPROVAL_PENDING)
+        ->is_active->toBeFalse();
+    expect($student->studentProfile)
+        ->school_id->toBe('QC-TEST-2026')
+        ->year_level->toBe('Third')
+        ->verification_status->toBe(StudentProfile::VERIFICATION_PENDING);
+    $this->assertDatabaseHas('security_events', [
+        'event_type' => SecurityEvent::ACCOUNT_CREATED,
+        'actor_user_id' => $superAdmin->id,
+        'target_user_id' => $student->id,
+    ]);
+});
+
+it('lists and manages existing future-role accounts without allowing self role changes', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+    $futureRoleUser = User::factory()->create(['role' => 'future_internal_role']);
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+
+    Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->assertSee($futureRoleUser->email)
+        ->call('changeRole', $futureRoleUser->id, User::ROLE_CLINIC_STAFF)
+        ->assertHasNoErrors();
+
+    expect($futureRoleUser->fresh()->role)->toBe(User::ROLE_CLINIC_STAFF);
+
+    Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->call('changeRole', $superAdmin->id, User::ROLE_CLINIC_STAFF)
+        ->assertForbidden();
+    expect($superAdmin->fresh()->role)->toBe(User::ROLE_SUPER_ADMIN);
+
+    Livewire::actingAs($superAdmin)->test(Accounts::class)
+        ->call('changeRole', $staff->id, User::ROLE_SUPER_ADMIN)
+        ->assertHasErrors(['role']);
+    expect($staff->fresh()->role)->toBe(User::ROLE_CLINIC_STAFF);
+});
+
+it('keeps the public registration endpoint unavailable and links users to the super admin workflow', function () {
+    $this->get(route('register'))
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'HealthSyncAI accounts can only be created by a Super Admin. Contact your Super Admin for access.');
+
+    $this->post(route('register'), [
+        'first_name' => 'Unauthorized',
+        'last_name' => 'Applicant',
+        'email' => 'unauthorized@example.test',
+        'role' => User::ROLE_ADMIN,
+        'password' => 'Password123!',
+        'password_confirmation' => 'Password123!',
+    ])->assertMethodNotAllowed();
+
+    $this->assertDatabaseMissing('users', ['email' => 'unauthorized@example.test']);
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('Need an account? Contact your Super Admin.')
+        ->assertDontSee('Create an account');
 });
 
 it('records role changes made by a super admin and rejects super admin self-provisioning through account controls', function () {
@@ -208,10 +361,15 @@ it('requires a recorded school id review before a super admin can approve a stud
     $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $student = User::factory()->create([
         'role' => User::ROLE_STUDENT,
-        'school_id' => 'QC-2026-004',
-        'school_id_verified_at' => null,
         'approval_status' => User::APPROVAL_PENDING,
         'is_active' => false,
+    ]);
+    StudentProfile::query()->create([
+        'user_id' => $student->id,
+        'school_id' => 'QC-2026-004',
+        'first_name' => $student->first_name,
+        'last_name' => $student->last_name,
+        'year_level' => 'First',
     ]);
 
     Livewire::actingAs($superAdmin)->test(Accounts::class)
@@ -315,10 +473,8 @@ it('prevents ordinary administrators from changing a clinic staff role through t
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
 
-    expect(fn () => Livewire::actingAs($admin)->test(AdminUsers::class)
-        ->call('editUser', $staff->id)
-        ->set('role', User::ROLE_ADMIN))
-        ->toThrow(CannotUpdateLockedPropertyException::class);
+    Livewire::actingAs($admin)->test(AdminUsers::class)
+        ->assertForbidden();
 
     expect($staff->fresh()->role)->toBe(User::ROLE_CLINIC_STAFF)
         ->and(SecurityEvent::query()->count())->toBe(0);

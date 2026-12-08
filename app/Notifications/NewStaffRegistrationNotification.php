@@ -34,7 +34,7 @@ class NewStaffRegistrationNotification extends Notification
             ->greeting('Hello '.$notifiable->name)
             ->line("{$this->staffName} ({$this->staffEmail}) submitted a {$applicationType} application.")
             ->line("Submitted: {$this->registeredAt}.")
-            ->action('Review applications', route('admin.accounts'));
+            ->action('Review applications', route('super-admin.accounts'));
     }
 
     public function resendTemplateName(): string
@@ -54,7 +54,7 @@ class NewStaffRegistrationNotification extends Notification
     public function resendTemplateVariables(object $notifiable): array
     {
         return [
-            'ADMIN_DASHBOARD_URL' => route('admin.accounts'),
+            'ADMIN_DASHBOARD_URL' => route('super-admin.accounts'),
             'REQUESTED_ROLE' => $this->staffRole,
             'REGISTRATION_DATE' => $this->registeredAt,
             'APPLICANT_NAME' => $this->staffName,

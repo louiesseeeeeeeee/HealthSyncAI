@@ -2,6 +2,7 @@
 
 namespace App\Livewire\SuperAdmin;
 
+use App\Actions\SuperAdmin\ProvisionAccount;
 use App\Exceptions\ResendDeliveryException;
 use App\Livewire\Concerns\AuthorizesSuperAdmin;
 use App\Models\SecurityEvent;
@@ -10,6 +11,7 @@ use App\Notifications\AccountDecisionNotification;
 use App\Services\SecurityEventRecorder;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -23,6 +25,29 @@ class Accounts extends Component
 
     public string $roleFilter = '';
 
+    public string $firstName = '';
+
+    public string $middleName = '';
+
+    public string $lastName = '';
+
+    public string $email = '';
+
+    public string $role = User::ROLE_CLINIC_STAFF;
+
+    public string $schoolId = '';
+
+    public string $yearLevel = '';
+
+    public string $password = '';
+
+    public string $passwordConfirmation = '';
+
+    public function boot(): void
+    {
+        Gate::authorize('viewAny', User::class);
+    }
+
     public function updatedSearch(): void
     {
         $this->resetPage();
@@ -30,27 +55,66 @@ class Accounts extends Component
 
     public function updatedRoleFilter(): void
     {
-        if (! in_array($this->roleFilter, ['', User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT], true)) {
-            $this->roleFilter = '';
-        }
-
         $this->resetPage();
+    }
+
+    public function createAccount(ProvisionAccount $provisionAccount): void
+    {
+        $provisionAccount->create(auth()->user(), [
+            'first_name' => $this->firstName,
+            'middle_name' => $this->middleName,
+            'last_name' => $this->lastName,
+            'email' => $this->email,
+            'role' => $this->role,
+            'school_id' => $this->schoolId,
+            'year_level' => $this->yearLevel,
+            'password' => $this->password,
+            'password_confirmation' => $this->passwordConfirmation,
+        ]);
+
+        $this->reset(
+            'firstName',
+            'middleName',
+            'lastName',
+            'email',
+            'schoolId',
+            'yearLevel',
+            'password',
+            'passwordConfirmation',
+        );
+        $this->role = User::ROLE_CLINIC_STAFF;
+        session()->flash('status', 'Account created as pending. Approve it after completing any required identity review.');
     }
 
     public function changeRole(int $userId, string $role, SecurityEventRecorder $events): void
     {
+        $allowedRoles = array_values(array_unique([
+            ...User::CREATABLE_ROLES,
+            ...User::query()->whereNotNull('role')->distinct()->pluck('role')->all(),
+        ]));
         $validated = validator(
             ['role' => $role],
-            ['role' => ['required', Rule::in([User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN])]],
+            ['role' => [
+                'required',
+                Rule::in($allowedRoles),
+                Rule::notIn([User::ROLE_DISABLED, User::ROLE_SUPER_ADMIN]),
+            ]],
         )->validate();
         $actor = auth()->user();
 
         DB::transaction(function () use ($userId, $validated, $actor, $events): void {
             $user = User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN])
+                ->with('studentProfile')
                 ->lockForUpdate()
                 ->findOrFail($userId);
+            Gate::authorize('update', $user);
+            abort_unless(! $user->is($actor), 403);
             abort_unless($user->approval_status === User::APPROVAL_APPROVED, 422);
+            abort_if(
+                $validated['role'] === User::ROLE_STUDENT
+                    && ! $user->studentProfile?->isVerified(),
+                422,
+            );
 
             if ($user->role === $validated['role']) {
                 return;
@@ -77,9 +141,11 @@ class Accounts extends Component
         $actor = auth()->user();
         $isActive = DB::transaction(function () use ($userId, $actor, $events): bool {
             $user = User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT])
+                ->with('studentProfile')
                 ->lockForUpdate()
                 ->findOrFail($userId);
+            Gate::authorize('update', $user);
+            abort_unless(! $user->is($actor), 403);
             abort_unless($user->approval_status === User::APPROVAL_APPROVED, 422);
 
             $isActive = ! $user->is_active;
@@ -104,11 +170,12 @@ class Accounts extends Component
         $actor = auth()->user();
         $user = DB::transaction(function () use ($userId, $actor, $events): User {
             $user = User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT])
                 ->where('approval_status', User::APPROVAL_PENDING)
+                ->with('studentProfile')
                 ->lockForUpdate()
                 ->findOrFail($userId);
-            abort_if($user->isStudent() && $user->school_id_verified_at === null, 422);
+            Gate::authorize('update', $user);
+            abort_if($user->isStudent() && ! $user->studentProfile?->isVerified(), 422);
             $user->forceFill([
                 'approval_status' => User::APPROVAL_APPROVED,
                 'is_active' => true,
@@ -144,10 +211,10 @@ class Accounts extends Component
         $actor = auth()->user();
         $user = DB::transaction(function () use ($userId, $actor, $events): User {
             $user = User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT])
                 ->where('approval_status', User::APPROVAL_PENDING)
                 ->lockForUpdate()
                 ->findOrFail($userId);
+            Gate::authorize('update', $user);
             $user->forceFill([
                 'approval_status' => User::APPROVAL_REJECTED,
                 'is_active' => false,
@@ -184,7 +251,7 @@ class Accounts extends Component
 
         return view('livewire.super-admin.accounts', [
             'accounts' => User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT])
+                ->with('studentProfile')
                 ->when($this->roleFilter !== '', fn ($query) => $query->where('role', $this->roleFilter))
                 ->when($this->search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', $search)
@@ -194,10 +261,11 @@ class Accounts extends Component
                 ->orderBy('name')
                 ->paginate(15),
             'pendingApplications' => User::query()
-                ->whereIn('role', [User::ROLE_ADMIN, User::ROLE_CLINIC_STAFF, User::ROLE_PHYSICIAN, User::ROLE_STUDENT])
+                ->with('studentProfile')
                 ->where('approval_status', User::APPROVAL_PENDING)
                 ->orderBy('created_at')
                 ->paginate(10, pageName: 'pendingPage'),
+            'managedRoles' => User::query()->distinct()->orderBy('role')->pluck('role'),
         ]);
     }
 }
