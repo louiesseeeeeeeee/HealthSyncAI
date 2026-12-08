@@ -34,10 +34,10 @@
                 <form class="clinical-form" wire:submit="savePatient">
                     <div class="clinical-form-grid">
                         @if ($editingPatientId)
-                            <label>Patient number
-                                <input type="text" wire:model="patientNumber" required maxlength="50">
-                                @error('patientNumber') <small class="clinical-error">{{ $message }}</small> @enderror
-                            </label>
+                            <div>
+                                <strong>Patient number</strong>
+                                <p>{{ $patientNumber }}</p>
+                            </div>
                         @endif
                         <label>First name
                             <input type="text" wire:model="firstName" required maxlength="100">

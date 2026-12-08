@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Exceptions\ResendDeliveryException;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
@@ -11,6 +12,7 @@ use App\Models\SecurityEvent;
 use App\Notifications\PatientAppointmentConfirmedNotification;
 use App\Notifications\PatientQueueTurnNotification;
 use App\Services\AppointmentAvailability;
+use App\Services\DailyPatientNumberAllocator;
 use App\Services\DailyQueueNumberAllocator;
 use App\Services\SecurityEventRecorder;
 use App\Services\WaitingTimePredictor;
@@ -185,14 +187,20 @@ class CheckIns extends Component
         session()->flash('status', 'Queue #'.str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).' has been completed.');
     }
 
-    public function registerInQueue(int $checkInId, SecurityEventRecorder $events): void
-    {
-        $this->reviewAndRegister($checkInId, $events);
+    public function registerInQueue(
+        int $checkInId,
+        SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
+    ): void {
+        $this->reviewAndRegister($checkInId, $events, $patientNumbers);
     }
 
-    public function registerAsNewPatient(int $checkInId, SecurityEventRecorder $events): void
-    {
-        $this->reviewAndRegister($checkInId, $events, true);
+    public function registerAsNewPatient(
+        int $checkInId,
+        SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
+    ): void {
+        $this->reviewAndRegister($checkInId, $events, $patientNumbers, true);
     }
 
     public function registerAppointmentArrival(int $checkInId, SecurityEventRecorder $events): void
@@ -243,6 +251,7 @@ class CheckIns extends Component
     private function reviewAndRegister(
         int $checkInId,
         SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
         bool $createNewPatient = false,
     ): void {
         $checkIn = PatientCheckIn::query()
@@ -267,44 +276,60 @@ class CheckIns extends Component
         }
 
         if ($checkIn->visit_type === 'online_appointment') {
-            $this->confirmAppointment($checkIn, $matchedPatient, $events);
+            try {
+                $this->confirmAppointment($checkIn, $matchedPatient, $events, $patientNumbers);
+            } catch (DailyPatientNumberLimitReached) {
+                session()->flash(
+                    'status',
+                    'This check-in remains pending because today’s patient-number limit was reached. No patient record or appointment was created. Please try again tomorrow.',
+                );
+            }
 
             return;
         }
 
-        $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events): PatientCheckIn {
-            $queueDate = ClinicTime::today()->toDateString();
-            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
-            $checkIn = PatientCheckIn::query()
-                ->where('status', 'pending')
-                ->lockForUpdate()
-                ->findOrFail($checkIn->id);
-            $patient = $this->resolvePatient($checkIn, $matchedPatient);
-            $this->syncPatientInformation($checkIn, $patient);
-            $registeredAt = now();
-            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
+        try {
+            $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events, $patientNumbers): PatientCheckIn {
+                $queueDate = ClinicTime::today()->toDateString();
+                $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
+                $checkIn = PatientCheckIn::query()
+                    ->where('status', 'pending')
+                    ->lockForUpdate()
+                    ->findOrFail($checkIn->id);
+                $patient = $this->resolvePatient($checkIn, $matchedPatient, $patientNumbers);
+                $this->syncPatientInformation($checkIn, $patient);
+                $registeredAt = now();
+                $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
 
-            $checkIn->forceFill([
-                'status' => 'registered',
-                'check_in_date' => $queueDate,
-                'queue_number' => $queueNumber,
-                'patient_id' => $patient->id,
-                'reviewed_by_user_id' => auth()->id(),
-                'reviewed_at' => $registeredAt,
-                'queue_registered_at' => $registeredAt,
-                'called_at' => null,
-                'completed_at' => null,
-                ...$registrationFeatures,
-            ])->save();
-            $events->record(
-                SecurityEvent::QUEUE_ENTRY_REGISTERED,
-                actor: auth()->user(),
-                subject: (string) $patient->id,
-                metadata: ['source' => 'check_in_review'],
+                $checkIn->forceFill([
+                    'status' => 'registered',
+                    'check_in_date' => $queueDate,
+                    'queue_number' => $queueNumber,
+                    'patient_id' => $patient->id,
+                    'reviewed_by_user_id' => auth()->id(),
+                    'reviewed_at' => $registeredAt,
+                    'queue_registered_at' => $registeredAt,
+                    'called_at' => null,
+                    'completed_at' => null,
+                    ...$registrationFeatures,
+                ])->save();
+                $events->record(
+                    SecurityEvent::QUEUE_ENTRY_REGISTERED,
+                    actor: auth()->user(),
+                    subject: (string) $patient->id,
+                    metadata: ['source' => 'check_in_review'],
+                );
+
+                return $checkIn;
+            }, 5);
+        } catch (DailyPatientNumberLimitReached) {
+            session()->flash(
+                'status',
+                'This check-in remains pending because today’s patient-number limit was reached. No patient or queue entry was created. Please try again tomorrow.',
             );
 
-            return $checkIn;
-        }, 5);
+            return;
+        }
 
         $queueNumber = $registeredCheckIn->queue_number;
         $patientMatchMessage = $matchedPatient !== null
@@ -318,6 +343,7 @@ class CheckIns extends Component
         PatientCheckIn $checkIn,
         ?Patient $matchedPatient,
         SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
     ): void {
         if ($checkIn->requested_at === null) {
             $this->addError('appointment', 'This appointment request has no requested date and time.');
@@ -331,7 +357,7 @@ class CheckIns extends Component
             ->value('id');
         $appointment = app(AppointmentAvailability::class)->reserveIfAvailable(
             $requestedAt,
-            function () use ($checkIn, $matchedPatient, $requestedAt, $events): Appointment {
+            function () use ($checkIn, $matchedPatient, $requestedAt, $events, $patientNumbers): Appointment {
                 $lockedCheckIn = PatientCheckIn::query()
                     ->where('status', 'pending')
                     ->lockForUpdate()
@@ -345,7 +371,7 @@ class CheckIns extends Component
                     ]);
                 }
 
-                $patient = $this->resolvePatient($lockedCheckIn, $matchedPatient);
+                $patient = $this->resolvePatient($lockedCheckIn, $matchedPatient, $patientNumbers);
                 $this->syncPatientInformation($lockedCheckIn, $patient);
                 $appointment = Appointment::query()
                     ->where('check_in_id', $lockedCheckIn->id)
@@ -425,8 +451,11 @@ class CheckIns extends Component
         session()->flash('status', $statusMessage);
     }
 
-    private function resolvePatient(PatientCheckIn $checkIn, ?Patient $matchedPatient): Patient
-    {
+    private function resolvePatient(
+        PatientCheckIn $checkIn,
+        ?Patient $matchedPatient,
+        DailyPatientNumberAllocator $patientNumbers,
+    ): Patient {
         $patientId = $checkIn->patient_id ?? $matchedPatient?->id;
         $patient = $patientId === null
             ? null
@@ -434,7 +463,7 @@ class CheckIns extends Component
 
         if ($patient === null) {
             $patient = Patient::create([
-                'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
+                'patient_number' => $patientNumbers->nextNumber(),
                 'first_name' => $checkIn->first_name,
                 'middle_name' => $checkIn->middle_name,
                 'last_name' => $checkIn->last_name,

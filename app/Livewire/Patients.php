@@ -2,18 +2,19 @@
 
 namespace App\Livewire;
 
+use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
 use App\Models\PatientIdentity;
 use App\Models\SecurityEvent;
 use App\Models\User;
+use App\Services\DailyPatientNumberAllocator;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -300,18 +301,14 @@ class Patients extends Component
         $this->showForm = true;
     }
 
-    public function savePatient(SecurityEventRecorder $events): void
-    {
+    public function savePatient(
+        SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
+    ): void {
         $this->schoolId = strtoupper(trim($this->schoolId));
         $this->employeeId = strtoupper(trim($this->employeeId));
 
         $validated = $this->validate([
-            'patientNumber' => [
-                $this->editingPatientId === null ? 'nullable' : 'required',
-                'string',
-                'max:50',
-                Rule::unique('patients', 'patient_number')->ignore($this->editingPatientId),
-            ],
             'firstName' => ['required', 'string', 'max:100'],
             'middleName' => ['nullable', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
@@ -424,43 +421,51 @@ class Patients extends Component
         ];
 
         $isCreating = $this->editingPatientId === null;
-        $result = DB::transaction(function () use ($attributes, $validated, $events, $isCreating): array {
-            if ($this->editingPatientId === null) {
-                $patient = Patient::create([
-                    'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
-                    ...$attributes,
-                ]);
-            } else {
-                $attributes['patient_number'] = $validated['patientNumber'];
-                $patient = Patient::query()->lockForUpdate()->findOrFail($this->editingPatientId);
+        try {
+            $result = DB::transaction(function () use ($attributes, $validated, $events, $isCreating, $patientNumbers): array {
+                if ($this->editingPatientId === null) {
+                    $patient = Patient::create([
+                        'patient_number' => $patientNumbers->nextNumber(),
+                        ...$attributes,
+                    ]);
+                } else {
+                    $patient = Patient::query()->lockForUpdate()->findOrFail($this->editingPatientId);
 
-                if (
-                    $attributes['bmi'] === null
-                    && $attributes['height_cm'] === null
-                    && $attributes['weight_kg'] === null
-                    && $patient->height_cm === null
-                    && $patient->weight_kg === null
-                ) {
-                    $attributes['bmi'] = $patient->bmi;
+                    if (
+                        $attributes['bmi'] === null
+                        && $attributes['height_cm'] === null
+                        && $attributes['weight_kg'] === null
+                        && $patient->height_cm === null
+                        && $patient->weight_kg === null
+                    ) {
+                        $attributes['bmi'] = $patient->bmi;
+                    }
+
+                    $patient->update($attributes);
                 }
 
-                $patient->update($attributes);
-            }
+                $identityLinkStatus = $this->linkPatientIdentity($patient, $validated);
+                PatientCheckIn::linkPendingDuplicates($patient);
+                $events->record(
+                    $isCreating ? SecurityEvent::PATIENT_CREATED : SecurityEvent::PATIENT_UPDATED,
+                    actor: auth()->user(),
+                    subject: (string) $patient->id,
+                    metadata: ['source' => 'patient_records'],
+                );
 
-            $identityLinkStatus = $this->linkPatientIdentity($patient, $validated);
-            PatientCheckIn::linkPendingDuplicates($patient);
-            $events->record(
-                $isCreating ? SecurityEvent::PATIENT_CREATED : SecurityEvent::PATIENT_UPDATED,
-                actor: auth()->user(),
-                subject: (string) $patient->id,
-                metadata: ['source' => 'patient_records'],
+                return [
+                    'patient' => $patient,
+                    'identityLinkStatus' => $identityLinkStatus,
+                ];
+            });
+        } catch (DailyPatientNumberLimitReached) {
+            $this->addError(
+                'firstName',
+                'No patient was created because today’s patient-number limit has been reached. Please try again tomorrow.',
             );
 
-            return [
-                'patient' => $patient,
-                'identityLinkStatus' => $identityLinkStatus,
-            ];
-        });
+            return;
+        }
         $patient = $result['patient'];
         $identityLinkStatus = $result['identityLinkStatus'];
 

@@ -123,27 +123,24 @@ it('flags pending check-ins when clinic staff adds a matching patient record', f
         ->assertSee($patient->patient_number);
 });
 
-it('allows clinic staff to correct a patient number while preserving uniqueness', function () {
+it('preserves a patient number when clinic staff edits the patient record', function () {
     $staff = User::factory()->create();
     $patient = Patient::factory()->create(['patient_number' => 'PAT-OLD-100']);
-    Patient::factory()->create(['patient_number' => 'PAT-EXISTING-200']);
 
     Livewire::actingAs($staff)->test(Patients::class)
         ->call('editPatient', $patient->id)
+        ->assertSee('PAT-OLD-100')
+        ->assertDontSee('wire:model="patientNumber"', false)
         ->set('patientNumber', 'PAT-CORRECTED-101')
+        ->set('phone', '555-0199')
         ->call('savePatient')
         ->assertHasNoErrors();
 
     $this->assertDatabaseHas('patients', [
         'id' => $patient->id,
-        'patient_number' => 'PAT-CORRECTED-101',
+        'patient_number' => 'PAT-OLD-100',
+        'phone' => '555-0199',
     ]);
-
-    Livewire::actingAs($staff)->test(Patients::class)
-        ->call('editPatient', $patient->id)
-        ->set('patientNumber', 'PAT-EXISTING-200')
-        ->call('savePatient')
-        ->assertHasErrors(['patientNumber' => 'unique']);
 });
 
 it('allows clinic staff to edit a patient whose middle name is not recorded', function () {
