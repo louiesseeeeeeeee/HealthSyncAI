@@ -18,10 +18,11 @@ test('email verification screen can be rendered', function () {
     return ! Features::enabled(Features::emailVerification());
 }, 'Email verification not enabled.');
 
-test('email can be verified', function () {
+test('a super admin with a valid link is verified and sent to the super admin workspace', function () {
     Event::fake(Verified::class);
 
     $user = User::factory()->create([
+        'role' => User::ROLE_SUPER_ADMIN,
         'email_verified_at' => null,
     ]);
 
@@ -36,7 +37,67 @@ test('email can be verified', function () {
     Event::assertDispatched(Verified::class);
 
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
-    $response->assertRedirect(route('dashboard', absolute: false).'?verified=1');
+    $response
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'Email Verified Successfully.');
+
+    $this->get(route('super-admin.dashboard'))
+        ->assertSee('Email Verified Successfully.');
+})->skip(function () {
+    return ! Features::enabled(Features::emailVerification());
+}, 'Email verification not enabled.');
+
+test('verified users are redirected to their own workspace, never the super admin workspace', function (
+    string $role,
+    string $workspaceRoute,
+) {
+    $user = User::factory()->unverified()->create(['role' => $role]);
+    $verificationUrl = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        ['id' => $user->id, 'hash' => sha1($user->email)],
+    );
+
+    $this->actingAs($user)
+        ->get($verificationUrl)
+        ->assertRedirect(route($workspaceRoute))
+        ->assertSessionHas('status', 'Email Verified Successfully.');
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+})->with([
+    'clinic staff' => [User::ROLE_CLINIC_STAFF, 'dashboard'],
+    'administrator' => [User::ROLE_ADMIN, 'dashboard'],
+    'student' => [User::ROLE_STUDENT, 'student.practice'],
+    'physician' => [User::ROLE_PHYSICIAN, 'physician.consultations'],
+])->skip(function () {
+    return ! Features::enabled(Features::emailVerification());
+}, 'Email verification not enabled.');
+
+test('a guest can sign in and complete their retained signed verification link', function () {
+    $user = User::factory()->unverified()->create([
+        'role' => User::ROLE_SUPER_ADMIN,
+    ]);
+    $verificationUrl = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        ['id' => $user->id, 'hash' => sha1($user->email)],
+    );
+
+    $this->get($verificationUrl)
+        ->assertRedirect(route('login'));
+
+    expect(session('url.intended'))->toBe($verificationUrl);
+
+    $this->post(route('login'), [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect($verificationUrl);
+
+    $this->get($verificationUrl)
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'Email Verified Successfully.');
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 })->skip(function () {
     return ! Features::enabled(Features::emailVerification());
 }, 'Email verification not enabled.');

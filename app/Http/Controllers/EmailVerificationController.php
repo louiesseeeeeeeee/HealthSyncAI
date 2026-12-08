@@ -25,7 +25,15 @@ class EmailVerificationController extends Controller
             event(new Verified($user));
         }
 
+        $destination = match (true) {
+            $user->hasWorkspaceAccess() && $user->isSuperAdmin() => route('super-admin.dashboard'),
+            $user->hasWorkspaceAccess() && $user->isPhysician() => route('physician.consultations'),
+            $user->hasWorkspaceAccess() && $user->isStudent() => route('student.practice'),
+            default => route('dashboard'),
+        };
+
         return redirect()
-            ->to(route('dashboard').'?verified=1');
+            ->to($destination)
+            ->with('status', 'Email Verified Successfully.');
     }
 }

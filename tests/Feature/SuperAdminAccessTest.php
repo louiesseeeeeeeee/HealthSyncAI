@@ -119,7 +119,8 @@ it('records successful super admin email verification in the security log', func
 
     $this->actingAs($superAdmin)
         ->get($verificationUrl)
-        ->assertRedirect(route('dashboard', ['verified' => 1]));
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'Email Verified Successfully.');
 
     expect($superAdmin->fresh()->hasVerifiedEmail())->toBeTrue();
     $this->assertDatabaseHas('security_events', [
