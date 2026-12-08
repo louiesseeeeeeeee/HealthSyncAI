@@ -36,6 +36,7 @@ class Patient extends Model
         'emergency_contact_relationship',
         'emergency_contact_phone',
         'address',
+        'remarks',
         'height_cm',
         'weight_kg',
         'bmi',
@@ -72,17 +73,21 @@ class Patient extends Model
     public function scopeMatchingIdentity(
         Builder $query,
         string $firstName,
-        string $middleName,
+        ?string $middleName,
         string $lastName,
         string $dateOfBirth,
     ): void {
         $query
             ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($firstName))])
             ->where(function (Builder $query) use ($middleName): void {
-                $query
-                    ->whereRaw('LOWER(TRIM(middle_name)) = ?', [mb_strtolower(trim($middleName))])
-                    ->orWhereNull('middle_name')
-                    ->orWhere('middle_name', '');
+                if (filled($middleName)) {
+                    $query
+                        ->whereRaw('LOWER(TRIM(middle_name)) = ?', [mb_strtolower(trim($middleName))])
+                        ->orWhereNull('middle_name')
+                        ->orWhere('middle_name', '');
+                } else {
+                    $query->whereNull('middle_name')->orWhere('middle_name', '');
+                }
             })
             ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($lastName))])
             ->whereDate('date_of_birth', $dateOfBirth);
@@ -113,6 +118,11 @@ class Patient extends Model
         return $this->hasMany(PatientVaccination::class);
     }
 
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(PatientReferral::class);
+    }
+
     public function consents(): HasMany
     {
         return $this->hasMany(PatientConsent::class);
@@ -121,6 +131,30 @@ class Patient extends Model
     public function checkIns(): HasMany
     {
         return $this->hasMany(CheckIn::class);
+    }
+
+    public function appendCheckInSymptomSummary(CheckIn $checkIn): void
+    {
+        if ($checkIn->patient_id !== $this->id || blank($checkIn->symptom_summary)) {
+            return;
+        }
+
+        $marker = "[Check-in #{$checkIn->id}]";
+        $remarks = (string) $this->remarks;
+
+        if (str_contains($remarks, $marker)) {
+            return;
+        }
+
+        $entry = $marker."\n".$checkIn->symptom_summary;
+        $this->forceFill([
+            'remarks' => $remarks === '' ? $entry : $remarks."\n\n".$entry,
+        ])->save();
+    }
+
+    public function identity(): HasOne
+    {
+        return $this->hasOne(PatientIdentity::class);
     }
 
     public function prescriptions(): HasMany

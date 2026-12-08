@@ -15,6 +15,9 @@ class PatientVaccination extends Model
     protected $fillable = [
         'patient_id',
         'vaccine_name',
+        'vaccine_category',
+        'covid_brand',
+        'other_vaccine_type',
         'dose',
         'administered_at',
         'administered_by',

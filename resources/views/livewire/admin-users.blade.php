@@ -14,7 +14,7 @@
                 </div>
                 <p class="mt-5 text-sm font-semibold text-slate-500">ADMINISTRATION</p>
                 <h1 class="mt-1 text-3xl font-semibold tracking-tight text-slate-900">Account administration</h1>
-                <p class="mt-2 text-sm text-slate-500">Manage clinic staff access and account details. {{ $pendingCount }} application(s) awaiting review.</p>
+                <p class="mt-2 text-sm text-slate-500">Manage clinic staff and student accounts. Administrator access is managed separately. {{ $pendingCount }} application(s) awaiting review.</p>
             </div>
         </header>
 
@@ -34,6 +34,7 @@
                 'Pending approval' => $pendingCount,
                 'Deactivated staff' => $inactiveClinicStaffCount,
                 'Administrators' => $adminCount,
+                'Students' => $studentCount,
             ] as $label => $count)
                 <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <p class="text-sm text-slate-500">{{ $label }}</p>
@@ -42,11 +43,15 @@
             @endforeach
         </section>
 
+        <p class="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-900">
+            Before approving a student, compare the submitted school ID with the official school record and use “Mark ID reviewed” only after that check. The application cannot verify school records automatically.
+        </p>
+
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" wire:poll.30s>
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div>
                     <h2 class="font-semibold text-slate-900">Currently active</h2>
-                    <p class="mt-1 text-sm text-slate-500">Approved clinic staff and administrators seen within the last 2 minutes. Updates every 30 seconds.</p>
+                    <p class="mt-1 text-sm text-slate-500">Approved clinic staff and students seen within the last 2 minutes. Updates every 30 seconds.</p>
                 </div>
                 <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">{{ $activeUsers->count() }} active</span>
             </div>
@@ -58,7 +63,7 @@
                             <p class="text-sm text-slate-500">{{ $activeUser->roleLabel() }}</p>
                         </div>
                         <time class="text-sm text-slate-500" datetime="{{ $activeUser->last_seen_at->toIso8601String() }}">
-                            Active · {{ $activeUser->last_seen_at->format('M j, Y g:i:s A') }}
+                            Active · {{ \App\Support\ClinicTime::formatSystemTimestamp($activeUser->last_seen_at, 'M j, Y g:i:s A') }}
                         </time>
                     </article>
                 @empty
@@ -108,7 +113,7 @@
                 <div class="flex items-start justify-between gap-4">
                     <div>
                         <h2 class="text-lg font-semibold text-slate-900">Edit account</h2>
-                        <p class="mt-1 text-sm text-slate-500">Personal information and account role.</p>
+                        <p class="mt-1 text-sm text-slate-500">Personal information{{ $role === \App\Models\User::ROLE_STUDENT ? ' and school details' : '' }}. Account roles are managed separately.</p>
                     </div>
                     <button type="button" wire:click="cancelEdit" class="destructive-action rounded-lg border px-3 py-2 text-sm font-medium">Close</button>
                 </div>
@@ -117,7 +122,7 @@
                         <input wire:model="firstName" required class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
                         @error('firstName') <small class="text-rose-600">{{ $message }}</small> @enderror
                     </label>
-                    <label class="text-sm font-medium text-slate-700">Middle name
+                    <label class="text-sm font-medium text-slate-700">Middle name <span class="font-normal text-slate-400">Optional</span>
                         <input wire:model="middleName" class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
                         @error('middleName') <small class="text-rose-600">{{ $message }}</small> @enderror
                     </label>
@@ -130,12 +135,22 @@
                         @error('email') <small class="text-rose-600">{{ $message }}</small> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Role
-                        <select wire:model.live="role" class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
-                            <option value="clinic_staff">Clinic Staff</option>
-                            <option value="admin">Admin</option>
-                        </select>
-                        @error('role') <small class="text-rose-600">{{ $message }}</small> @enderror
+                        <p class="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">{{ $role === \App\Models\User::ROLE_STUDENT ? 'Student' : 'Clinic Staff' }}</p>
                     </label>
+                    @if ($role === \App\Models\User::ROLE_STUDENT)
+                        <label class="text-sm font-medium text-slate-700">Quezon City school ID
+                            <input wire:model="schoolId" required class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
+                            @error('schoolId') <small class="text-rose-600">{{ $message }}</small> @enderror
+                        </label>
+                        <label class="text-sm font-medium text-slate-700">Current year level
+                            <select wire:model="yearLevel" required class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
+                                @foreach (\App\Models\User::STUDENT_YEAR_LEVELS as $yearLevel)
+                                    <option value="{{ $yearLevel }}">{{ $yearLevel }}</option>
+                                @endforeach
+                            </select>
+                            @error('yearLevel') <small class="text-rose-600">{{ $message }}</small> @enderror
+                        </label>
+                    @endif
                     <div class="flex items-end gap-3">
                         <button type="submit" class="rounded-lg bg-[#192f52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#29456c]">Save account</button>
                         <button type="button" wire:click="cancelEdit" class="destructive-action rounded-xl border px-4 py-2.5 text-sm font-semibold">Cancel</button>
@@ -150,7 +165,7 @@
                 <select wire:model.live="roleFilter" class="rounded-xl border-slate-300 text-sm">
                     <option value="">All roles</option>
                     <option value="clinic_staff">Clinic Staff</option>
-                    <option value="admin">Admin</option>
+                    <option value="student">Student</option>
                 </select>
                 <select wire:model.live="statusFilter" class="rounded-xl border-slate-300 text-sm">
                     <option value="">All statuses</option>
@@ -179,6 +194,13 @@
                                 </td>
                                 <td class="px-5 py-4">
                                     <p class="font-medium text-slate-800">{{ $account->roleLabel() }}</p>
+                                    @if ($account->isStudent())
+                                        <p class="mt-1 text-xs text-slate-600">School ID: {{ $account->school_id ?: 'Not provided' }}</p>
+                                        <p class="text-xs text-slate-500">Year: {{ $account->year_level ?: 'Not provided' }}</p>
+                                        <p class="mt-1 text-xs font-medium {{ $account->school_id_verified_at ? 'text-emerald-700' : 'text-amber-700' }}">
+                                            {{ $account->school_id_verified_at ? 'School ID reviewed by '.($account->schoolIdVerifiedBy?->name ?? 'an administrator') : 'School ID not reviewed' }}
+                                        </p>
+                                    @endif
                                 </td>
                                 <td class="px-5 py-4">
                                     <span @class([
@@ -191,8 +213,11 @@
                                 <td class="min-w-64 px-5 py-4">
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" wire:click="editUser({{ $account->id }})" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit</button>
-                                        @if ($account->approval_status === 'pending' && $account->role === 'clinic_staff')
-                                            <button type="button" wire:click="acceptApplication({{ $account->id }})" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">Accept</button>
+                                        @if ($account->approval_status === 'pending' && in_array($account->role, [\App\Models\User::ROLE_CLINIC_STAFF, \App\Models\User::ROLE_ADMIN, \App\Models\User::ROLE_STUDENT], true))
+                                            @if ($account->isStudent() && ! $account->school_id_verified_at && filled($account->school_id))
+                                                <button type="button" wire:click="verifyStudentSchoolId({{ $account->id }})" class="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50">Mark ID reviewed</button>
+                                            @endif
+                                            <button type="button" wire:click="acceptApplication({{ $account->id }})" @disabled($account->isStudent() && ! $account->school_id_verified_at) class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">Accept</button>
                                             <button type="button" wire:click="rejectApplication({{ $account->id }})" class="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800">Reject</button>
                                         @elseif ($account->approval_status === 'approved' && ! $account->is(auth()->user()))
                                             <button type="button" wire:click="toggleAccount({{ $account->id }})" @class(['rounded-lg border px-3 py-1.5 text-xs font-semibold', 'destructive-action' => $account->is_active, 'border-slate-300 text-slate-700 hover:bg-slate-50' => ! $account->is_active])>{{ $account->is_active ? 'Deactivate' : 'Activate' }}</button>

@@ -95,7 +95,7 @@ it('shows the assistant launcher in the patient registration workspace', functio
 });
 
 it('shows clinic staff the patients scheduled within a requested time window', function () {
-    $this->travelTo('2026-12-07 11:00:00');
+    $this->travelTo(new DateTimeImmutable('2026-12-07T03:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
     $scheduledPatient = Patient::factory()->create([
         'first_name' => 'Morgan',
@@ -128,7 +128,7 @@ it('shows clinic staff the patients scheduled within a requested time window', f
 });
 
 it('does not disclose scheduled patient names to administrators', function () {
-    $this->travelTo('2026-12-07 11:00:00');
+    $this->travelTo(new DateTimeImmutable('2026-12-07T03:00:00+00:00'));
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
     $patient = Patient::factory()->create([
         'first_name' => 'Private',

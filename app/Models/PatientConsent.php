@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\PatientConsentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ class PatientConsent extends Model
     protected function casts(): array
     {
         return [
-            'recorded_at' => 'datetime',
+            'recorded_at' => ManilaDateTime::class,
         ];
     }
 

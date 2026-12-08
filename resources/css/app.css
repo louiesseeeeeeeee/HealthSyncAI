@@ -1058,6 +1058,63 @@ textarea {
     color: #16a779;
 }
 
+.healthsync-dashboard .appointment-slot-panel {
+    margin-bottom: 14px;
+}
+
+.healthsync-dashboard .appointment-slot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+    padding: 14px;
+}
+
+.healthsync-dashboard .appointment-time-slot {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #cfe7e2;
+    border-radius: 8px;
+    background: #f5fbf9;
+}
+
+.healthsync-dashboard .appointment-time-slot.is-full,
+.healthsync-dashboard .appointment-time-slot.is-past {
+    border-color: var(--hs-border);
+    background: #f7f8fa;
+}
+
+.healthsync-dashboard .appointment-time-slot-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.healthsync-dashboard .appointment-time-slot-heading strong {
+    color: var(--hs-text);
+    font-size: 11px;
+}
+
+.healthsync-dashboard .appointment-slot-badge {
+    color: var(--hs-primary);
+    font-size: 8px;
+    font-weight: 600;
+    text-align: right;
+}
+
+.healthsync-dashboard .appointment-time-slot p {
+    margin: 0;
+    color: var(--hs-muted);
+    font-size: 8px;
+}
+
+.healthsync-dashboard .appointment-time-slot .small-outline-button {
+    justify-self: start;
+}
+
 .healthsync-dashboard .calendar-list {
     padding: 8px 15px;
 }
@@ -3044,6 +3101,16 @@ textarea {
 
     .healthsync-dashboard .clinical-form-grid {
         grid-template-columns: 1fr;
+    }
+
+    .healthsync-dashboard .appointment-slot-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        padding: 10px;
+    }
+
+    .healthsync-dashboard .appointment-time-slot {
+        padding: 10px;
     }
 
     .healthsync-dashboard .clinical-form-wide {

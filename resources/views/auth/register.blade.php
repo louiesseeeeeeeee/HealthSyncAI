@@ -8,9 +8,9 @@
                     <p class="mt-4 text-xl font-bold">HealthSyncAI</p>
                 </div>
                 <div class="relative">
-                    <p class="text-sm font-semibold uppercase tracking-[.22em] text-cyan-200">Join the care team</p>
+                    <p class="text-sm font-semibold uppercase tracking-[.22em] text-cyan-200">Request workspace access</p>
                     <h1 class="mt-4 text-4xl font-semibold leading-tight tracking-tight">One workspace for better care coordination.</h1>
-                    <p class="mt-5 leading-7 text-blue-100">Submit a clinic-staff application for HealthSyncAI workspace access.</p>
+                    <p class="mt-5 leading-7 text-blue-100">Choose the role you are applying for. An administrator will review your request.</p>
                 </div>
                 <p class="relative text-sm text-blue-200">Every new account is reviewed by an administrator.</p>
             </section>
@@ -24,10 +24,8 @@
                     </div>
                     <x-validation-errors class="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" />
 
-                    <form method="POST" action="{{ route('register') }}" class="space-y-4">
+                    <form method="POST" action="{{ route('register') }}" class="space-y-4" x-data="{ selectedRole: @js(old('role', 'clinic_staff')) }">
                         @csrf
-                        <input type="hidden" name="role" value="clinic_staff">
-
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             <div>
                                 <label for="first_name" class="mb-2 block text-sm font-medium text-slate-700">First name</label>
@@ -47,9 +45,41 @@
                         </div>
 
                         <div>
-                            <label for="email" class="mb-2 block text-sm font-medium text-slate-700">Clinic email</label>
+                            <label for="role" class="mb-2 block text-sm font-medium text-slate-700">Requested role</label>
+                            <select id="role" name="role" x-model="selectedRole" required class="block w-full rounded-xl border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600">
+                                <option value="clinic_staff">Clinic Staff</option>
+                                <option value="student">Student</option>
+                                <option value="admin">Admin</option>
+                            </select>
+                            @error('role') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div>
+                            <label for="email" class="mb-2 block text-sm font-medium text-slate-700">
+                                <span x-show="selectedRole === 'clinic_staff'">Clinic email</span>
+                                <span x-show="selectedRole === 'student'">Student email</span>
+                                <span x-show="selectedRole === 'admin'">Admin email</span>
+                            </label>
                             <input id="email" name="email" type="email" value="{{ old('email') }}" required autocomplete="email" class="block w-full rounded-xl border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600" placeholder="you@example.com">
                             @error('email') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                        </div>
+
+                        <div x-show="selectedRole === 'student'" x-cloak class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <label for="school_id" class="mb-2 block text-sm font-medium text-slate-700">Quezon City school ID</label>
+                                <input id="school_id" name="school_id" value="{{ old('school_id') }}" x-bind:required="selectedRole === 'student'" x-bind:disabled="selectedRole !== 'student'" autocomplete="off" class="block w-full rounded-xl border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600">
+                                @error('school_id') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label for="year_level" class="mb-2 block text-sm font-medium text-slate-700">Current year level</label>
+                                <select id="year_level" name="year_level" x-bind:required="selectedRole === 'student'" x-bind:disabled="selectedRole !== 'student'" class="block w-full rounded-xl border-slate-300 px-4 py-3 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600">
+                                    <option value="">Select year level</option>
+                                    @foreach (\App\Models\User::STUDENT_YEAR_LEVELS as $yearLevel)
+                                        <option value="{{ $yearLevel }}" @selected(old('year_level') === $yearLevel)>{{ $yearLevel }}</option>
+                                    @endforeach
+                                </select>
+                                @error('year_level') <p class="mt-1 text-sm text-rose-600">{{ $message }}</p> @enderror
+                            </div>
                         </div>
 
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -72,7 +102,7 @@
                         @endif
 
                         <div class="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm leading-5 text-blue-900">
-                            Applications are reviewed by an administrator. Access is enabled only after approval.
+                            All applications are reviewed by an administrator. Student school IDs are manually checked before approval; students receive access only to fictional practice cases, never clinic records.
                         </div>
                         <button type="submit" class="w-full rounded-xl bg-[#192f52] px-4 py-3 font-semibold text-white transition hover:bg-[#29456c]">Submit application</button>
                     </form>

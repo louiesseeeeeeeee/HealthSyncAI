@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\CheckInFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CheckIn extends Model
 {
@@ -16,6 +18,8 @@ class CheckIn extends Model
         'patient_id',
         'possible_match_patient_id',
         'existing_patient_number',
+        'identity_type',
+        'identity_number',
         'first_name',
         'middle_name',
         'last_name',
@@ -25,6 +29,8 @@ class CheckIn extends Model
         'address',
         'consent_given',
         'reason_for_visit',
+        'symptom_concern',
+        'symptom_summary',
         'gender',
         'height_cm',
         'weight_kg',
@@ -56,7 +62,8 @@ class CheckIn extends Model
             'queue_registered_at' => 'datetime',
             'called_at' => 'datetime',
             'completed_at' => 'datetime',
-            'requested_at' => 'datetime',
+            'requested_at' => ManilaDateTime::class,
+            'symptom_concern' => 'array',
             'appointments_due_at_registration' => 'integer',
             'consultations_in_progress_at_registration' => 'integer',
             'height_cm' => 'decimal:2',
@@ -79,18 +86,27 @@ class CheckIn extends Model
 
     public static function linkPendingDuplicates(Patient $patient, ?int $exceptCheckInId = null): void
     {
-        if ($patient->date_of_birth === null || blank($patient->middle_name)) {
+        if ($patient->date_of_birth === null) {
             return;
         }
 
-        static::query()
+        $query = static::query()
             ->where('status', 'pending')
             ->whereNull('patient_id')
             ->whereNull('possible_match_patient_id')
             ->when($exceptCheckInId !== null, fn ($query) => $query->where('id', '!=', $exceptCheckInId))
             ->whereDate('date_of_birth', $patient->date_of_birth->toDateString())
-            ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($patient->first_name))])
-            ->whereRaw('LOWER(TRIM(middle_name)) = ?', [mb_strtolower(trim($patient->middle_name))])
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($patient->first_name))]);
+
+        if (filled($patient->middle_name)) {
+            $query->whereRaw('LOWER(TRIM(middle_name)) = ?', [mb_strtolower(trim($patient->middle_name))]);
+        } else {
+            $query->where(function ($query): void {
+                $query->whereNull('middle_name')->orWhere('middle_name', '');
+            });
+        }
+
+        $query
             ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($patient->last_name))])
             ->update(['possible_match_patient_id' => $patient->id]);
     }
@@ -112,5 +128,10 @@ class CheckIn extends Model
     public function reviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by_user_id');
+    }
+
+    public function appointment(): HasOne
+    {
+        return $this->hasOne(Appointment::class);
     }
 }

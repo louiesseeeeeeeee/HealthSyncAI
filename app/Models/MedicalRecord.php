@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,7 +30,7 @@ class MedicalRecord extends Model
     protected function casts(): array
     {
         return [
-            'recorded_at' => 'datetime',
+            'recorded_at' => ManilaDateTime::class,
         ];
     }
 

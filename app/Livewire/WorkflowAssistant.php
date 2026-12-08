@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\WorkflowIntentClassifier;
+use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
@@ -68,7 +69,7 @@ class WorkflowAssistant extends Component
             $this->scheduledAppointments = $appointments
                 ->map(fn (Appointment $appointment): array => [
                     'name' => $appointment->patient->full_name,
-                    'time' => $appointment->scheduled_at->format('g:i A'),
+                    'time' => ClinicTime::formatAppointment($appointment->scheduled_at, 'g:i A'),
                     'appointment_type' => $appointment->appointment_type,
                 ])
                 ->all();
@@ -198,9 +199,15 @@ class WorkflowAssistant extends Component
             return null;
         }
 
-        $date = str_contains(strtolower($question), 'tomorrow') ? today()->addDay() : today();
-        $start = Carbon::createFromFormat('Y-m-d g:i A', $date->format('Y-m-d').' '.$matches[1].':'.($matches[2] === '' ? '00' : $matches[2]).' '.strtoupper($matches[3]));
-        $end = Carbon::createFromFormat('Y-m-d g:i A', $date->format('Y-m-d').' '.$matches[4].':'.($matches[5] === '' ? '00' : $matches[5]).' '.strtoupper($matches[6]));
+        $date = str_contains(strtolower($question), 'tomorrow')
+            ? ClinicTime::today()->addDay()
+            : ClinicTime::today();
+        $start = ClinicTime::parseAppointment(
+            $date->format('Y-m-d').' '.$matches[1].':'.($matches[2] === '' ? '00' : $matches[2]).' '.strtoupper($matches[3]),
+        );
+        $end = ClinicTime::parseAppointment(
+            $date->format('Y-m-d').' '.$matches[4].':'.($matches[5] === '' ? '00' : $matches[5]).' '.strtoupper($matches[6]),
+        );
 
         if ($start === false || $end === false || $end->lessThanOrEqualTo($start)) {
             return null;
@@ -209,7 +216,7 @@ class WorkflowAssistant extends Component
         return [
             'start' => $start,
             'end' => $end,
-            'date_label' => $date->isToday() ? 'today' : 'tomorrow',
+            'date_label' => $date->toDateString() === ClinicTime::today()->toDateString() ? 'today' : 'tomorrow',
         ];
     }
 

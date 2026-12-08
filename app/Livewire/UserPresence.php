@@ -22,7 +22,7 @@ class UserPresence extends Component
 
         if (! $user instanceof User
             || ! $user->hasWorkspaceAccess()
-            || (! $user->isClinicStaff() && ! $user->isAdmin())) {
+            || (! $user->isClinicStaff() && ! $user->isAdmin() && ! $user->isStudent())) {
             return;
         }
 

@@ -1,0 +1,34 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('appointment_reschedule_histories', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('appointment_id')->constrained()->restrictOnDelete();
+            $table->dateTime('previous_scheduled_at');
+            $table->dateTime('new_scheduled_at');
+            $table->foreignId('rescheduled_by_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('initiated_by', 20);
+            $table->timestamps();
+
+            $table->index(['appointment_id', 'created_at']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('appointment_reschedule_histories');
+    }
+};

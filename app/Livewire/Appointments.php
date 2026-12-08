@@ -2,18 +2,28 @@
 
 namespace App\Livewire;
 
+use App\Exceptions\ResendDeliveryException;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
+use App\Models\AppointmentCancellationHistory;
+use App\Models\AppointmentRescheduleHistory;
+use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
+use App\Notifications\PatientAppointmentConfirmedNotification;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentDuplicateDetector;
-use Carbon\Carbon;
+use App\Services\SecurityEventRecorder;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL as UrlFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -36,6 +46,8 @@ class Appointments extends Component
 
     public ?int $patientId = null;
 
+    public ?int $physicianUserId = null;
+
     public string $scheduledAt = '';
 
     public string $provider = '';
@@ -46,9 +58,13 @@ class Appointments extends Component
 
     public string $notes = '';
 
+    public ?int $cancellingAppointmentId = null;
+
+    public string $cancellationReason = '';
+
     public function mount(): void
     {
-        $this->selectedDate = now()->toDateString();
+        $this->selectedDate = ClinicTime::today()->toDateString();
     }
 
     public function rules(): array
@@ -71,19 +87,19 @@ class Appointments extends Component
 
     public function previousDay(): void
     {
-        $this->selectedDate = Carbon::parse($this->selectedDate)->subDay()->toDateString();
+        $this->selectedDate = ClinicTime::parseAppointment($this->selectedDate)->subDay()->toDateString();
         $this->resetPage();
     }
 
     public function nextDay(): void
     {
-        $this->selectedDate = Carbon::parse($this->selectedDate)->addDay()->toDateString();
+        $this->selectedDate = ClinicTime::parseAppointment($this->selectedDate)->addDay()->toDateString();
         $this->resetPage();
     }
 
     public function today(): void
     {
-        $this->selectedDate = now()->toDateString();
+        $this->selectedDate = ClinicTime::today()->toDateString();
         $this->resetPage();
     }
 
@@ -92,9 +108,30 @@ class Appointments extends Component
         $this->resetForm();
         $this->patientId = $this->patientFilter;
         $this->appointmentType = 'General Medical';
-        $this->scheduledAt = Carbon::parse($this->selectedDate)
+        $this->scheduledAt = ClinicTime::parseAppointment($this->selectedDate)
             ->setTime(9, 0)
             ->format('Y-m-d\TH:i');
+        $this->showForm = true;
+    }
+
+    public function scheduleWalkInAt(string $scheduledAt): void
+    {
+        $validated = validator(
+            ['scheduledAt' => $scheduledAt],
+            ['scheduledAt' => ['required', 'date']],
+        )->validate();
+        $scheduledAt = ClinicTime::parseAppointment($validated['scheduledAt']);
+
+        if (! app(AppointmentAvailability::class)->isAvailable($scheduledAt)) {
+            $this->addError('scheduledAt', 'That date and time is no longer available. Choose an open slot.');
+
+            return;
+        }
+
+        $this->resetForm();
+        $this->patientId = $this->patientFilter;
+        $this->appointmentType = 'Walk-in Consultation';
+        $this->scheduledAt = $scheduledAt->format('Y-m-d\TH:i');
         $this->showForm = true;
     }
 
@@ -104,6 +141,7 @@ class Appointments extends Component
 
         $this->editingAppointmentId = $appointment->id;
         $this->patientId = $appointment->patient_id;
+        $this->physicianUserId = $appointment->physician_user_id;
         $this->scheduledAt = $appointment->scheduled_at->format('Y-m-d\TH:i');
         $this->provider = $appointment->provider;
         $this->appointmentType = $appointment->appointment_type;
@@ -112,11 +150,13 @@ class Appointments extends Component
         $this->showForm = true;
     }
 
-    public function saveAppointment(): void
+    public function saveAppointment(SecurityEventRecorder $events): void
     {
         $existingAppointment = $this->editingAppointmentId === null
             ? null
             : Appointment::findOrFail($this->editingAppointmentId);
+        $previousScheduledAt = $existingAppointment?->scheduled_at?->format('Y-m-d H:i');
+        $previousStatus = $existingAppointment?->status;
         $patientIdRules = ['required', 'integer', 'exists:patients,id'];
 
         if ($existingAppointment !== null) {
@@ -125,19 +165,31 @@ class Appointments extends Component
 
         $validated = $this->validate([
             'patientId' => $patientIdRules,
+            'physicianUserId' => [
+                'nullable',
+                Rule::exists('users', 'id')
+                    ->where('role', User::ROLE_PHYSICIAN)
+                    ->where('approval_status', User::APPROVAL_APPROVED)
+                    ->where('is_active', true),
+            ],
             'scheduledAt' => ['required', 'date'],
             'provider' => ['required', 'string', 'max:150'],
             'appointmentType' => ['required', 'string', 'max:150'],
             'status' => ['required', Rule::in(['pending', 'scheduled', 'in_progress', 'completed', 'cancelled'])],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'cancellationReason' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $availability = app(AppointmentAvailability::class);
-        $scheduledAt = Carbon::parse($validated['scheduledAt']);
+        $scheduledAt = ClinicTime::parseAppointment($validated['scheduledAt']);
+        $scheduledAtChanged = $existingAppointment === null
+            || $previousScheduledAt !== $scheduledAt->format('Y-m-d H:i');
+        $requiresSlotReservation = in_array($validated['status'], ['pending', 'scheduled', 'in_progress'], true)
+            && ($existingAppointment === null
+                || ! in_array($previousStatus, ['pending', 'scheduled', 'in_progress'], true)
+                || $scheduledAtChanged);
 
-        if (in_array($validated['status'], ['pending', 'scheduled', 'in_progress'], true)
-            && $scheduledAt->isFuture()
-            && $availability->isPublicSchedule($scheduledAt)
+        if ($requiresSlotReservation
             && ! $availability->isAvailable($scheduledAt, $existingAppointment?->id)) {
             $this->addError('scheduledAt', 'That date and time is full or unavailable. Choose another open slot.');
 
@@ -155,25 +207,142 @@ class Appointments extends Component
 
         $attributes = [
             'patient_id' => $validated['patientId'],
-            'scheduled_at' => $validated['scheduledAt'],
+            'physician_user_id' => $validated['physicianUserId'] ?: null,
+            'scheduled_at' => ClinicTime::formatAppointment($scheduledAt, 'Y-m-d H:i:s'),
             'provider' => $validated['provider'],
             'appointment_type' => $validated['appointmentType'],
             'status' => $validated['status'],
             'notes' => $validated['notes'] ?: null,
         ];
+        $shouldNotifyPatient = $validated['status'] === 'scheduled'
+            && ($existingAppointment === null
+                || $previousStatus !== 'scheduled'
+                || $previousScheduledAt !== $scheduledAt->format('Y-m-d H:i'));
+        $shouldResetReminder = $existingAppointment !== null
+            && ($previousStatus !== $validated['status']
+                || $previousScheduledAt !== $scheduledAt->format('Y-m-d H:i'));
 
-        if ($existingAppointment === null) {
-            $appointment = Appointment::create([
-                'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
-                ...$attributes,
-            ]);
+        $saveAppointment = function () use (
+            $attributes,
+            $existingAppointment,
+            $shouldResetReminder,
+            $previousScheduledAt,
+            $previousStatus,
+            $scheduledAt,
+            $validated,
+            $events,
+        ): Appointment {
+            if ($existingAppointment === null) {
+                $appointment = Appointment::create([
+                    'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
+                    ...$attributes,
+                ]);
+                $events->record(
+                    SecurityEvent::APPOINTMENT_CREATED,
+                    actor: auth()->user(),
+                    subject: (string) $appointment->patient_id,
+                    metadata: ['source' => 'appointments'],
+                );
 
-            session()->flash('status', "Appointment {$appointment->appointment_code} was created.");
+                return $appointment;
+            }
+
+            $linkedCheckIn = $existingAppointment->check_in_id === null
+                ? null
+                : CheckIn::query()->lockForUpdate()->find($existingAppointment->check_in_id);
+            $appointment = Appointment::query()
+                ->lockForUpdate()
+                ->findOrFail($existingAppointment->id);
+
+            if ($appointment->scheduled_at->format('Y-m-d H:i') !== $previousScheduledAt
+                || $appointment->status !== $previousStatus) {
+                throw ValidationException::withMessages([
+                    'scheduledAt' => 'This appointment changed while you were editing it. Reload and try again.',
+                ]);
+            }
+
+            if ($appointment->status === 'scheduled'
+                && $validated['status'] === 'scheduled'
+                && $appointment->scheduled_at->format('Y-m-d H:i') !== $scheduledAt->format('Y-m-d H:i')) {
+                AppointmentRescheduleHistory::query()->create([
+                    'appointment_id' => $appointment->id,
+                    'previous_scheduled_at' => ClinicTime::formatAppointment($appointment->scheduled_at, 'Y-m-d H:i:s'),
+                    'new_scheduled_at' => ClinicTime::formatAppointment($scheduledAt, 'Y-m-d H:i:s'),
+                    'rescheduled_by_user_id' => auth()->id(),
+                    'initiated_by' => 'clinic_staff',
+                ]);
+            }
+
+            if ($appointment->status !== 'cancelled' && $validated['status'] === 'cancelled') {
+                $this->recordCancellation($appointment, $validated['cancellationReason'] ?? null);
+                $this->cancelLinkedCheckIn($linkedCheckIn);
+            }
+
+            $appointment->update($attributes);
+            $events->record(
+                SecurityEvent::APPOINTMENT_UPDATED,
+                actor: auth()->user(),
+                subject: (string) $appointment->patient_id,
+                metadata: ['source' => 'appointments'],
+            );
+
+            if ($shouldResetReminder) {
+                $appointment->forceFill(['reminder_sent_at' => null])->save();
+            }
+
+            return $appointment;
+        };
+
+        if ($requiresSlotReservation) {
+            $appointment = $availability->reserveIfAvailable(
+                $scheduledAt,
+                $saveAppointment,
+                $existingAppointment?->id,
+            );
+
+            if ($appointment === null) {
+                $this->addError('scheduledAt', 'That date and time is full or unavailable. Choose another open slot.');
+
+                return;
+            }
         } else {
-            $existingAppointment->update($attributes);
-            $appointment = $existingAppointment;
+            $appointment = DB::transaction($saveAppointment);
+        }
 
-            session()->flash('status', 'Appointment details were updated.');
+        $statusMessage = $existingAppointment === null
+            ? "Appointment {$appointment->appointment_code} was created."
+            : 'Appointment details were updated.';
+        $emailDeliveryFailed = false;
+        $checkIn = $appointment->check_in_id === null ? null : $appointment->checkIn;
+        $recipient = $appointment->patient->email ?: $checkIn?->email;
+
+        if ($shouldNotifyPatient && filled($recipient)) {
+            $statusUrl = $checkIn === null
+                ? UrlFacade::temporarySignedRoute(
+                    'patient-appointments.manage',
+                    now()->addDays(30),
+                    ['appointment' => $appointment],
+                )
+                : UrlFacade::temporarySignedRoute(
+                    'patient-visits.status',
+                    now()->addDays(30),
+                    ['checkIn' => $checkIn],
+                );
+
+            try {
+                Notification::route('mail', $recipient)->notify(
+                    new PatientAppointmentConfirmedNotification(
+                        patientName: $appointment->patient->full_name,
+                        scheduledAt: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j · g:i A'),
+                        appointmentDate: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j, Y'),
+                        appointmentTime: ClinicTime::formatAppointment($appointment->scheduled_at, 'g:i A'),
+                        statusUrl: $statusUrl,
+                        idempotencyKey: "appointment-schedule-confirmed-{$appointment->id}-{$appointment->scheduled_at->timestamp}",
+                    ),
+                );
+            } catch (ResendDeliveryException) {
+                $emailDeliveryFailed = true;
+            }
         }
 
         if ($duplicateMatch !== null) {
@@ -186,26 +355,66 @@ class Appointments extends Component
             Notification::send($staffRecipients, new AppointmentDuplicateDetected(
                 patientName: $appointment->patient->full_name,
                 patientNumber: $appointment->patient->patient_number,
-                scheduledAt: $appointment->scheduled_at->format('M j, Y g:i A'),
+                scheduledAt: ClinicTime::formatAppointment($appointment->scheduled_at, 'M j, Y g:i A'),
                 newAppointmentCode: $appointment->appointment_code,
                 existingAppointmentCode: $duplicateMatch['appointment']->appointment_code,
                 matchScore: $duplicateMatch['match_score'],
                 patientId: $appointment->patient_id,
             ));
 
-            session()->flash(
-                'status',
-                "A possible duplicate was detected (match score: {$duplicateMatch['match_score']}/100); active clinic staff were notified.",
-            );
+            $statusMessage = "A possible duplicate was detected (match score: {$duplicateMatch['match_score']}/100); active clinic staff were notified.";
         }
 
+        if ($emailDeliveryFailed) {
+            $statusMessage .= ' The appointment was saved, but its confirmation email could not be sent.';
+        }
+
+        session()->flash('status', $statusMessage);
         $this->resetForm();
         $this->resetPage();
     }
 
     public function cancelAppointment(int $appointmentId): void
     {
-        Appointment::findOrFail($appointmentId)->update(['status' => 'cancelled']);
+        $validated = $this->validate([
+            'cancellationReason' => ['nullable', 'string', 'max:1000'],
+        ]);
+        DB::transaction(function () use ($appointmentId, $validated): void {
+            $checkInId = Appointment::query()->whereKey($appointmentId)->value('check_in_id');
+            $linkedCheckIn = $checkInId === null
+                ? null
+                : CheckIn::query()->lockForUpdate()->find($checkInId);
+            $appointment = Appointment::query()
+                ->lockForUpdate()
+                ->findOrFail($appointmentId);
+
+            if ($appointment->status !== 'cancelled') {
+                $this->recordCancellation($appointment, $validated['cancellationReason'] ?? null);
+                $appointment->update(['status' => 'cancelled']);
+                $this->cancelLinkedCheckIn($linkedCheckIn);
+            }
+        });
+
+        $this->cancellingAppointmentId = null;
+        $this->cancellationReason = '';
+        $this->resetValidation('cancellationReason');
+        session()->flash('status', 'Appointment cancelled. Its time is available for another patient.');
+    }
+
+    public function requestCancellation(int $appointmentId): void
+    {
+        $appointment = Appointment::query()->findOrFail($appointmentId);
+        abort_if($appointment->status === 'cancelled', 422);
+
+        $this->cancellingAppointmentId = $appointment->id;
+        $this->cancellationReason = '';
+    }
+
+    public function cancelCancellationRequest(): void
+    {
+        $this->cancellingAppointmentId = null;
+        $this->cancellationReason = '';
+        $this->resetValidation('cancellationReason');
     }
 
     public function cancelForm(): void
@@ -215,9 +424,11 @@ class Appointments extends Component
 
     public function render(): View
     {
-        $appointmentsQuery = Appointment::query()
-            ->withCount('medicalRecords')
-            ->whereDate('scheduled_at', $this->selectedDate)
+        $appointmentsQuery = ClinicTime::whereBusinessDate(
+            Appointment::query()->withCount('medicalRecords'),
+            'scheduled_at',
+            $this->selectedDate,
+        )
             ->when($this->patientFilter, fn ($query) => $query->where('patient_id', $this->patientFilter));
 
         $totalCount = (clone $appointmentsQuery)->count();
@@ -228,10 +439,25 @@ class Appointments extends Component
 
         return view('livewire.appointments', [
             'appointments' => (clone $appointmentsQuery)
-                ->with('patient:id,patient_number,first_name,middle_name,last_name')
+                ->withCount(['rescheduleHistories', 'cancellationHistories'])
+                ->with(['cancellationHistories.cancelledBy:id,name'])
+                ->with([
+                    'patient:id,patient_number,first_name,middle_name,last_name',
+                    'physician:id,name',
+                ])
                 ->orderBy('scheduled_at')
                 ->paginate(15),
+            'dailySlots' => app(AppointmentAvailability::class)->dailySlots(
+                $this->selectedDate,
+                $this->editingAppointmentId,
+            ),
             'patients' => Patient::query()->orderBy('last_name')->orderBy('first_name')->get(),
+            'physicians' => User::query()
+                ->where('role', User::ROLE_PHYSICIAN)
+                ->where('approval_status', User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'totalCount' => $totalCount,
             'pendingCount' => $pendingCount,
             'completedCount' => $completedCount,
@@ -240,10 +466,35 @@ class Appointments extends Component
 
     private function resetForm(): void
     {
-        $this->reset('editingAppointmentId', 'patientId', 'provider', 'appointmentType', 'notes');
+        $this->reset('editingAppointmentId', 'patientId', 'physicianUserId', 'provider', 'appointmentType', 'notes', 'cancellationReason');
         $this->status = 'scheduled';
         $this->scheduledAt = '';
         $this->showForm = false;
         $this->resetValidation();
+    }
+
+    private function recordCancellation(Appointment $appointment, ?string $reason): void
+    {
+        AppointmentCancellationHistory::query()->create([
+            'appointment_id' => $appointment->id,
+            'previous_scheduled_at' => ClinicTime::formatAppointment($appointment->scheduled_at, 'Y-m-d H:i:s'),
+            'cancelled_at' => now(),
+            'cancelled_by_user_id' => auth()->id(),
+            'source' => auth()->user()->isAdmin() ? 'admin' : 'clinic_staff',
+            'reason' => filled($reason) ? trim($reason) : null,
+        ]);
+    }
+
+    private function cancelLinkedCheckIn(?CheckIn $checkIn): void
+    {
+        if ($checkIn?->status !== 'scheduled') {
+            return;
+        }
+
+        $checkIn->forceFill([
+            'status' => 'cancelled',
+            'reviewed_by_user_id' => auth()->id(),
+            'reviewed_at' => now(),
+        ])->save();
     }
 }

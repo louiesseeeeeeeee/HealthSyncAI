@@ -6,6 +6,7 @@ use App\Livewire\UserPresence;
 use App\Models\ProfileChangeRequest;
 use App\Models\User;
 use App\Notifications\AccountProfileChangeDecisionNotification;
+use App\Support\ClinicTime;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -120,8 +121,8 @@ it('shows administrators a timestamped list of recently active clinic users', fu
     Livewire::actingAs($admin)->test(AdminUsers::class)
         ->assertSee('Currently active')
         ->assertSee($activeStaff->name)
-        ->assertSee($activeStaff->last_seen_at->format('M j, Y g:i:s A'))
-        ->assertDontSee($inactiveStaff->last_seen_at->format('M j, Y g:i:s A'));
+        ->assertSee(ClinicTime::formatSystemTimestamp($activeStaff->last_seen_at, 'M j, Y g:i:s A'))
+        ->assertDontSee(ClinicTime::formatSystemTimestamp($inactiveStaff->last_seen_at, 'M j, Y g:i:s A'));
 });
 
 it('refreshes the signed-in clinic user presence heartbeat', function () {

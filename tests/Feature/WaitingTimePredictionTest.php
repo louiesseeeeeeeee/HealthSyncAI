@@ -6,6 +6,7 @@ use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\User;
 use App\Services\WaitingTimePredictor;
+use App\Support\ClinicTime;
 use Livewire\Livewire;
 
 it('uses a visible cold-start baseline until enough completed queues are recorded', function () {
@@ -15,7 +16,7 @@ it('uses a visible cold-start baseline until enough completed queues are recorde
         CheckIn::factory()->create([
             'status' => 'completed',
             'queue_number' => $queuePosition,
-            'check_in_date' => $registeredAt->toDateString(),
+            'check_in_date' => ClinicTime::parseAppointment($registeredAt)->toDateString(),
             'queue_registered_at' => $registeredAt,
             'called_at' => $registeredAt->copy()->addMinutes(15),
         ]);
@@ -36,7 +37,7 @@ it('trains at eight observations but waits for ten to report holdout accuracy', 
         CheckIn::factory()->create([
             'status' => 'completed',
             'queue_number' => $queuePosition,
-            'check_in_date' => $registeredAt->toDateString(),
+            'check_in_date' => ClinicTime::parseAppointment($registeredAt)->toDateString(),
             'queue_registered_at' => $registeredAt,
             'called_at' => $registeredAt->copy()->addMinutes(15),
         ]);
@@ -60,7 +61,7 @@ it('fits observed queue durations and reports a chronological holdout error', fu
         CheckIn::factory()->create([
             'status' => 'completed',
             'queue_number' => $queuePosition,
-            'check_in_date' => $registeredAt->toDateString(),
+            'check_in_date' => ClinicTime::parseAppointment($registeredAt)->toDateString(),
             'queue_registered_at' => $registeredAt,
             'called_at' => $registeredAt->copy()->addMinutes($observedWait),
             'appointments_due_at_registration' => $appointmentsDue,
@@ -79,13 +80,13 @@ it('fits observed queue durations and reports a chronological holdout error', fu
 });
 
 it('shows the remaining wait calculated from the latest queue entry snapshot', function () {
-    $this->travelTo(now()->setTime(12, 0));
+    $this->travelTo(new DateTimeImmutable('2026-12-07T04:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
     $patient = Patient::factory()->create();
     CheckIn::factory()->for($patient)->create([
         'status' => 'registered',
         'queue_number' => 4,
-        'check_in_date' => today(),
+        'check_in_date' => ClinicTime::today()->toDateString(),
         'queue_registered_at' => now(),
         'appointments_due_at_registration' => 1,
         'consultations_in_progress_at_registration' => 1,
@@ -98,22 +99,22 @@ it('shows the remaining wait calculated from the latest queue entry snapshot', f
 });
 
 it('records queue features and timestamps for registration and consultation', function () {
-    $this->travelTo(now()->setTime(12, 0));
+    $this->travelTo(new DateTimeImmutable('2026-12-07T04:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
     $existingPatient = Patient::factory()->create();
     $patient = Patient::factory()->create();
     Appointment::factory()->for($patient)->create([
-        'scheduled_at' => now()->subHour(),
+        'scheduled_at' => ClinicTime::now()->subHour(),
         'status' => 'scheduled',
     ]);
     CheckIn::factory()->for($existingPatient)->create([
         'status' => 'in_consultation',
         'queue_number' => 1,
-        'check_in_date' => today(),
+        'check_in_date' => ClinicTime::today()->toDateString(),
     ]);
     $checkIn = CheckIn::factory()->for($patient)->create([
         'status' => 'pending',
-        'check_in_date' => today(),
+        'check_in_date' => ClinicTime::today()->toDateString(),
     ]);
 
     Livewire::actingAs($staff)->test(CheckIns::class)
@@ -140,4 +141,83 @@ it('records queue features and timestamps for registration and consultation', fu
         ->assertHasNoErrors();
 
     expect($registeredCheckIn->fresh()->completed_at)->not->toBeNull();
+});
+
+it('restarts queue numbers each Manila day while preserving earlier check-ins', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-07T00:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $firstPatient = Patient::factory()->create();
+    $secondPatient = Patient::factory()->create();
+    $firstCheckIn = CheckIn::factory()->for($firstPatient)->create([
+        'status' => 'pending',
+        'check_in_date' => '2026-12-07',
+    ]);
+    $secondCheckIn = CheckIn::factory()->for($secondPatient)->create([
+        'status' => 'pending',
+        'check_in_date' => '2026-12-07',
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->call('registerInQueue', $firstCheckIn->id)
+        ->assertHasNoErrors()
+        ->assertSee('queue #001');
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->call('registerInQueue', $secondCheckIn->id)
+        ->assertHasNoErrors()
+        ->assertSee('queue #002');
+
+    expect($firstCheckIn->fresh()->queue_number)->toBe(1)
+        ->and($secondCheckIn->fresh()->queue_number)->toBe(2);
+
+    $this->travelTo(new DateTimeImmutable('2026-12-08T00:00:00+00:00'));
+    $nextDayCheckIn = CheckIn::factory()->create([
+        'status' => 'pending',
+        'check_in_date' => '2026-12-08',
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->call('registerInQueue', $nextDayCheckIn->id)
+        ->assertHasNoErrors()
+        ->assertSee('queue #001');
+
+    expect($nextDayCheckIn->fresh()->queue_number)->toBe(1)
+        ->and($firstCheckIn->fresh()->queue_number)->toBe(1)
+        ->and($secondCheckIn->fresh()->queue_number)->toBe(2)
+        ->and(CheckIn::query()->whereIn('id', [$firstCheckIn->id, $secondCheckIn->id, $nextDayCheckIn->id])->count())->toBe(3);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->set('statusFilter', 'queue')
+        ->assertViewHas('checkIns', fn ($checkIns): bool => $checkIns->total() === 1);
+});
+
+it('compares Manila appointment slots to UTC registration timestamps across Manila midnight', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T16:30:00+00:00'));
+    $patient = Patient::factory()->create();
+
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-06 23:59:00',
+        'status' => 'scheduled',
+    ]);
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-07 00:15:00',
+        'status' => 'scheduled',
+    ]);
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-07 00:45:00',
+        'status' => 'scheduled',
+    ]);
+    CheckIn::factory()->create([
+        'status' => 'in_consultation',
+        'check_in_date' => '2026-12-07',
+    ]);
+    CheckIn::factory()->create([
+        'status' => 'in_consultation',
+        'check_in_date' => '2026-12-06',
+    ]);
+
+    expect(app(WaitingTimePredictor::class)->registrationFeatures(now(), '2026-12-07'))
+        ->toBe([
+            'appointments_due_at_registration' => 1,
+            'consultations_in_progress_at_registration' => 1,
+        ]);
 });

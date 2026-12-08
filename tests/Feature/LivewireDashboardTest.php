@@ -1,6 +1,15 @@
 <?php
 
+use App\Livewire\CheckIns;
+use App\Models\Appointment;
+use App\Models\CheckIn;
+use App\Models\Patient;
+use App\Models\PatientIdentity;
+use App\Models\SecurityEvent;
 use App\Models\User;
+use App\Services\SecurityEventRecorder;
+use App\Support\ClinicTime;
+use Livewire\Livewire;
 
 it('renders role-specific clinic dashboard links', function () {
     $user = User::factory()->create();
@@ -20,8 +29,113 @@ it('renders role-specific clinic dashboard links', function () {
         ->assertSee('href="'.route('appointments').'"', false)
         ->assertSee('href="'.route('prescriptions').'"', false)
         ->assertSee('href="'.route('check-ins.index').'"', false)
+        ->assertSee('Clinic operations')
+        ->assertSee('Patient care')
+        ->assertSee('href="'.route('patient-check-in.qr').'"', false)
+        ->assertDontSee('href="'.route('admin.accounts').'"', false)
+        ->assertDontSee('href="'.route('super-admin.dashboard').'"', false)
+        ->assertDontSee('href="'.route('physician.consultations').'"', false)
         ->assertDontSee('Laboratory')
         ->assertDontSee('Medical Records');
+});
+
+it('organizes administrator navigation around its available account and clinic modules', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Clinic overview')
+        ->assertSee('Administration')
+        ->assertSee('Clinic operations')
+        ->assertSee('Patient care')
+        ->assertSee('href="'.route('admin.accounts').'"', false)
+        ->assertSee('href="'.route('patient-identities').'"', false)
+        ->assertSee('href="'.route('check-ins.index').'"', false)
+        ->assertSee('href="'.route('appointments').'"', false)
+        ->assertSee('href="'.route('patients').'"', false)
+        ->assertSee('href="'.route('medical-records').'"', false)
+        ->assertSee('href="'.route('prescriptions').'"', false)
+        ->assertSee('aria-current="page"', false)
+        ->assertDontSee('href="'.route('super-admin.dashboard').'"', false)
+        ->assertDontSee('href="'.route('physician.consultations').'"', false);
+});
+
+it('gives physicians a consultation-only sidebar with profile access', function () {
+    $physician = User::factory()->create(['role' => User::ROLE_PHYSICIAN]);
+
+    $this->actingAs($physician)
+        ->get(route('physician.consultations'))
+        ->assertOk()
+        ->assertSee('Physician / Dentist')
+        ->assertSee('Assigned consultations')
+        ->assertSee('Toggle navigation')
+        ->assertSee('aria-controls="clinical-navigation"', false)
+        ->assertSee('aria-current="page"', false)
+        ->assertSee('href="'.route('profile.show').'"', false)
+        ->assertSee('action="'.route('logout').'"', false)
+        ->assertDontSee('href="'.route('patients').'"', false)
+        ->assertDontSee('href="'.route('appointments').'"', false)
+        ->assertDontSee('href="'.route('prescriptions').'"', false)
+        ->assertDontSee('href="'.route('admin.accounts').'"', false)
+        ->assertDontSee('href="'.route('super-admin.dashboard').'"', false);
+});
+
+it('uses the Manila calendar date for dashboard totals and display', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-07 09:00:00',
+    ]);
+    Appointment::factory()->for($patient)->create([
+        'scheduled_at' => '2026-12-06 23:59:00',
+    ]);
+    $todayQueueEntry = CheckIn::factory()->create([
+        'status' => 'registered',
+        'check_in_date' => '2026-12-07',
+        'queue_number' => 1,
+    ]);
+    CheckIn::factory()->create([
+        'status' => 'registered',
+        'check_in_date' => '2026-12-06',
+        'queue_number' => 2,
+    ]);
+    $this->travelTo(new DateTimeImmutable('2026-12-06T16:30:00+00:00'));
+
+    $this->actingAs($staff)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertSee('<time datetime="2026-12-07">Monday, 07 December 2026</time>', false)
+        ->assertViewHas('stats', fn (array $stats): bool => $stats["Today's appointments"] === 1)
+        ->assertViewHas('todayQueue', fn ($queue): bool => $queue->modelKeys() === [$todayQueueEntry->id]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->set('statusFilter', 'queue')
+        ->assertViewHas('checkIns', fn ($checkIns): bool => $checkIns->getCollection()->modelKeys() === [$todayQueueEntry->id]);
+});
+
+it('opens the live queue from its dashboard link', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create();
+    $queueEntry = CheckIn::factory()->for($patient)->create([
+        'status' => 'registered',
+        'check_in_date' => ClinicTime::today()->toDateString(),
+        'queue_number' => 3,
+    ]);
+
+    $this->actingAs($staff)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('href="'.route('patients.show', $patient).'"', false)
+        ->assertSee('Open patient record');
+
+    $this->actingAs($staff)
+        ->get(route('check-ins.index', ['statusFilter' => 'queue']))
+        ->assertSee('Live queue')
+        ->assertSee($patient->full_name)
+        ->assertSee('#003');
+
+    expect($queueEntry->fresh()->status)->toBe('registered');
 });
 
 it('renders the mobile navigation toggle on clinic workspace pages', function () {
@@ -39,7 +153,7 @@ it('allows clinic staff to open the profile editor from their sidebar name', fun
 
     $this->actingAs($staff)
         ->get('/dashboard')
-        ->assertSee('aria-label="Edit profile for '.$staff->name.'"', false)
+        ->assertSee('aria-label="Edit profile for '.htmlspecialchars($staff->name, ENT_QUOTES, 'UTF-8').'"', false)
         ->assertSee('href="'.route('profile.show').'"', false);
 
     $this->get(route('profile.show'))
@@ -73,4 +187,57 @@ it('gives administrators clinic overview totals without patient queue details', 
         ->assertSee('AI assistant')
         ->assertSee('Patient records and queue details remain restricted')
         ->assertDontSee('Patient check-in review');
+});
+
+it('shows administrators aggregate student, employee, and queue summaries with recent staff activity', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $studentIdentity = PatientIdentity::factory()->create([
+        'identity_type' => 'student',
+        'identity_verified_at' => now(),
+    ]);
+    PatientIdentity::factory()->create([
+        'identity_type' => 'employee',
+        'identity_verified_at' => null,
+    ]);
+    CheckIn::factory()->create([
+        'patient_id' => Patient::factory(),
+        'status' => 'registered',
+        'check_in_date' => ClinicTime::today()->toDateString(),
+        'queue_number' => 1,
+    ]);
+    app(SecurityEventRecorder::class)->record(
+        SecurityEvent::PATIENT_CREATED,
+        actor: $staff,
+        subject: (string) $studentIdentity->id,
+        metadata: ['source' => 'patient_records'],
+    );
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Recent activity')
+        ->assertSee($staff->name)
+        ->assertSee('Patient Created')
+        ->assertViewHas('stats', fn (array $stats): bool => $stats['Student identities'] === 1
+            && $stats['Verified student identities'] === 1
+            && $stats['Employee identities'] === 1
+            && $stats['Verified employee identities'] === 0
+            && $stats['Active queue entries'] === 1);
+});
+
+it('shows students only their separate fictional practice workspace', function () {
+    $student = User::factory()->create([
+        'role' => User::ROLE_STUDENT,
+        'school_id' => 'QC-2026-003',
+        'year_level' => 'First',
+    ]);
+
+    $this->actingAs($student)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('STUDENT PRACTICE')
+        ->assertSee(route('student.practice'))
+        ->assertDontSee(route('patients'))
+        ->assertDontSee(route('appointments'));
 });

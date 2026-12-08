@@ -81,7 +81,7 @@
                 <input wire:model="firstName" required maxlength="100" autocomplete="given-name" class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
                 @error('firstName') <small class="text-rose-600">{{ $message }}</small> @enderror
             </label>
-            <label class="text-sm font-medium text-slate-700">Middle name
+            <label class="text-sm font-medium text-slate-700">Middle name <span class="font-normal text-slate-400">Optional</span>
                 <input wire:model="middleName" maxlength="100" autocomplete="additional-name" class="mt-1 block w-full rounded-xl border-slate-300 text-sm">
                 @error('middleName') <small class="text-rose-600">{{ $message }}</small> @enderror
             </label>

@@ -1,4 +1,4 @@
-<div class="healthsync-dashboard">
+<div class="healthsync-dashboard patients-workspace">
     @include('livewire.partials.clinical-navigation', ['active' => 'patients'])
 
     <main class="main-content">
@@ -43,8 +43,8 @@
                             <input type="text" wire:model="firstName" required maxlength="100">
                             @error('firstName') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
-                        <label>Middle name
-                            <input type="text" wire:model="middleName" @required($editingPatientId === null) maxlength="100">
+                        <label>Middle name <span class="font-normal text-slate-400">Optional</span>
+                            <input type="text" wire:model="middleName" maxlength="100">
                             @error('middleName') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Last name
@@ -76,15 +76,60 @@
                             <input type="text" wire:model="address" maxlength="255">
                             @error('address') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
+                        <section class="clinical-form-wide rounded-xl border border-slate-200 bg-slate-50 p-4">
+                            <h3 class="mb-2 text-sm font-semibold text-slate-800">Student / employee identity</h3>
+                            <p class="mb-3 text-xs text-slate-600">Verify the identifier against the school or HR source first. Records link only by exact ID; similar names are never used to merge records.</p>
+                            <div class="clinical-form-grid">
+                                <label>Identity type
+                                    <select wire:model.live="identityType">
+                                        <option value="">No student/employee identity</option>
+                                        <option value="student">Student</option>
+                                        <option value="employee">Employee</option>
+                                    </select>
+                                    @error('identityType') <small class="clinical-error">{{ $message }}</small> @enderror
+                                </label>
+                                @if ($identityType === 'student')
+                                    <label>School ID
+                                        <input type="text" wire:model="schoolId" maxlength="50" required>
+                                        @error('schoolId') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                    <label>Year level
+                                        <select wire:model="yearLevel" required>
+                                            <option value="">Select year level</option>
+                                            @foreach ($yearLevels as $yearLevelOption)
+                                                <option value="{{ $yearLevelOption }}">{{ $yearLevelOption }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('yearLevel') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                    <label>Program / course <span class="font-normal text-slate-400">Optional</span>
+                                        <input type="text" wire:model="program" maxlength="150">
+                                        @error('program') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                @elseif ($identityType === 'employee')
+                                    <label>Employee ID
+                                        <input type="text" wire:model="employeeId" maxlength="50" required>
+                                        @error('employeeId') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                    <label>Department <span class="font-normal text-slate-400">Optional</span>
+                                        <input type="text" wire:model="department" maxlength="150">
+                                        @error('department') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                    <label>Position <span class="font-normal text-slate-400">Optional</span>
+                                        <input type="text" wire:model="position" maxlength="150">
+                                        @error('position') <small class="clinical-error">{{ $message }}</small> @enderror
+                                    </label>
+                                @endif
+                            </div>
+                        </section>
                         <label>Assigned provider
-                            <input type="text" wire:model="provider" maxlength="150">
-                            @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Status
-                            <select wire:model="patientStatus" required>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
+                            <select wire:model="provider">
+                                <option value="">Not assigned</option>
+                                @foreach ($providerOptions as $providerOption)
+                                    <option value="{{ $providerOption }}">{{ $providerOption }}</option>
+                                @endforeach
                             </select>
+                            @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <label>Blood type
                             <select wire:model="bloodType">
@@ -118,38 +163,31 @@
                             <input type="text" wire:model="emergencyContactPhone" maxlength="30">
                             @error('emergencyContactPhone') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
-                        <label>Height (cm)
-                            <input type="number" step="0.1" min="30" max="250" wire:model="heightCm">
-                            @error('heightCm') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Weight (kg)
-                            <input type="number" step="0.1" min="1" max="500" wire:model="weightKg">
-                            @error('weightKg') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>BMI
-                            <input type="number" step="0.01" min="5" max="100" wire:model="bmi">
-                            @error('bmi') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Blood pressure
-                            <input type="text" maxlength="20" placeholder="120/80" wire:model="bloodPressure">
-                            @error('bloodPressure') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Temperature (C)
-                            <input type="number" step="0.1" min="25" max="45" wire:model="temperatureC">
-                            @error('temperatureC') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Pulse (bpm)
-                            <input type="number" min="20" max="300" wire:model="pulseRate">
-                            @error('pulseRate') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Respiratory rate
-                            <input type="number" min="4" max="80" wire:model="respiratoryRate">
-                            @error('respiratoryRate') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Oxygen saturation (%)
-                            <input type="number" step="0.1" min="50" max="100" wire:model="oxygenSaturation">
-                            @error('oxygenSaturation') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
+                        <section class="clinical-form-wide rounded-xl border border-slate-200 bg-slate-50 p-4">
+                            <h3 class="mb-3 text-sm font-semibold text-slate-800">Body Information</h3>
+                            <div class="clinical-form-grid">
+                                <label>Height (cm)
+                                    <input type="number" step="0.1" min="30" max="250" wire:model.live="heightCm">
+                                    @error('heightCm') <small class="clinical-error">{{ $message }}</small> @enderror
+                                </label>
+                                <label>Weight (kg)
+                                    <input type="number" step="0.1" min="1" max="500" wire:model.live="weightKg">
+                                    @error('weightKg') <small class="clinical-error">{{ $message }}</small> @enderror
+                                </label>
+                                <label>BMI
+                                    <input type="text" value="{{ $bmi }}" readonly aria-readonly="true">
+                                    <small class="text-slate-500">Calculated from height and weight.</small>
+                                </label>
+                                <label>Blood pressure
+                                    <input type="text" maxlength="20" placeholder="120/80" wire:model="bloodPressure">
+                                    @error('bloodPressure') <small class="clinical-error">{{ $message }}</small> @enderror
+                                </label>
+                                <label>Temperature (C)
+                                    <input type="number" step="0.1" min="25" max="45" wire:model="temperatureC">
+                                    @error('temperatureC') <small class="clinical-error">{{ $message }}</small> @enderror
+                                </label>
+                            </div>
+                        </section>
                     </div>
                     <div class="clinical-form-actions">
                         <button class="primary-button" type="submit">Save Patient</button>
@@ -162,7 +200,7 @@
         <div class="patient-search-row">
             <div class="search-box">
                 <span>⌕</span>
-                <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search patient name or record number">
+                <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search name, record number, or school/employee ID">
             </div>
         </div>
 
@@ -224,7 +262,7 @@
                         <tbody>
                             @forelse ($filteredPatients as $patient)
                                 <tr wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
-                                    <td>
+                                    <td data-label="Select">
                                         @unless ($showDeleted)
                                             <input
                                                 type="checkbox"
@@ -235,7 +273,7 @@
                                             >
                                         @endunless
                                     </td>
-                                    <td>
+                                    <td data-label="Patient / Record no.">
                                         @if ($showDeleted)
                                             <div>
                                                 <strong>{{ $patient->full_name }}</strong>
@@ -245,26 +283,29 @@
                                             <button class="patient-select-button" type="button" wire:click="selectPatient({{ $patient->id }})">
                                             <strong>{{ $patient->full_name }}</strong>
                                             <small>{{ $patient->patient_number }}</small>
+                                            @if ($patient->identity)
+                                                <small class="block">{{ $patient->identity->school_id ?: $patient->identity->employee_id }}</small>
+                                            @endif
                                             </button>
                                         @endif
                                     </td>
-                                    <td>
+                                    <td data-label="{{ $showDeleted ? 'Removed' : 'Last visit' }}">
                                         @if ($showDeleted)
-                                            {{ $patient->deleted_at?->format('d M Y') ?? '—' }}
+                                            {{ $patient->deleted_at ? \App\Support\ClinicTime::formatSystemTimestamp($patient->deleted_at, 'd M Y') : '—' }}
                                         @elseif ($patient->latestMedicalRecord)
                                             {{ $patient->latestMedicalRecord->recorded_at->format('d M Y') }}
                                         @else
                                             <span class="muted-cell">No visit recorded</span>
                                         @endif
                                     </td>
-                                    <td>
+                                    <td data-label="{{ $showDeleted ? 'Removal reason' : 'Status' }}">
                                         @if ($showDeleted)
                                             <span class="text-sm text-slate-600">{{ $patient->deletion_reason }}</span>
                                         @else
                                             <span class="status-pill {{ $patient->status }}-status">{{ ucfirst($patient->status) }}</span>
                                         @endif
                                     </td>
-                                    <td>
+                                    <td data-label="Actions">
                                         @if ($showDeleted)
                                             <button class="small-outline-button" type="button" wire:click="restorePatient({{ $patient->id }})">Restore</button>
                                         @else
@@ -290,11 +331,21 @@
                     <div class="patient-summary-header">
                         <p>Patient summary</p>
                         <h3>{{ $selectedPatient->full_name }}</h3>
-                        <small>{{ $selectedPatient->patient_number }} · Registered {{ $selectedPatient->created_at->format('d M Y') }}</small>
+                        <small>{{ $selectedPatient->patient_number }} · Registered {{ \App\Support\ClinicTime::formatSystemTimestamp($selectedPatient->created_at, 'd M Y') }}</small>
                     </div>
 
                     <dl class="patient-summary-list">
                         <div><dt>Date of birth</dt><dd>{{ $selectedPatient->date_of_birth?->format('d M Y') ?? 'Not recorded' }}{{ $selectedPatient->date_of_birth ? ' · '.$selectedPatient->date_of_birth->age.' years' : '' }}</dd></div>
+                        <div>
+                            <dt>Identity</dt>
+                            <dd>
+                                @if ($selectedPatient->identity)
+                                    {{ str($selectedPatient->identity->identity_type)->title() }} · {{ $selectedPatient->identity->school_id ?: $selectedPatient->identity->employee_id }}
+                                @else
+                                    Not linked
+                                @endif
+                            </dd>
+                        </div>
                         <div><dt>Contact number</dt><dd>{{ $selectedPatient->phone ?? 'Not recorded' }}</dd></div>
                         <div><dt>Address</dt><dd>{{ $selectedPatient->address ?? 'Not recorded' }}</dd></div>
                     </dl>
@@ -313,6 +364,9 @@
                             <button class="primary-button" type="button" wire:click="restorePatient({{ $selectedPatient->id }})">Restore patient</button>
                         @else
                             <button class="primary-button" type="button" wire:click="editPatient({{ $selectedPatient->id }})">Edit patient information</button>
+                            @if ($selectedPatient->identity?->identity_type === 'student' && $selectedPatient->identity->identity_verified_at)
+                                <a class="primary-button" href="{{ route('student-clinic-records', $selectedPatient) }}">Student clinic records</a>
+                            @endif
                             <a class="primary-button" href="{{ route('prescriptions', ['patient' => $selectedPatient->id]) }}">View prescriptions <span aria-hidden="true">→</span></a>
                             <button class="small-outline-button destructive-action" type="button" wire:click="beginPatientRemoval({{ $selectedPatient->id }})">Remove patient</button>
                         @endif

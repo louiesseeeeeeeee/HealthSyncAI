@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ class Appointment extends Model
     protected $fillable = [
         'patient_id',
         'check_in_id',
+        'physician_user_id',
         'appointment_code',
         'scheduled_at',
         'provider',
@@ -27,7 +29,8 @@ class Appointment extends Model
     protected function casts(): array
     {
         return [
-            'scheduled_at' => 'datetime',
+            'scheduled_at' => ManilaDateTime::class,
+            'reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -39,6 +42,21 @@ class Appointment extends Model
     public function checkIn(): BelongsTo
     {
         return $this->belongsTo(CheckIn::class);
+    }
+
+    public function physician(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'physician_user_id');
+    }
+
+    public function rescheduleHistories(): HasMany
+    {
+        return $this->hasMany(AppointmentRescheduleHistory::class);
+    }
+
+    public function cancellationHistories(): HasMany
+    {
+        return $this->hasMany(AppointmentCancellationHistory::class);
     }
 
     public function medicalRecords(): HasMany

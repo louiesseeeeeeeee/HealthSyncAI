@@ -1,12 +1,19 @@
 <?php
 
+use App\Listeners\SendCriticalSystemErrorAlerts;
 use App\Livewire\AdminUsers;
 use App\Livewire\CheckIns;
 use App\Livewire\Prescriptions;
 use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Models\Prescription;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
+use App\Notifications\Channels\ResendTemplateChannel;
+use App\Notifications\PatientQueueTurnNotification;
+use App\Notifications\SystemErrorAlertNotification;
+use App\Support\ClinicTime;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -32,7 +39,12 @@ it('rejects a clinic application and notifies the applicant without granting acc
         $staff,
         AccountDecisionNotification::class,
         fn (AccountDecisionNotification $notification, array $channels): bool => $notification->decision === 'rejected'
-            && in_array('mail', $channels, true),
+            && $notification->resendTemplateName() === 'staff_account_rejected'
+            && $notification->resendTemplateVariables($staff) === [
+                'USER_EMAIL' => $staff->email,
+                'NAME' => $staff->name,
+            ]
+            && in_array(ResendTemplateChannel::class, $channels, true),
     );
 
     $this->actingAs($staff->fresh())->get('/patients')->assertRedirect(route('dashboard'));
@@ -58,10 +70,44 @@ it('accepts a clinic application and activates access', function () {
         $staff,
         AccountDecisionNotification::class,
         fn (AccountDecisionNotification $notification, array $channels): bool => $notification->decision === 'accepted'
-            && in_array('mail', $channels, true),
+            && $notification->resendTemplateName() === 'staff_account_approved'
+            && $notification->resendTemplateVariables($staff) === [
+                'LOGIN_URL' => route('login'),
+                'USER_EMAIL' => $staff->email,
+                'USER_ROLE' => 'Clinic Staff',
+                'NAME' => $staff->name,
+            ]
+            && in_array(ResendTemplateChannel::class, $channels, true),
     );
 
     $this->actingAs($staff->fresh())->get('/patients')->assertOk();
+});
+
+it('sends sanitized critical error alerts only to active administrators when enabled', function () {
+    Notification::fake();
+    $this->app->detectEnvironment(fn () => 'production');
+    config()->set('services.resend.system_error_alerts_enabled', true);
+    config()->set('services.resend.key', 're_test_key');
+    config()->set('services.resend.templates.system_error_alert', 'system-error-alert');
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $inactiveAdmin = User::factory()->create([
+        'role' => User::ROLE_ADMIN,
+        'is_active' => false,
+    ]);
+
+    app(SendCriticalSystemErrorAlerts::class)(new RuntimeException('Sensitive patient data should not be emailed'));
+
+    Notification::assertSentTo($admin, SystemErrorAlertNotification::class, function (
+        SystemErrorAlertNotification $notification,
+        array $channels,
+    ): bool {
+        expect($notification->resendTemplateVariables(new stdClass))
+            ->not->toHaveKey('message');
+
+        return $notification->exceptionType === RuntimeException::class
+            && in_array(ResendTemplateChannel::class, $channels, true);
+    });
+    Notification::assertNotSentTo($inactiveAdmin, SystemErrorAlertNotification::class);
 });
 
 it('renders acceptance and rejection decisions as applicant emails', function () {
@@ -78,14 +124,14 @@ it('renders acceptance and rejection decisions as applicant emails', function ()
         'Your application was not accepted.',
     ))->toMail($staff);
 
-    expect($accepted->subject)->toBe('Your HealthSyncAI application was accepted');
+    expect($accepted->subject)->toBe('Your HealthSyncAI Clinic Staff application was accepted');
     expect($accepted->actionText)->toBe('Sign in to HealthSyncAI');
     expect($accepted->actionUrl)->toBe(route('login'));
     $acceptedContent = $accepted->render();
     $this->assertStringContainsString('Your application was accepted.', $acceptedContent);
     $this->assertStringContainsString('&lt;script&gt;', $acceptedContent);
     $this->assertStringNotContainsString("<script>alert('xss')</script>", $acceptedContent);
-    expect($rejected->subject)->toBe('Your HealthSyncAI application was not accepted');
+    expect($rejected->subject)->toBe('Your HealthSyncAI Clinic Staff application was not accepted');
     expect($rejected->actionUrl)->toBeNull();
     $this->assertStringContainsString('Your application was not accepted.', $rejected->render());
 });
@@ -120,6 +166,69 @@ it('allows an administrator to edit clinic staff account information', function 
         ->email->toBe('updated.staff@example.com');
 });
 
+it('does not let an administrator promote pending clinic staff through profile editing', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $staff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'approval_status' => User::APPROVAL_PENDING,
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($admin)->test(AdminUsers::class)
+        ->call('editUser', $staff->id)
+        ->call('saveUser')
+        ->assertHasNoErrors();
+
+    expect($staff->fresh())
+        ->role->toBe(User::ROLE_CLINIC_STAFF)
+        ->approval_status->toBe(User::APPROVAL_PENDING)
+        ->is_active->toBeFalse();
+
+    $this->actingAs($staff->fresh())->get('/patients')->assertRedirect(route('dashboard'));
+});
+
+it('does not let an administrator reactivate inactive clinic staff through profile editing', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $staff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'approval_status' => User::APPROVAL_APPROVED,
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($admin)->test(AdminUsers::class)
+        ->call('editUser', $staff->id)
+        ->call('saveUser')
+        ->assertHasNoErrors();
+
+    expect($staff->fresh())
+        ->role->toBe(User::ROLE_CLINIC_STAFF)
+        ->approval_status->toBe(User::APPROVAL_APPROVED)
+        ->is_active->toBeFalse();
+
+    $this->actingAs($staff->fresh())->get('/patients')->assertRedirect(route('dashboard'));
+});
+
+it('does not let an administrator change a rejected clinic staff role through profile editing', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $staff = User::factory()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'approval_status' => User::APPROVAL_REJECTED,
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($admin)->test(AdminUsers::class)
+        ->call('editUser', $staff->id)
+        ->call('saveUser')
+        ->assertHasNoErrors();
+
+    expect($staff->fresh())
+        ->role->toBe(User::ROLE_CLINIC_STAFF)
+        ->approval_status->toBe(User::APPROVAL_REJECTED)
+        ->is_active->toBeFalse();
+
+    $this->actingAs($staff->fresh())->get('/admin/accounts')->assertRedirect(route('dashboard'));
+});
+
 it('does not allow account activation to bypass a rejected application', function () {
     $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
     $applicant = User::factory()->create([
@@ -143,14 +252,29 @@ it('accepts basic measurements on a signed public check-in and stores it pending
         'middle_name' => 'Marie',
         'last_name' => 'Rivera',
         'date_of_birth' => '1994-05-12',
+        'height_cm' => 172,
+        'weight_kg' => 63,
+        'blood_pressure' => '124/78',
+        'temperature_c' => 36.7,
+        'pulse_rate' => 79,
+        'respiratory_rate' => 19,
+        'oxygen_saturation' => 97,
     ]);
     $signedUrl = URL::signedRoute('check-ins.show', ['patient' => $patient]);
+    session()->put("patient-identity.verified.patient.{$patient->id}", now()->addMinutes(30)->timestamp);
 
     $this->get($signedUrl)
         ->assertOk()
         ->assertSee('Height (cm)')
         ->assertSee('Weight (kg)')
-        ->assertSee('Basic clinic measurements');
+        ->assertSee('Basic clinic measurements')
+        ->assertDontSee('value="172.00"', false)
+        ->assertDontSee('value="63.00"', false)
+        ->assertDontSee('value="124/78"', false)
+        ->assertDontSee('value="36.70"', false)
+        ->assertDontSee('value="79"', false)
+        ->assertDontSee('value="19"', false)
+        ->assertDontSee('value="97.00"', false);
 
     $this->post($signedUrl, [
         'first_name' => 'Jamie',
@@ -254,9 +378,10 @@ it('lets new and returning patients submit through the shared public check-in li
         ->assertSee('Create patient & register');
 });
 
-it('requires a middle name before accepting a public patient check-in', function () {
+it('accepts a public patient check-in without a middle name', function () {
     $this->get(route('patient-check-in'))
-        ->assertSee('Middle name');
+        ->assertSee('Middle name')
+        ->assertSee('Optional');
 
     $this->from(route('patient-check-in'))
         ->post(route('patient-check-in.store'), [
@@ -264,10 +389,16 @@ it('requires a middle name before accepting a public patient check-in', function
             'last_name' => 'Rivera',
             'consent_given' => '1',
         ])
-        ->assertRedirect(route('patient-check-in'))
-        ->assertSessionHasErrors(['middle_name']);
+        ->assertRedirect()
+        ->assertSessionHas('status');
 
-    $this->assertDatabaseCount('check_ins', 0);
+    $this->assertDatabaseHas('check_ins', [
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+        'status' => 'pending',
+        'queue_number' => null,
+    ]);
 });
 
 it('flags a matching patient and prevents duplicate patient registration', function () {
@@ -435,7 +566,7 @@ it('creates a patient record when clinic staff verify a new public check-in', fu
     Livewire::actingAs($staff)->test(CheckIns::class)
         ->call('registerInQueue', $checkIn->id)
         ->assertHasNoErrors()
-        ->assertSee('Check-in verified and added to queue #1');
+        ->assertSee('Check-in verified and added to queue #001');
 
     $patient = Patient::query()->where('email', 'jamie@example.com')->firstOrFail();
     expect($checkIn->fresh())
@@ -490,9 +621,16 @@ it('matches a returning public check-in by patient number and refuses an unknown
 });
 
 it('calls the next queue patient and completes the consultation', function () {
+    Notification::fake();
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
-    $patient = Patient::factory()->create();
+    $patient = Patient::factory()->create([
+        'email' => 'patient@example.com',
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+    ]);
     $checkIn = CheckIn::factory()->for($patient)->create([
+        'email' => 'checkin@example.com',
         'status' => 'registered',
         'queue_number' => 1,
     ]);
@@ -504,12 +642,47 @@ it('calls the next queue patient and completes the consultation', function () {
     expect($checkIn->fresh())
         ->status->toBe('in_consultation')
         ->reviewed_by_user_id->toBe($staff->id);
+    Notification::assertSentOnDemandTimes(PatientQueueTurnNotification::class, 1);
+    Notification::assertSentOnDemand(
+        PatientQueueTurnNotification::class,
+        function (PatientQueueTurnNotification $notification, array $channels): bool {
+            expect($notification->patientName)->toBe('Jamie Rivera')
+                ->and($notification->queueNumber)->toBe(1)
+                ->and($notification->calledAt)->not->toBeEmpty()
+                ->and($notification->resendTemplateVariables(new stdClass))
+                ->toMatchArray([
+                    'PATIENT_NAME' => 'Jamie Rivera',
+                    'QUEUE_NUMBER' => '1',
+                    'CALLED_AT' => $notification->calledAt,
+                    'STATUS_URL' => $notification->statusUrl,
+                ])
+                ->and(URL::hasValidSignature(Request::create($notification->statusUrl)))
+                ->toBeTrue();
+
+            return true;
+        },
+    );
 
     Livewire::actingAs($staff)->test(CheckIns::class)
         ->call('completePatient', $checkIn->id)
         ->assertHasNoErrors();
 
     expect($checkIn->fresh()->status)->toBe('completed');
+});
+
+it('links clinic staff queue entries to the linked patient record', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $patient = Patient::factory()->create();
+    CheckIn::factory()->for($patient)->create([
+        'status' => 'registered',
+        'check_in_date' => ClinicTime::today()->toDateString(),
+        'queue_number' => 1,
+    ]);
+
+    Livewire::actingAs($staff)->test(CheckIns::class)
+        ->set('statusFilter', 'queue')
+        ->assertSee(route('patients.show', $patient), false)
+        ->assertSee('Open patient record');
 });
 
 it('deletes only selected pending and rejected check-in requests', function () {
@@ -545,7 +718,7 @@ it('selects only deletable submissions from the current page', function () {
 
     Livewire::actingAs($staff)->test(CheckIns::class)
         ->assertSee('Select this page')
-        ->assertSee('aria-label="Select '.$pendingRequest->full_name.' check-in request"', false)
+        ->assertSee('aria-label="Select '.e($pendingRequest->full_name).' check-in request"', false)
         ->assertDontSee('aria-label="Select '.$registeredCheckIn->full_name.' check-in request"', false)
         ->call('selectVisibleCheckIns')
         ->assertSet('selectedCheckInIds', [$pendingRequest->id]);
@@ -574,6 +747,7 @@ it('keeps every selected request when a registered queue record is included', fu
 it('requires consent and validates basic measurement ranges on public check-in', function () {
     $patient = Patient::factory()->create();
     $signedUrl = URL::signedRoute('check-ins.store', ['patient' => $patient]);
+    session()->put("patient-identity.verified.patient.{$patient->id}", now()->addMinutes(30)->timestamp);
 
     $this->post($signedUrl, [
         'first_name' => 'Jamie',
@@ -592,12 +766,15 @@ it('allows clinic staff to create patient-linked prescription records', function
     Livewire::actingAs($staff)->test(Prescriptions::class)
         ->set('patientId', $patient->id)
         ->set('medication', 'Example medicine')
-        ->set('strength', '250 mg')
-        ->set('dosage', '1 tablet')
-        ->set('prescriptionRoute', 'Oral')
-        ->set('frequency', 'Twice daily')
-        ->set('duration', '7 days')
+        ->set('assessment', 'DEMO ONLY: Example assessment.')
+        ->set('intervention', 'DEMO ONLY: Example intervention.')
         ->set('issuedAt', '2026-11-17T10:00')
+        ->assertDontSee('wire:model="strength"', false)
+        ->assertDontSee('wire:model="prescriptionRoute"', false)
+        ->assertDontSee('wire:model="frequency"', false)
+        ->assertDontSee('wire:model="duration"', false)
+        ->assertDontSee('wire:model="status"', false)
+        ->assertDontSee('Discontinue')
         ->call('savePrescription')
         ->assertHasNoErrors();
 
@@ -605,14 +782,73 @@ it('allows clinic staff to create patient-linked prescription records', function
         'patient_id' => $patient->id,
         'prescribed_by_user_id' => $staff->id,
         'medication' => 'Example medicine',
+        'assessment' => 'DEMO ONLY: Example assessment.',
+        'intervention' => 'DEMO ONLY: Example intervention.',
+        'dosage' => null,
+        'frequency' => null,
         'status' => 'active',
     ]);
 });
 
-it('returns 404 for the removed student workspace route', function () {
-    $this->actingAs(User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]))
-        ->get('/practice')
-        ->assertNotFound();
+it('preserves legacy prescription fields and status when editing a record', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $patient = Patient::factory()->create();
+    $prescription = Prescription::factory()->for($patient)->create([
+        'strength' => '100 mg',
+        'dosage' => '1 tablet',
+        'route' => 'Oral',
+        'frequency' => 'Once daily',
+        'duration' => '5 days',
+        'instructions' => 'Legacy instructions.',
+        'status' => 'discontinued',
+        'assessment' => null,
+        'intervention' => null,
+    ]);
+
+    Livewire::actingAs($staff)->test(Prescriptions::class)
+        ->call('editPrescription', $prescription->id)
+        ->set('assessment', 'Updated assessment.')
+        ->set('intervention', 'Updated intervention.')
+        ->call('savePrescription')
+        ->assertHasNoErrors()
+        ->assertDontSee('discontinued')
+        ->assertDontSee('Discontinue');
+
+    expect($prescription->fresh())
+        ->strength->toBe('100 mg')
+        ->dosage->toBe('1 tablet')
+        ->route->toBe('Oral')
+        ->frequency->toBe('Once daily')
+        ->duration->toBe('5 days')
+        ->instructions->toBe('Legacy instructions.')
+        ->status->toBe('discontinued')
+        ->assessment->toBe('Updated assessment.')
+        ->intervention->toBe('Updated intervention.');
+});
+
+it('allows approved students into fictional practice cases but blocks clinic records', function () {
+    $student = User::factory()->create([
+        'role' => User::ROLE_STUDENT,
+        'school_id' => 'QC-2026-002',
+        'year_level' => 'Second',
+    ]);
+    $clinicPatient = Patient::factory()->create([
+        'first_name' => 'ClinicOnly',
+        'last_name' => 'Record',
+    ]);
+
+    $this->actingAs($student)
+        ->get(route('student.practice'))
+        ->assertOk()
+        ->assertSee('fictional')
+        ->assertSee('Sample Patient A')
+        ->assertDontSee($clinicPatient->full_name);
+
+    $this->get(route('patients'))->assertForbidden();
+    $this->get(route('appointments'))->assertForbidden();
+    $this->get(route('prescriptions'))->assertForbidden();
+    $this->get(route('admin.accounts'))->assertForbidden();
+    $this->get(route('check-ins.index'))->assertForbidden();
 });
 
 it('keeps deactivated legacy accounts out of all workspaces', function () {
@@ -626,8 +862,9 @@ it('keeps deactivated legacy accounts out of all workspaces', function () {
     expect($legacyAccount->roleLabel())->toBe('Deactivated');
 });
 
-it('does not retain student account identity fields in the current schema', function () {
-    expect(Schema::hasColumn('users', 'school_id'))->toBeFalse()
-        ->and(Schema::hasColumn('users', 'year_level'))->toBeFalse()
-        ->and(Schema::hasColumn('users', 'school_id_verified_at'))->toBeFalse();
+it('stores student school identity and verification data for admin review', function () {
+    expect(Schema::hasColumn('users', 'school_id'))->toBeTrue()
+        ->and(Schema::hasColumn('users', 'year_level'))->toBeTrue()
+        ->and(Schema::hasColumn('users', 'school_id_verified_at'))->toBeTrue()
+        ->and(Schema::hasColumn('users', 'school_id_verified_by_user_id'))->toBeTrue();
 });

@@ -12,5 +12,5 @@
         </svg>
     </button>
     <span>{{ $section }}</span>
-    <time datetime="{{ now()->toDateString() }}">{{ now()->format('l, d F Y') }}</time>
+    <time datetime="{{ \App\Support\ClinicTime::today()->toDateString() }}">{{ \App\Support\ClinicTime::today()->format('l, d F Y') }}</time>
 </div>

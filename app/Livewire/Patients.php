@@ -5,11 +5,17 @@ namespace App\Livewire;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
+use App\Models\PatientIdentity;
+use App\Models\SecurityEvent;
+use App\Models\User;
+use App\Services\SecurityEventRecorder;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -57,8 +63,6 @@ class Patients extends Component
 
     public string $provider = '';
 
-    public string $patientStatus = 'active';
-
     public string $bloodType = '';
 
     public string $allergies = '';
@@ -85,11 +89,59 @@ class Patients extends Component
 
     public string $temperatureC = '';
 
-    public string $pulseRate = '';
+    public string $identityType = '';
 
-    public string $respiratoryRate = '';
+    public string $schoolId = '';
 
-    public string $oxygenSaturation = '';
+    public string $employeeId = '';
+
+    public string $program = '';
+
+    public string $yearLevel = '';
+
+    public string $department = '';
+
+    public string $position = '';
+
+    public function updatedHeightCm(): void
+    {
+        $this->updateBmi();
+    }
+
+    public function updatedWeightKg(): void
+    {
+        $this->updateBmi();
+    }
+
+    public function updatedIdentityType(): void
+    {
+        if ($this->identityType === 'student') {
+            $this->employeeId = '';
+            $this->department = '';
+            $this->position = '';
+        } elseif ($this->identityType === 'employee') {
+            $this->schoolId = '';
+            $this->program = '';
+            $this->yearLevel = '';
+        } else {
+            $this->schoolId = '';
+            $this->employeeId = '';
+            $this->program = '';
+            $this->yearLevel = '';
+            $this->department = '';
+            $this->position = '';
+        }
+
+        $this->resetValidation([
+            'identityType',
+            'schoolId',
+            'employeeId',
+            'program',
+            'yearLevel',
+            'department',
+            'position',
+        ]);
+    }
 
     public function updatedSearch(): void
     {
@@ -209,7 +261,7 @@ class Patients extends Component
 
     public function editPatient(int $patientId): void
     {
-        $patient = Patient::findOrFail($patientId);
+        $patient = Patient::query()->with('identity')->findOrFail($patientId);
 
         $this->selectedPatientId = $patient->id;
         $this->editingPatientId = $patient->id;
@@ -222,7 +274,6 @@ class Patients extends Component
         $this->phone = $patient->phone ?? '';
         $this->email = $patient->email ?? '';
         $this->provider = $patient->provider ?? '';
-        $this->patientStatus = $patient->status;
         $this->bloodType = $patient->blood_type ?? '';
         $this->allergies = $patient->allergies ?? '';
         $this->medicalHistory = $patient->medical_history ?? '';
@@ -233,17 +284,27 @@ class Patients extends Component
         $this->address = $patient->address ?? '';
         $this->heightCm = $patient->height_cm !== null ? (string) $patient->height_cm : '';
         $this->weightKg = $patient->weight_kg !== null ? (string) $patient->weight_kg : '';
-        $this->bmi = $patient->bmi !== null ? (string) $patient->bmi : '';
+        $this->updateBmi();
+        if ($this->bmi === '' && $patient->bmi !== null) {
+            $this->bmi = (string) $patient->bmi;
+        }
         $this->bloodPressure = $patient->blood_pressure ?? '';
         $this->temperatureC = $patient->temperature_c !== null ? (string) $patient->temperature_c : '';
-        $this->pulseRate = $patient->pulse_rate !== null ? (string) $patient->pulse_rate : '';
-        $this->respiratoryRate = $patient->respiratory_rate !== null ? (string) $patient->respiratory_rate : '';
-        $this->oxygenSaturation = $patient->oxygen_saturation !== null ? (string) $patient->oxygen_saturation : '';
+        $this->identityType = $patient->identity?->identity_type ?? '';
+        $this->schoolId = $patient->identity?->school_id ?? '';
+        $this->employeeId = $patient->identity?->employee_id ?? '';
+        $this->program = $patient->identity?->program ?? '';
+        $this->yearLevel = $patient->identity?->year_level ?? '';
+        $this->department = $patient->identity?->department ?? '';
+        $this->position = $patient->identity?->position ?? '';
         $this->showForm = true;
     }
 
-    public function savePatient(): void
+    public function savePatient(SecurityEventRecorder $events): void
     {
+        $this->schoolId = strtoupper(trim($this->schoolId));
+        $this->employeeId = strtoupper(trim($this->employeeId));
+
         $validated = $this->validate([
             'patientNumber' => [
                 $this->editingPatientId === null ? 'nullable' : 'required',
@@ -252,9 +313,9 @@ class Patients extends Component
                 Rule::unique('patients', 'patient_number')->ignore($this->editingPatientId),
             ],
             'firstName' => ['required', 'string', 'max:100'],
-            'middleName' => [$this->editingPatientId === null ? 'required' : 'nullable', 'string', 'max:100'],
+            'middleName' => ['nullable', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
-            'dateOfBirth' => ['nullable', 'date', 'before_or_equal:today'],
+            'dateOfBirth' => ['nullable', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
             'genderInput' => ['nullable', Rule::in(['Female', 'Male', 'Other'])],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => [
@@ -263,8 +324,7 @@ class Patients extends Component
                 'max:255',
                 Rule::unique('patients', 'email')->ignore($this->editingPatientId),
             ],
-            'provider' => ['nullable', 'string', 'max:150'],
-            'patientStatus' => ['required', Rule::in(['active', 'inactive'])],
+            'provider' => ['nullable', 'string', 'max:150', Rule::in($this->providerOptions())],
             'bloodType' => ['nullable', Rule::in(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'])],
             'allergies' => ['nullable', 'string', 'max:5000'],
             'medicalHistory' => ['nullable', 'string', 'max:10000'],
@@ -275,16 +335,51 @@ class Patients extends Component
             'address' => ['nullable', 'string', 'max:255'],
             'heightCm' => ['nullable', 'numeric', 'min:30', 'max:250'],
             'weightKg' => ['nullable', 'numeric', 'min:1', 'max:500'],
-            'bmi' => ['nullable', 'numeric', 'min:5', 'max:100'],
             'bloodPressure' => ['nullable', 'string', 'max:20'],
             'temperatureC' => ['nullable', 'numeric', 'min:25', 'max:45'],
-            'pulseRate' => ['nullable', 'integer', 'min:20', 'max:300'],
-            'respiratoryRate' => ['nullable', 'integer', 'min:4', 'max:80'],
-            'oxygenSaturation' => ['nullable', 'numeric', 'min:50', 'max:100'],
+            'identityType' => ['nullable', Rule::in(['student', 'employee'])],
+            'schoolId' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::requiredIf($this->identityType === 'student'),
+                Rule::prohibitedIf($this->identityType !== 'student'),
+            ],
+            'employeeId' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::requiredIf($this->identityType === 'employee'),
+                Rule::prohibitedIf($this->identityType !== 'employee'),
+            ],
+            'program' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::prohibitedIf($this->identityType !== 'student'),
+            ],
+            'yearLevel' => [
+                'nullable',
+                Rule::requiredIf($this->identityType === 'student'),
+                Rule::prohibitedIf($this->identityType !== 'student'),
+                Rule::in(User::STUDENT_YEAR_LEVELS),
+            ],
+            'department' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::prohibitedIf($this->identityType !== 'employee'),
+            ],
+            'position' => [
+                'nullable',
+                'string',
+                'max:150',
+                Rule::prohibitedIf($this->identityType !== 'employee'),
+            ],
         ]);
 
         $firstName = trim($validated['firstName']);
-        $middleName = trim($validated['middleName'] ?? '');
+        $middleName = filled($validated['middleName'] ?? null) ? trim($validated['middleName']) : null;
         $lastName = trim($validated['lastName']);
 
         if ($validated['dateOfBirth'] !== null && $validated['dateOfBirth'] !== '') {
@@ -296,7 +391,7 @@ class Patients extends Component
 
             if ($matchingPatient !== null) {
                 $this->addError(
-                    'middleName',
+                    'firstName',
                     "A patient with this name and date of birth already has record {$matchingPatient->patient_number}. Review that record instead of creating a duplicate.",
                 );
 
@@ -313,7 +408,6 @@ class Patients extends Component
             'phone' => $validated['phone'] ?: null,
             'email' => $validated['email'] ?: null,
             'provider' => $validated['provider'] ?: null,
-            'status' => $validated['patientStatus'],
             'blood_type' => $validated['bloodType'] ?: null,
             'allergies' => $validated['allergies'] ?: null,
             'medical_history' => $validated['medicalHistory'] ?: null,
@@ -324,32 +418,63 @@ class Patients extends Component
             'address' => $validated['address'] ?: null,
             'height_cm' => $validated['heightCm'] !== null && $validated['heightCm'] !== '' ? $validated['heightCm'] : null,
             'weight_kg' => $validated['weightKg'] !== null && $validated['weightKg'] !== '' ? $validated['weightKg'] : null,
-            'bmi' => $validated['bmi'] !== null && $validated['bmi'] !== '' ? $validated['bmi'] : null,
+            'bmi' => $this->calculateBmi($validated['heightCm'], $validated['weightKg']),
             'blood_pressure' => $validated['bloodPressure'] ?: null,
             'temperature_c' => $validated['temperatureC'] !== null && $validated['temperatureC'] !== '' ? $validated['temperatureC'] : null,
-            'pulse_rate' => $validated['pulseRate'] !== null && $validated['pulseRate'] !== '' ? $validated['pulseRate'] : null,
-            'respiratory_rate' => $validated['respiratoryRate'] !== null && $validated['respiratoryRate'] !== '' ? $validated['respiratoryRate'] : null,
-            'oxygen_saturation' => $validated['oxygenSaturation'] !== null && $validated['oxygenSaturation'] !== '' ? $validated['oxygenSaturation'] : null,
         ];
 
-        if ($this->editingPatientId === null) {
-            $patient = Patient::create([
-                'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
-                ...$attributes,
-            ]);
+        $isCreating = $this->editingPatientId === null;
+        $result = DB::transaction(function () use ($attributes, $validated, $events, $isCreating): array {
+            if ($this->editingPatientId === null) {
+                $patient = Patient::create([
+                    'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
+                    ...$attributes,
+                ]);
+            } else {
+                $attributes['patient_number'] = $validated['patientNumber'];
+                $patient = Patient::query()->lockForUpdate()->findOrFail($this->editingPatientId);
 
-            $this->selectedPatientId = $patient->id;
-            session()->flash('status', "Patient {$patient->patient_number} was created.");
-        } else {
-            $attributes['patient_number'] = $validated['patientNumber'];
-            $patient = Patient::findOrFail($this->editingPatientId);
-            $patient->update($attributes);
-            $this->selectedPatientId = $patient->id;
+                if (
+                    $attributes['bmi'] === null
+                    && $attributes['height_cm'] === null
+                    && $attributes['weight_kg'] === null
+                    && $patient->height_cm === null
+                    && $patient->weight_kg === null
+                ) {
+                    $attributes['bmi'] = $patient->bmi;
+                }
 
-            session()->flash('status', 'Patient details were updated.');
-        }
+                $patient->update($attributes);
+            }
 
-        PatientCheckIn::linkPendingDuplicates($patient);
+            $identityLinkStatus = $this->linkPatientIdentity($patient, $validated);
+            PatientCheckIn::linkPendingDuplicates($patient);
+            $events->record(
+                $isCreating ? SecurityEvent::PATIENT_CREATED : SecurityEvent::PATIENT_UPDATED,
+                actor: auth()->user(),
+                subject: (string) $patient->id,
+                metadata: ['source' => 'patient_records'],
+            );
+
+            return [
+                'patient' => $patient,
+                'identityLinkStatus' => $identityLinkStatus,
+            ];
+        });
+        $patient = $result['patient'];
+        $identityLinkStatus = $result['identityLinkStatus'];
+
+        $this->selectedPatientId = $patient->id;
+        session()->flash(
+            'status',
+            ($this->editingPatientId === null
+                ? "Patient {$patient->patient_number} was created."
+                : 'Patient details were updated.').match ($identityLinkStatus) {
+                    'pending' => ' The identity is not yet verified and remains unlinked. Verify it in the identity tracker, then edit this patient to link the records.',
+                    'conflict' => ' The exact identifier is already linked to another patient; no link was made and the records were not merged.',
+                    default => '',
+                },
+        );
 
         $this->resetForm();
         $this->resetPage();
@@ -423,7 +548,49 @@ class Patients extends Component
             'filteredPatients' => $patients,
             'selectedPatient' => $selectedPatient,
             'showDeleted' => $this->showDeleted,
+            'providerOptions' => $this->providerOptions(),
+            'yearLevels' => User::STUDENT_YEAR_LEVELS,
         ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function providerOptions(): array
+    {
+        $providerNames = User::query()
+            ->where('role', User::ROLE_CLINIC_STAFF)
+            ->where('approval_status', User::APPROVAL_APPROVED)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+
+        if ($this->editingPatientId !== null) {
+            $existingProvider = Patient::query()->whereKey($this->editingPatientId)->value('provider');
+
+            if (is_string($existingProvider) && $existingProvider !== '' && ! in_array($existingProvider, $providerNames, true)) {
+                array_unshift($providerNames, $existingProvider);
+            }
+        }
+
+        return array_values(array_unique($providerNames));
+    }
+
+    private function calculateBmi(mixed $heightCm, mixed $weightKg): ?string
+    {
+        if (! is_numeric($heightCm) || ! is_numeric($weightKg) || (float) $heightCm <= 0) {
+            return null;
+        }
+
+        $heightMeters = (float) $heightCm / 100;
+
+        return number_format((float) $weightKg / ($heightMeters * $heightMeters), 2, '.', '');
+    }
+
+    private function updateBmi(): void
+    {
+        $this->bmi = $this->calculateBmi($this->heightCm, $this->weightKg) ?? '';
     }
 
     private function patientQuery(): Builder
@@ -444,11 +611,107 @@ class Patients extends Component
                         ->orWhere('first_name', 'like', $search)
                         ->orWhere('middle_name', 'like', $search)
                         ->orWhere('last_name', 'like', $search)
-                        ->orWhere('phone', 'like', $search);
+                        ->orWhere('phone', 'like', $search)
+                        ->orWhereHas('identity', function (Builder $query) use ($search): void {
+                            $query->where('school_id', 'like', $search)
+                                ->orWhere('employee_id', 'like', $search);
+                        });
                 });
             })
+            ->with('identity')
             ->orderBy('last_name')
             ->orderBy('first_name');
+    }
+
+    /**
+     * @param  array{
+     *     identityType: ?string,
+     *     schoolId: ?string,
+     *     employeeId: ?string,
+     *     firstName: string,
+     *     middleName: ?string,
+     *     lastName: string,
+     *     dateOfBirth: ?string,
+     *     program: ?string,
+     *     yearLevel: ?string,
+     *     department: ?string,
+     *     position: ?string
+     * }  $validated
+     */
+    private function linkPatientIdentity(Patient $patient, array $validated): string
+    {
+        $currentIdentity = PatientIdentity::query()
+            ->where('patient_id', $patient->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (! in_array($validated['identityType'], ['student', 'employee'], true)) {
+            if ($currentIdentity !== null) {
+                throw ValidationException::withMessages([
+                    'identityType' => 'This patient has a linked identity. Keep its type selected to preserve the exact-identifier link.',
+                ]);
+            }
+
+            return 'none';
+        }
+
+        $identifierField = $validated['identityType'] === 'student' ? 'school_id' : 'employee_id';
+        $formIdentifierField = $validated['identityType'] === 'student' ? 'schoolId' : 'employeeId';
+        $matchingIdentity = PatientIdentity::query()
+            ->where('identity_type', $validated['identityType'])
+            ->where($identifierField, $validated[$formIdentifierField])
+            ->lockForUpdate()
+            ->first();
+
+        if ($currentIdentity !== null && $currentIdentity->id !== $matchingIdentity?->id) {
+            throw ValidationException::withMessages([
+                'identityType' => 'This patient already has a linked identity. Update that identity record instead of changing its link here.',
+            ]);
+        }
+
+        if ($matchingIdentity?->patient_id !== null && $matchingIdentity->patient_id !== $patient->id) {
+            return 'conflict';
+        }
+
+        $isNewIdentity = $matchingIdentity === null;
+
+        if ($matchingIdentity === null) {
+            $matchingIdentity = new PatientIdentity([
+                'identity_type' => $validated['identityType'],
+                'school_id' => $validated['identityType'] === 'student' ? $validated['schoolId'] : null,
+                'employee_id' => $validated['identityType'] === 'employee' ? $validated['employeeId'] : null,
+                'first_name' => $patient->first_name,
+                'middle_name' => $patient->middle_name,
+                'last_name' => $patient->last_name,
+                'date_of_birth' => $patient->date_of_birth?->toDateString(),
+                'program' => filled($validated['program']) ? trim($validated['program']) : null,
+                'year_level' => $validated['yearLevel'],
+                'department' => filled($validated['department']) ? trim($validated['department']) : null,
+                'position' => filled($validated['position']) ? trim($validated['position']) : null,
+            ]);
+        }
+
+        if ($matchingIdentity->identity_verified_at === null) {
+            if ($matchingIdentity->patient_id === $patient->id) {
+                return 'pending';
+            }
+
+            $matchingIdentity->forceFill([
+                'patient_id' => null,
+                'updated_by_user_id' => auth()->id(),
+                ...($isNewIdentity ? ['created_by_user_id' => auth()->id()] : []),
+            ])->save();
+
+            return 'pending';
+        }
+
+        $matchingIdentity->forceFill([
+            'patient_id' => $patient->id,
+            'updated_by_user_id' => auth()->id(),
+            ...($isNewIdentity ? ['created_by_user_id' => auth()->id()] : []),
+        ])->save();
+
+        return 'linked';
     }
 
     private function resetForm(): void
@@ -477,11 +740,14 @@ class Patients extends Component
             'bmi',
             'bloodPressure',
             'temperatureC',
-            'pulseRate',
-            'respiratoryRate',
-            'oxygenSaturation',
+            'identityType',
+            'schoolId',
+            'employeeId',
+            'program',
+            'yearLevel',
+            'department',
+            'position',
         );
-        $this->patientStatus = 'active';
         $this->showForm = false;
         $this->resetValidation();
     }

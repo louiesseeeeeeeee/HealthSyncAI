@@ -9,7 +9,12 @@
                 <h2>EHR Profile</h2>
                 <p>{{ $profilePatient->patient_number }} · {{ $profilePatient->full_name }}</p>
             </div>
-            <a class="small-outline-button" href="{{ route('patients') }}">Back to Patients</a>
+            <div class="flex flex-wrap gap-2">
+                @if ($profilePatient->identity?->identity_type === 'student' && $profilePatient->identity->identity_verified_at)
+                    <a class="small-outline-button" href="{{ route('student-clinic-records', $profilePatient) }}">Student clinic records</a>
+                @endif
+                <a class="small-outline-button" href="{{ route('patients') }}">Back to Patients</a>
+            </div>
         </div>
 
         @if (session()->has('status'))
@@ -35,6 +40,7 @@
                 <p class="text-xs text-slate-500">Share this patient-specific link only with the patient.</p>
                 <div class="clinical-form-grid">
                     <div><strong>Date of birth</strong><p>{{ $profilePatient->date_of_birth?->format('M j, Y') ?? 'Not recorded' }}</p></div>
+                    <div><strong>Student / employee ID</strong><p>{{ $profilePatient->identity?->school_id ?: ($profilePatient->identity?->employee_id ?: 'Not linked') }}</p></div>
                     <div><strong>Gender</strong><p>{{ $profilePatient->gender ?? 'Not recorded' }}</p></div>
                     <div><strong>Contact</strong><p>{{ $profilePatient->phone ?? 'Not recorded' }}{{ $profilePatient->email ? ' · '.$profilePatient->email : '' }}</p></div>
                     <div><strong>Address</strong><p>{{ $profilePatient->address ?? 'Not recorded' }}</p></div>
@@ -44,6 +50,7 @@
                     <div><strong>Family history</strong><p>{{ $profilePatient->family_history ?? 'Not recorded' }}</p></div>
                     <div><strong>Emergency contact</strong><p>{{ $profilePatient->emergency_contact_name ?? 'Not recorded' }}{{ $profilePatient->emergency_contact_relationship ? ' · '.$profilePatient->emergency_contact_relationship : '' }}</p></div>
                     <div><strong>Emergency phone</strong><p>{{ $profilePatient->emergency_contact_phone ?? 'Not recorded' }}</p></div>
+                    <div class="clinical-form-wide"><strong>Remarks</strong><p class="whitespace-pre-line break-words">{{ $profilePatient->remarks ?: 'No remarks recorded' }}</p></div>
                     <div><strong>Height</strong><p>{{ $profilePatient->height_cm !== null ? $profilePatient->height_cm.' cm' : 'Not recorded' }}</p></div>
                     <div><strong>Weight</strong><p>{{ $profilePatient->weight_kg !== null ? $profilePatient->weight_kg.' kg' : 'Not recorded' }}</p></div>
                     <div><strong>BMI</strong><p>{{ $profilePatient->bmi ?? 'Not recorded' }}</p></div>
@@ -59,6 +66,63 @@
         <section class="directory-panel">
             <div class="panel-heading">
                 <div>
+                    <strong>Patient referrals</strong>
+                    <small>Record and review referrals connected to this patient.</small>
+                </div>
+                <span class="record-count">{{ $profilePatient->referrals->count() }} records</span>
+            </div>
+            <form class="clinical-form" wire:submit="recordReferral">
+                <div class="clinical-form-grid">
+                    <label>Referred to
+                        <input type="text" wire:model="referralDestination" maxlength="150" required>
+                        @error('referralDestination') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label>Specialty
+                        <input type="text" wire:model="referralSpecialty" maxlength="150">
+                        @error('referralSpecialty') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label>Date referred
+                        <input type="date" wire:model="referralDate" required>
+                        @error('referralDate') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label class="clinical-form-wide">Reason
+                        <textarea wire:model="referralReason" rows="2" maxlength="5000"></textarea>
+                        @error('referralReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label class="clinical-form-wide">Notes
+                        <textarea wire:model="referralNotes" rows="2" maxlength="5000"></textarea>
+                        @error('referralNotes') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                </div>
+                <div class="clinical-form-actions">
+                    <button class="primary-button" type="submit">Add referral</button>
+                </div>
+            </form>
+            <div class="clinical-form">
+                @forelse ($profilePatient->referrals as $referral)
+                    <article wire:key="referral-{{ $referral->id }}" class="rounded-xl border border-slate-200 p-4">
+                        <strong>{{ $referral->referred_to }}</strong>
+                        {{ $referral->specialty ? ' · '.$referral->specialty : '' }}
+                        <p>{{ $referral->referred_at->format('M j, Y') }} · {{ ucfirst($referral->status) }}</p>
+                        @if ($referral->reason)
+                            <p>{{ $referral->reason }}</p>
+                        @endif
+                        @if ($referral->notes)
+                            <p>{{ $referral->notes }}</p>
+                        @endif
+                        @if ($referral->recordedBy)
+                            <small>Recorded by {{ $referral->recordedBy->name }}</small>
+                        @endif
+                    </article>
+                @empty
+                    <p>No referral records yet.</p>
+                @endforelse
+            </div>
+        </section>
+
+        <section class="directory-panel">
+            <div class="panel-heading">
+                <div>
                     <strong>Vaccination records</strong>
                     <small>Add and review vaccination records linked to this patient.</small>
                 </div>
@@ -66,6 +130,36 @@
             </div>
             <form class="clinical-form" wire:submit="recordVaccination">
                 <div class="clinical-form-grid">
+                    <label>Vaccine category
+                        <select wire:model.live="vaccineCategory" required>
+                            <option value="">Select a category</option>
+                            @foreach ($vaccineCategories as $vaccineCategoryOption)
+                                <option value="{{ $vaccineCategoryOption }}">{{ $vaccineCategoryOption }}</option>
+                            @endforeach
+                        </select>
+                        @error('vaccineCategory') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    @if ($vaccineCategory === 'COVID-19')
+                        <label>COVID-19 brand
+                            <select wire:model="vaccineCovidBrand" required>
+                                <option value="">Select a brand</option>
+                                @foreach ($covidBrands as $covidBrandOption)
+                                    <option value="{{ $covidBrandOption }}">{{ $covidBrandOption }}</option>
+                                @endforeach
+                            </select>
+                            @error('vaccineCovidBrand') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                    @elseif ($vaccineCategory === 'Other')
+                        <label>Other vaccine type
+                            <select wire:model="vaccineOtherType" required>
+                                <option value="">Select a vaccine type</option>
+                                @foreach ($otherVaccineTypes as $otherVaccineTypeOption)
+                                    <option value="{{ $otherVaccineTypeOption }}">{{ $otherVaccineTypeOption }}</option>
+                                @endforeach
+                            </select>
+                            @error('vaccineOtherType') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                    @endif
                     <label>Vaccine
                         <input type="text" wire:model="vaccineName" maxlength="150" required>
                         @error('vaccineName') <small class="clinical-error">{{ $message }}</small> @enderror
@@ -78,10 +172,9 @@
                         <input type="date" wire:model="vaccineAdministeredAt" required>
                         @error('vaccineAdministeredAt') <small class="clinical-error">{{ $message }}</small> @enderror
                     </label>
-                    <label>Administered by
-                        <input type="text" wire:model="vaccineAdministeredBy" maxlength="150">
-                        @error('vaccineAdministeredBy') <small class="clinical-error">{{ $message }}</small> @enderror
-                    </label>
+                    <div class="flex items-end text-sm text-slate-600">
+                        Administered by <strong class="ml-1">{{ auth()->user()->name }}</strong>
+                    </div>
                     <label>Lot number
                         <input type="text" wire:model="vaccineLotNumber" maxlength="100">
                         @error('vaccineLotNumber') <small class="clinical-error">{{ $message }}</small> @enderror
@@ -99,6 +192,9 @@
                 @forelse ($profilePatient->vaccinations as $vaccination)
                     <p wire:key="vaccination-{{ $vaccination->id }}">
                         <strong>{{ $vaccination->vaccine_name }}</strong>
+                        {{ $vaccination->vaccine_category ? ' · '.$vaccination->vaccine_category : '' }}
+                        {{ $vaccination->covid_brand ? ' · '.$vaccination->covid_brand : '' }}
+                        {{ $vaccination->other_vaccine_type ? ' · '.$vaccination->other_vaccine_type : '' }}
                         {{ $vaccination->dose ? ' · '.$vaccination->dose : '' }}
                         · {{ $vaccination->administered_at->format('M j, Y') }}
                         {{ $vaccination->administered_by ? ' · '.$vaccination->administered_by : '' }}

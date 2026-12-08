@@ -25,7 +25,7 @@
         <div class="date-navigation">
             <div>
                 <small>SELECTED DATE</small>
-                <strong>{{ \Carbon\Carbon::parse($selectedDate)->format('l, F d, Y') }}</strong>
+                <strong>{{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'l, F d, Y') }}</strong>
             </div>
             <div class="date-buttons">
                 <button type="button" wire:click="previousDay" aria-label="Previous day">‹</button>
@@ -39,6 +39,47 @@
             <div class="appointment-stat"><span class="stat-icon pending-icon">♧</span><div><small>Pending</small><strong>{{ $pendingCount }}</strong></div></div>
             <div class="appointment-stat"><span class="stat-icon completed-icon">▦</span><div><small>Completed</small><strong>{{ $completedCount }}</strong></div></div>
         </div>
+
+        <section class="directory-panel appointment-slot-panel">
+            <div class="panel-heading">
+                <div>
+                    <strong>Appointment time availability</strong>
+                    <small>Hourly capacity for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}. Pending patient requests count as reserved.</small>
+                </div>
+            </div>
+            @if ($dailySlots === [])
+                <p class="empty-state">No appointment slots are offered on this date.</p>
+            @else
+                <div class="appointment-slot-grid">
+                    @foreach ($dailySlots as $slot)
+                        <article @class([
+                            'appointment-time-slot',
+                            'is-full' => $slot['remaining'] === 0,
+                            'is-past' => $slot['past'],
+                        ]) wire:key="appointment-slot-{{ $selectedDate }}-{{ $slot['time'] }}">
+                            <div class="appointment-time-slot-heading">
+                                <strong>{{ $slot['label'] }}</strong>
+                                @if ($slot['past'])
+                                    <span class="appointment-slot-badge">Past</span>
+                                @elseif ($slot['remaining'] === 0)
+                                    <span class="appointment-slot-badge">Full</span>
+                                @else
+                                    <span class="appointment-slot-badge">{{ $slot['remaining'] }} open</span>
+                                @endif
+                            </div>
+                            <p>{{ $slot['reserved'] }} of {{ $slot['capacity'] }} places reserved this hour</p>
+                            @if ($slot['available'])
+                                <button
+                                    class="small-outline-button"
+                                    type="button"
+                                    wire:click="scheduleWalkInAt('{{ $selectedDate }} {{ $slot['time'] }}')"
+                                >Add walk-in</button>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+            @endif
+        </section>
 
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">
@@ -69,12 +110,22 @@
                             <input type="text" wire:model="provider" required maxlength="150">
                             @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
+                        <label>Assigned physician (optional)
+                            <select wire:model="physicianUserId">
+                                <option value="">Not assigned</option>
+                                @foreach ($physicians as $physician)
+                                    <option value="{{ $physician->id }}">{{ $physician->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('physicianUserId') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
                         <label>Appointment type
                             <select wire:model="appointmentType" required>
                                 <option value="General Medical">General Medical</option>
                                 <option value="General Consultation">General Consultation</option>
                                 <option value="Follow-up">Follow-up</option>
                                 <option value="Laboratory Review">Laboratory Review</option>
+                                <option value="Walk-in Consultation">Walk-in Consultation</option>
                                 <option value="Other">Other</option>
                             </select>
                             @error('appointmentType') <small class="clinical-error">{{ $message }}</small> @enderror
@@ -89,6 +140,12 @@
                                 <option value="cancelled">Cancelled</option>
                             </select>
                         </label>
+                        @if ($status === 'cancelled')
+                            <label class="clinical-form-wide">Cancellation reason (optional)
+                                <textarea wire:model="cancellationReason" rows="2" maxlength="1000"></textarea>
+                                @error('cancellationReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                            </label>
+                        @endif
                         <label class="clinical-form-wide">Notes
                             <textarea wire:model="notes" rows="2" maxlength="5000"></textarea>
                             @error('notes') <small class="clinical-error">{{ $message }}</small> @enderror
@@ -117,7 +174,7 @@
 
         <section class="directory-panel">
             <div class="panel-heading">
-                <div><strong>{{ $viewMode === 'list' ? 'Appointments' : 'Appointment Calendar' }}</strong><small>Patient-linked visits for {{ \Carbon\Carbon::parse($selectedDate)->format('F d, Y') }}</small></div>
+                <div><strong>{{ $viewMode === 'list' ? 'Appointments' : 'Appointment Calendar' }}</strong><small>Patient-linked visits for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}</small></div>
                 <span class="record-count">{{ $appointments->total() }} appointments</span>
             </div>
 
@@ -133,16 +190,57 @@
                                         <br><small>{{ $appointment->appointment_code }}</small>
                                     </td>
                                     <td><a href="{{ route('patients') }}">{{ $appointment->patient->patient_number }} — {{ $appointment->patient->full_name }}</a></td>
-                                    <td>{{ $appointment->provider }}</td>
+                                    <td>
+                                        {{ $appointment->provider }}
+                                        @if ($appointment->physician)
+                                            <small class="block text-slate-500">Assigned: {{ $appointment->physician->name }}</small>
+                                        @endif
+                                    </td>
                                     <td>{{ $appointment->appointment_type }}</td>
-                                    <td><span class="status-pill {{ $appointment->status }}-status">{{ str($appointment->status)->replace('_', ' ')->title() }}</span></td>
+                                    <td>
+                                        <span class="status-pill {{ $appointment->status }}-status">{{ str($appointment->status)->replace('_', ' ')->title() }}</span>
+                                        @if ($appointment->reschedule_histories_count > 0)
+                                            <small class="mt-1 block font-semibold text-amber-700">Rescheduled</small>
+                                        @endif
+                                        @if ($appointment->cancellation_histories_count > 0)
+                                            <details class="mt-1 text-xs">
+                                                <summary class="cursor-pointer font-semibold text-slate-600">Cancellation history</summary>
+                                                @foreach ($appointment->cancellationHistories as $history)
+                                                    <p class="mt-1">
+                                                        {{ \App\Support\ClinicTime::formatAppointment($history->previous_scheduled_at, 'M j, Y g:i A') }}
+                                                        cancelled {{ \App\Support\ClinicTime::formatSystemTimestamp($history->cancelled_at, 'M j, Y g:i A') }}
+                                                        · {{ $history->source }}
+                                                        @if ($history->cancelledBy)
+                                                            by {{ $history->cancelledBy->name }}
+                                                        @endif
+                                                        @if ($history->reason)
+                                                            · {{ $history->reason }}
+                                                        @endif
+                                                    </p>
+                                                @endforeach
+                                            </details>
+                                        @endif
+                                    </td>
                                     <td>
                                         <a href="{{ route('medical-records', ['patient' => $appointment->patient_id]) }}">Records ({{ $appointment->medical_records_count }})</a>
                                     </td>
                                     <td>
                                         <button class="small-outline-button" type="button" wire:click="editAppointment({{ $appointment->id }})">Edit</button>
                                         @if ($appointment->status !== 'cancelled')
-                                            <button class="small-outline-button destructive-action" type="button" wire:click="cancelAppointment({{ $appointment->id }})">Cancel</button>
+                                            @if ($cancellingAppointmentId === $appointment->id)
+                                                <form class="mt-2 min-w-48 space-y-2" wire:submit="cancelAppointment({{ $appointment->id }})">
+                                                    <label class="block text-xs">Reason (optional)
+                                                        <textarea wire:model="cancellationReason" rows="2" maxlength="1000" class="w-full rounded border-slate-300 text-xs"></textarea>
+                                                    </label>
+                                                    @error('cancellationReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                                                    <div class="flex flex-wrap gap-2">
+                                                        <button class="small-outline-button destructive-action" type="submit">Confirm cancel</button>
+                                                        <button class="small-outline-button" type="button" wire:click="cancelCancellationRequest">Keep</button>
+                                                    </div>
+                                                </form>
+                                            @else
+                                                <button class="small-outline-button destructive-action" type="button" wire:click="requestCancellation({{ $appointment->id }})">Cancel</button>
+                                            @endif
                                         @endif
                                     </td>
                                 </tr>
@@ -162,6 +260,27 @@
                                 <small>{{ $appointment->appointment_type }} · {{ $appointment->provider }}</small>
                             </div>
                             <span class="status-pill {{ $appointment->status }}-status">{{ str($appointment->status)->replace('_', ' ')->title() }}</span>
+                            @if ($appointment->reschedule_histories_count > 0)
+                                <small class="font-semibold text-amber-700">Rescheduled</small>
+                            @endif
+                            @if ($appointment->cancellation_histories_count > 0)
+                                <details class="text-xs">
+                                    <summary class="cursor-pointer font-semibold text-slate-600">Cancellation history</summary>
+                                    @foreach ($appointment->cancellationHistories as $history)
+                                        <p class="mt-1">
+                                            {{ \App\Support\ClinicTime::formatAppointment($history->previous_scheduled_at, 'M j, Y g:i A') }}
+                                            cancelled {{ \App\Support\ClinicTime::formatSystemTimestamp($history->cancelled_at, 'M j, Y g:i A') }}
+                                            · {{ $history->source }}
+                                            @if ($history->cancelledBy)
+                                                by {{ $history->cancelledBy->name }}
+                                            @endif
+                                            @if ($history->reason)
+                                                · {{ $history->reason }}
+                                            @endif
+                                        </p>
+                                    @endforeach
+                                </details>
+                            @endif
                             <button class="small-outline-button" type="button" wire:click="editAppointment({{ $appointment->id }})">Edit</button>
                         </div>
                     @empty

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Appointment;
 use App\Models\CheckIn;
+use App\Support\ClinicTime;
 use Illuminate\Support\Carbon;
 
 class WaitingTimePredictor
@@ -22,13 +23,19 @@ class WaitingTimePredictor
     public function registrationFeatures(Carbon $registeredAt, string $checkInDate): array
     {
         return [
-            'appointments_due_at_registration' => min(65535, Appointment::query()
-                ->whereDate('scheduled_at', $checkInDate)
-                ->where('scheduled_at', '<=', $registeredAt)
+            'appointments_due_at_registration' => min(65535, ClinicTime::whereBusinessDate(
+                Appointment::query(),
+                'scheduled_at',
+                $checkInDate,
+            )
+                ->where('scheduled_at', '<=', ClinicTime::formatAppointment($registeredAt, 'Y-m-d H:i:s'))
                 ->whereIn('status', ['pending', 'scheduled'])
                 ->count()),
-            'consultations_in_progress_at_registration' => min(65535, CheckIn::query()
-                ->whereDate('check_in_date', $checkInDate)
+            'consultations_in_progress_at_registration' => min(65535, ClinicTime::whereBusinessDate(
+                CheckIn::query(),
+                'check_in_date',
+                $checkInDate,
+            )
                 ->where('status', 'in_consultation')
                 ->count()),
         ];
@@ -111,6 +118,22 @@ class WaitingTimePredictor
         return $prediction;
     }
 
+    public function peopleAhead(CheckIn $checkIn): int
+    {
+        if ($checkIn->queue_number === null || $checkIn->check_in_date === null) {
+            return 0;
+        }
+
+        return ClinicTime::whereBusinessDate(
+            CheckIn::query(),
+            'check_in_date',
+            $checkIn->check_in_date->toDateString(),
+        )
+            ->where('queue_number', '<', $checkIn->queue_number)
+            ->whereIn('status', ['registered', 'in_consultation'])
+            ->count();
+    }
+
     /**
      * @return array{
      *   is_trained: bool,
@@ -156,7 +179,7 @@ class WaitingTimePredictor
             ->whereNotNull('called_at')
             ->whereNotNull('queue_number')
             ->where('queue_number', '>', 0)
-            ->whereDate('check_in_date', '>=', now()->subDays(self::TRAINING_WINDOW_DAYS)->toDateString())
+            ->whereDate('check_in_date', '>=', ClinicTime::today()->subDays(self::TRAINING_WINDOW_DAYS)->toDateString())
             ->orderByDesc('called_at')
             ->orderByDesc('id')
             ->limit(2000)

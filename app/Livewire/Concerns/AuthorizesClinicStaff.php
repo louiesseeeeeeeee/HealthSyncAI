@@ -8,6 +8,9 @@ trait AuthorizesClinicStaff
     {
         $user = auth()->user();
 
-        abort_unless($user?->hasWorkspaceAccess() && $user->isClinicStaff(), 403);
+        abort_unless(
+            $user?->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin()),
+            403,
+        );
     }
 }

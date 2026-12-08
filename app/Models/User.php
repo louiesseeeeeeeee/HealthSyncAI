@@ -2,22 +2,44 @@
 
 namespace App\Models;
 
+use App\Notifications\StaffPasswordResetNotification;
 use Database\Factories\UserFactory;
+use Illuminate\Auth\MustVerifyEmail;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmailContract
 {
     public const ROLE_CLINIC_STAFF = 'clinic_staff';
 
     public const ROLE_ADMIN = 'admin';
 
+    public const ROLE_STUDENT = 'student';
+
+    public const ROLE_SUPER_ADMIN = 'super_admin';
+
+    public const ROLE_PHYSICIAN = 'physician';
+
     public const ROLE_DISABLED = 'disabled';
+
+    public const STUDENT_YEAR_LEVELS = [
+        'First',
+        'Second',
+        'Third',
+        'Fourth',
+        'Fifth',
+        'Higher',
+        'Graduate/Postgrad',
+    ];
 
     public const APPROVAL_PENDING = 'pending';
 
@@ -31,6 +53,7 @@ class User extends Authenticatable
     use HasFactory;
 
     use HasProfilePhoto;
+    use MustVerifyEmail;
     use Notifiable;
     use TwoFactorAuthenticatable;
 
@@ -49,6 +72,8 @@ class User extends Authenticatable
         'role',
         'approval_status',
         'is_active',
+        'school_id',
+        'year_level',
     ];
 
     /**
@@ -61,6 +86,9 @@ class User extends Authenticatable
         'remember_token',
         'two_factor_recovery_codes',
         'two_factor_secret',
+        'school_id',
+        'school_id_verified_at',
+        'school_id_verified_by_user_id',
     ];
 
     /**
@@ -104,6 +132,21 @@ class User extends Authenticatable
         return $this->role === self::ROLE_ADMIN;
     }
 
+    public function isStudent(): bool
+    {
+        return $this->role === self::ROLE_STUDENT;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === self::ROLE_SUPER_ADMIN;
+    }
+
+    public function isPhysician(): bool
+    {
+        return $this->role === self::ROLE_PHYSICIAN;
+    }
+
     public function hasWorkspaceAccess(): bool
     {
         return $this->is_active && $this->approval_status === self::APPROVAL_APPROVED;
@@ -114,8 +157,46 @@ class User extends Authenticatable
         return match ($this->role) {
             self::ROLE_CLINIC_STAFF => 'Clinic Staff',
             self::ROLE_ADMIN => 'Admin',
+            self::ROLE_STUDENT => 'Student',
+            self::ROLE_SUPER_ADMIN => 'Super Admin',
+            self::ROLE_PHYSICIAN => 'Physician',
             self::ROLE_DISABLED => 'Deactivated',
             default => 'Unassigned',
         };
+    }
+
+    public function appointmentRescheduleHistories(): HasMany
+    {
+        return $this->hasMany(AppointmentRescheduleHistory::class, 'rescheduled_by_user_id');
+    }
+
+    public function schoolIdVerifiedBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'school_id_verified_by_user_id');
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        if (! $this->isClinicStaff() && ! $this->isAdmin() && ! $this->isStudent() && ! $this->isSuperAdmin()) {
+            return;
+        }
+
+        $resetUrl = route('password.reset', [
+            'token' => $token,
+            'email' => $this->getEmailForPasswordReset(),
+        ]);
+
+        $this->notify(new StaffPasswordResetNotification(
+            token: $token,
+            resetUrl: $resetUrl,
+            idempotencyKey: 'password-reset-'.$this->id.'-'.hash('sha256', $token),
+        ));
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        if ($this->isSuperAdmin()) {
+            $this->notify(new VerifyEmail);
+        }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\PrescriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,8 @@ class Prescription extends Model
         'appointment_id',
         'prescribed_by_user_id',
         'medication',
+        'assessment',
+        'intervention',
         'strength',
         'dosage',
         'route',
@@ -30,7 +33,7 @@ class Prescription extends Model
     protected function casts(): array
     {
         return [
-            'issued_at' => 'datetime',
+            'issued_at' => ManilaDateTime::class,
         ];
     }
 

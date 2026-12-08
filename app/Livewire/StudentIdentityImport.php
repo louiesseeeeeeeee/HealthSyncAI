@@ -1,0 +1,253 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Livewire\Concerns\AuthorizesClinicStaff;
+use App\Models\PatientIdentity;
+use App\Models\SecurityEvent;
+use App\Models\User;
+use App\Services\SecurityEventRecorder;
+use App\Services\StudentIdentityImportParser;
+use App\Support\ClinicTime;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+
+class StudentIdentityImport extends Component
+{
+    use AuthorizesClinicStaff;
+    use WithFileUploads;
+
+    public ?TemporaryUploadedFile $upload = null;
+
+    /**
+     * @var list<array{
+     *   row_number: int,
+     *   school_id: string,
+     *   first_name: string,
+     *   middle_name: string,
+     *   last_name: string,
+     *   date_of_birth: string,
+     *   program: string,
+     *   year_level: string,
+     *   import_status?: string,
+     *   errors?: list<string>
+     * }>
+     */
+    public array $previewRows = [];
+
+    public function preview(StudentIdentityImportParser $parser): void
+    {
+        $validated = $this->validate([
+            'upload' => ['required', 'file', 'max:5120'],
+        ]);
+        $extension = strtolower($validated['upload']->getClientOriginalExtension());
+        $path = $validated['upload']->getRealPath();
+
+        if (! in_array($extension, ['csv', 'txt', 'xlsx'], true) || ! is_string($path)) {
+            $this->addError('upload', 'Upload a readable CSV, TXT, or XLSX file.');
+
+            return;
+        }
+
+        try {
+            $rows = $parser->parse(
+                $path,
+                $extension,
+            );
+        } catch (InvalidArgumentException $exception) {
+            $this->addError('upload', $exception->getMessage());
+
+            return;
+        }
+
+        if ($rows === []) {
+            $this->addError('upload', 'The file contains no student rows to import.');
+
+            return;
+        }
+
+        $this->previewRows = $this->classifyRows($rows);
+        $this->resetValidation('upload');
+    }
+
+    public function saveImport(SecurityEventRecorder $events): void
+    {
+        if ($this->previewRows === []) {
+            $this->addError('previewRows', 'Preview a file before confirming an import.');
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'previewRows' => ['required', 'array', 'max:500'],
+            'previewRows.*' => ['required', 'array'],
+            'previewRows.*.row_number' => ['nullable', 'integer', 'min:1'],
+            'previewRows.*.school_id' => ['nullable', 'string', 'max:50'],
+            'previewRows.*.first_name' => ['nullable', 'string', 'max:100'],
+            'previewRows.*.middle_name' => ['nullable', 'string', 'max:100'],
+            'previewRows.*.last_name' => ['nullable', 'string', 'max:100'],
+            'previewRows.*.date_of_birth' => ['nullable', 'string', 'max:50'],
+            'previewRows.*.program' => ['nullable', 'string', 'max:150'],
+            'previewRows.*.year_level' => ['nullable', 'string', 'max:50'],
+        ]);
+        $rows = array_map(fn (array $row): array => [
+            'row_number' => (int) ($row['row_number'] ?? 0),
+            'school_id' => strtoupper(trim((string) ($row['school_id'] ?? ''))),
+            'first_name' => trim((string) ($row['first_name'] ?? '')),
+            'middle_name' => trim((string) ($row['middle_name'] ?? '')),
+            'last_name' => trim((string) ($row['last_name'] ?? '')),
+            'date_of_birth' => trim((string) ($row['date_of_birth'] ?? '')),
+            'program' => trim((string) ($row['program'] ?? '')),
+            'year_level' => trim((string) ($row['year_level'] ?? '')),
+        ], $validated['previewRows']);
+        $classified = $this->classifyRows($rows);
+        $validRows = array_values(array_filter(
+            $classified,
+            fn (array $row): bool => $row['import_status'] === 'ready',
+        ));
+
+        if ($validRows === []) {
+            $this->previewRows = $classified;
+            $this->addError('previewRows', 'No new valid student identities are available to import.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($validRows, $classified, $events): void {
+            foreach ($validRows as $row) {
+                $identity = new PatientIdentity([
+                    'identity_type' => 'student',
+                    'school_id' => $row['school_id'],
+                    'first_name' => $row['first_name'],
+                    'middle_name' => $row['middle_name'] ?: null,
+                    'last_name' => $row['last_name'],
+                    'date_of_birth' => $row['date_of_birth'] ?: null,
+                    'program' => $row['program'] ?: null,
+                    'year_level' => $row['year_level'],
+                ]);
+                $identity->forceFill([
+                    'created_by_user_id' => auth()->id(),
+                    'updated_by_user_id' => auth()->id(),
+                ])->save();
+            }
+
+            $events->record(
+                SecurityEvent::STUDENT_IDENTITY_IMPORT_COMPLETED,
+                actor: auth()->user(),
+                metadata: [
+                    'rows_created' => count($validRows),
+                    'rows_skipped' => count($classified) - count($validRows),
+                ],
+            );
+        });
+
+        $created = count($validRows);
+        $skipped = count($classified) - $created;
+        $this->reset('upload', 'previewRows');
+        $this->resetValidation();
+        session()->flash(
+            'status',
+            "{$created} student identities were imported as unverified records. {$skipped} rows were skipped.",
+        );
+    }
+
+    public function discardPreview(): void
+    {
+        $this->reset('upload', 'previewRows');
+        $this->resetValidation();
+    }
+
+    public function render(): View
+    {
+        return view('livewire.student-identity-import', [
+            'yearLevels' => User::STUDENT_YEAR_LEVELS,
+        ]);
+    }
+
+    /**
+     * @param  list<array{
+     *   row_number: int,
+     *   school_id: string,
+     *   first_name: string,
+     *   middle_name: string,
+     *   last_name: string,
+     *   date_of_birth: string,
+     *   program: string,
+     *   year_level: string
+     * }>  $rows
+     * @return list<array{
+     *   row_number: int,
+     *   school_id: string,
+     *   first_name: string,
+     *   middle_name: string,
+     *   last_name: string,
+     *   date_of_birth: string,
+     *   program: string,
+     *   year_level: string,
+     *   import_status: string,
+     *   errors: list<string>
+     * }>
+     */
+    private function classifyRows(array $rows): array
+    {
+        $schoolIds = array_values(array_unique(array_filter(array_map(
+            fn (array $row): string => strtoupper(trim((string) ($row['school_id'] ?? ''))),
+            $rows,
+        ))));
+        $existingIds = PatientIdentity::query()
+            ->whereIn('school_id', $schoolIds)
+            ->pluck('school_id')
+            ->map(fn (string $schoolId): string => strtoupper(trim($schoolId)))
+            ->flip()
+            ->all();
+        $idCounts = array_count_values(array_filter(array_map(
+            fn (array $row): string => strtoupper(trim((string) ($row['school_id'] ?? ''))),
+            $rows,
+        )));
+        $classified = [];
+
+        foreach ($rows as $row) {
+            $row = [
+                'row_number' => (int) ($row['row_number'] ?? 0),
+                'school_id' => strtoupper(trim((string) ($row['school_id'] ?? ''))),
+                'first_name' => trim((string) ($row['first_name'] ?? '')),
+                'middle_name' => trim((string) ($row['middle_name'] ?? '')),
+                'last_name' => trim((string) ($row['last_name'] ?? '')),
+                'date_of_birth' => trim((string) ($row['date_of_birth'] ?? '')),
+                'program' => trim((string) ($row['program'] ?? '')),
+                'year_level' => trim((string) ($row['year_level'] ?? '')),
+            ];
+            $validator = Validator::make($row, [
+                'school_id' => ['required', 'string', 'max:50'],
+                'first_name' => ['required', 'string', 'max:100'],
+                'middle_name' => ['nullable', 'string', 'max:100'],
+                'last_name' => ['required', 'string', 'max:100'],
+                'date_of_birth' => ['nullable', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
+                'program' => ['nullable', 'string', 'max:150'],
+                'year_level' => ['required', Rule::in(User::STUDENT_YEAR_LEVELS)],
+            ]);
+            $errors = array_values($validator->errors()->all());
+            $schoolId = $row['school_id'];
+
+            if ($schoolId !== '' && ($idCounts[$schoolId] ?? 0) > 1) {
+                $errors[] = 'This school ID appears more than once in the file.';
+            } elseif ($schoolId !== '' && isset($existingIds[$schoolId])) {
+                $errors[] = 'This school ID already exists in the identity directory.';
+            }
+
+            $classified[] = [
+                ...$row,
+                'import_status' => $errors === [] ? 'ready' : 'skipped',
+                'errors' => $errors,
+            ];
+        }
+
+        return $classified;
+    }
+}

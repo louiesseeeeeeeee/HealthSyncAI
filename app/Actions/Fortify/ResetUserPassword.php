@@ -21,6 +21,12 @@ class ResetUserPassword implements ResetsUserPasswords
      */
     public function reset(User $user, array $input): void
     {
+        if (! $user->isClinicStaff() && ! $user->isAdmin() && ! $user->isStudent() && ! $user->isSuperAdmin()) {
+            throw ValidationException::withMessages([
+                'email' => 'Password resets are not available for this account.',
+            ]);
+        }
+
         Validator::make($input, [
             'password' => $this->passwordRules(),
         ])->validate();

@@ -3,13 +3,16 @@
 namespace App\Livewire;
 
 use App\Models\ProfileChangeRequest;
+use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Notifications\AccountDecisionNotification;
 use App\Notifications\AccountProfileChangeDecisionNotification;
+use App\Services\SecurityEventRecorder;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -33,6 +36,11 @@ class AdminUsers extends Component
 
     public string $email = '';
 
+    public string $schoolId = '';
+
+    public string $yearLevel = '';
+
+    #[Locked]
     public string $role = User::ROLE_CLINIC_STAFF;
 
     public function boot(): void
@@ -57,34 +65,36 @@ class AdminUsers extends Component
 
     public function editUser(int $userId): void
     {
-        $user = User::query()->findOrFail($userId);
+        $user = User::query()
+            ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+            ->findOrFail($userId);
         $this->editingUserId = $user->id;
         $this->firstName = $user->first_name ?? '';
         $this->middleName = $user->middle_name ?? '';
         $this->lastName = $user->last_name ?? '';
         $this->email = $user->email;
+        $this->schoolId = $user->school_id ?? '';
+        $this->yearLevel = $user->year_level ?? '';
         $this->role = $user->role;
     }
 
-    public function saveUser(): void
+    public function saveUser(SecurityEventRecorder $events): void
     {
-        $user = User::query()->findOrFail($this->editingUserId);
-
+        $user = User::query()
+            ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+            ->findOrFail($this->editingUserId);
         $validated = $this->validate([
             'firstName' => ['required', 'string', 'max:100'],
             'middleName' => ['nullable', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role' => ['required', Rule::in([
-                User::ROLE_CLINIC_STAFF,
-                User::ROLE_ADMIN,
-            ])],
+            'schoolId' => $user->isStudent()
+                ? ['required', 'string', 'max:100', Rule::unique('users', 'school_id')->ignore($user->id)]
+                : ['nullable', 'string', 'max:100'],
+            'yearLevel' => $user->isStudent()
+                ? ['required', Rule::in(User::STUDENT_YEAR_LEVELS)]
+                : ['nullable', 'string', 'max:100'],
         ]);
-        $roleChanged = $user->role !== $validated['role'];
-        $requiresReview = $roleChanged
-            && $validated['role'] === User::ROLE_CLINIC_STAFF
-            && ! $user->is($this->getCurrentUser());
-
         $attributes = [
             'first_name' => $validated['firstName'],
             'middle_name' => $validated['middleName'] ?: null,
@@ -92,24 +102,41 @@ class AdminUsers extends Component
             'name' => trim($validated['firstName'].' '.($validated['middleName'] ?? '').' '.$validated['lastName']),
             'email' => $validated['email'],
             'email_verified_at' => $validated['email'] !== $user->email ? null : $user->email_verified_at,
-            'role' => $validated['role'],
+            'role' => $user->role,
         ];
+        if ($user->isStudent()) {
+            $attributes['school_id'] = $validated['schoolId'];
+            $attributes['year_level'] = $validated['yearLevel'];
 
-        if ($requiresReview) {
-            $attributes['approval_status'] = User::APPROVAL_PENDING;
-            $attributes['is_active'] = false;
+            if ($validated['schoolId'] !== $user->school_id) {
+                $attributes['school_id_verified_at'] = null;
+                $attributes['school_id_verified_by_user_id'] = null;
+                if ($user->approval_status === User::APPROVAL_APPROVED) {
+                    $attributes['approval_status'] = User::APPROVAL_PENDING;
+                    $attributes['is_active'] = false;
+                }
+            }
         }
 
-        $user->forceFill($attributes)->save();
+        DB::transaction(function () use ($user, $attributes, $events): void {
+            $user->forceFill($attributes)->save();
+            $events->record(
+                SecurityEvent::PROFILE_UPDATED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['source' => 'admin'],
+            );
+        });
 
         session()->flash('status', 'Account details were updated.');
         $this->cancelEdit();
     }
 
-    public function approveProfileChange(int $requestId): void
+    public function approveProfileChange(int $requestId, SecurityEventRecorder $events): void
     {
         $changeRequest = ProfileChangeRequest::query()
             ->where('status', ProfileChangeRequest::STATUS_PENDING)
+            ->whereHas('user', fn ($query) => $query->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT]))
             ->findOrFail($requestId);
         $validator = Validator::make($changeRequest->changes, [
             'first_name' => ['sometimes', 'required', 'string', 'max:100'],
@@ -132,12 +159,15 @@ class AdminUsers extends Component
 
         $changes = $validator->validated();
 
-        DB::transaction(function () use ($changeRequest, $changes): void {
+        DB::transaction(function () use ($changeRequest, $changes, $events): void {
             $changeRequest = ProfileChangeRequest::query()
                 ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->whereHas('user', fn ($query) => $query->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT]))
                 ->lockForUpdate()
                 ->findOrFail($changeRequest->id);
-            $user = User::query()->findOrFail($changeRequest->user_id);
+            $user = User::query()
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+                ->findOrFail($changeRequest->user_id);
             $attributes = array_replace([
                 'first_name' => $user->first_name,
                 'middle_name' => $user->middle_name,
@@ -163,6 +193,12 @@ class AdminUsers extends Component
                 'reviewed_at' => now(),
                 'review_note' => null,
             ])->save();
+            $events->record(
+                SecurityEvent::PROFILE_UPDATED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['source' => 'admin'],
+            );
         });
 
         $changeRequest->user->notify(new AccountProfileChangeDecisionNotification(
@@ -172,14 +208,16 @@ class AdminUsers extends Component
         session()->flash('status', 'Profile changes approved and the user has been notified.');
     }
 
-    public function rejectProfileChange(int $requestId): void
+    public function rejectProfileChange(int $requestId, SecurityEventRecorder $events): void
     {
         $changeRequest = ProfileChangeRequest::query()
             ->where('status', ProfileChangeRequest::STATUS_PENDING)
+            ->whereHas('user', fn ($query) => $query->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT]))
             ->findOrFail($requestId);
-        DB::transaction(function () use ($changeRequest): void {
+        DB::transaction(function () use ($changeRequest, $events): void {
             $changeRequest = ProfileChangeRequest::query()
                 ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->whereHas('user', fn ($query) => $query->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT]))
                 ->lockForUpdate()
                 ->findOrFail($changeRequest->id);
             $changeRequest->forceFill([
@@ -187,6 +225,12 @@ class AdminUsers extends Component
                 'reviewed_by_user_id' => $this->getCurrentUser()->id,
                 'reviewed_at' => now(),
             ])->save();
+            $events->record(
+                SecurityEvent::PROFILE_UPDATED,
+                actor: $this->getCurrentUser(),
+                target: $changeRequest->user,
+                metadata: ['source' => 'admin'],
+            );
         });
 
         $changeRequest->user->notify(new AccountProfileChangeDecisionNotification(
@@ -196,57 +240,117 @@ class AdminUsers extends Component
         session()->flash('status', 'Profile changes rejected and the user has been notified.');
     }
 
-    public function acceptApplication(int $userId): void
+    public function acceptApplication(int $userId, SecurityEventRecorder $events): void
     {
-        $user = User::query()->findOrFail($userId);
-        abort_unless(
-            $user->role === User::ROLE_CLINIC_STAFF
-                && $user->approval_status === User::APPROVAL_PENDING,
-            422,
-        );
+        $user = DB::transaction(function () use ($userId, $events): User {
+            $user = User::query()
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+                ->where('approval_status', User::APPROVAL_PENDING)
+                ->lockForUpdate()
+                ->findOrFail($userId);
+            abort_if($user->isStudent() && $user->school_id_verified_at === null, 422);
 
-        $user->forceFill([
-            'approval_status' => User::APPROVAL_APPROVED,
-            'is_active' => true,
-        ])->save();
+            $user->forceFill([
+                'approval_status' => User::APPROVAL_APPROVED,
+                'is_active' => true,
+            ])->save();
+            $events->record(
+                SecurityEvent::APPLICATION_APPROVED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['source' => 'admin'],
+            );
+
+            return $user;
+        });
 
         $user->notify(new AccountDecisionNotification(
             'accepted',
             'Your HealthSyncAI application was accepted. Your approved workspace is now available.',
+            role: $user->roleLabel(),
         ));
         session()->flash('status', 'Application accepted and applicant notified.');
     }
 
-    public function rejectApplication(int $userId): void
+    public function rejectApplication(int $userId, SecurityEventRecorder $events): void
     {
-        $user = User::query()->findOrFail($userId);
-        abort_unless(
-            $user->role === User::ROLE_CLINIC_STAFF
-                && $user->approval_status === User::APPROVAL_PENDING,
-            422,
-        );
+        $user = DB::transaction(function () use ($userId, $events): User {
+            $user = User::query()
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+                ->where('approval_status', User::APPROVAL_PENDING)
+                ->lockForUpdate()
+                ->findOrFail($userId);
+            $user->forceFill([
+                'approval_status' => User::APPROVAL_REJECTED,
+                'is_active' => false,
+            ])->save();
+            $events->record(
+                SecurityEvent::APPLICATION_REJECTED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['source' => 'admin'],
+            );
 
-        $user->forceFill([
-            'approval_status' => User::APPROVAL_REJECTED,
-            'is_active' => false,
-        ])->save();
+            return $user;
+        });
 
         $user->notify(new AccountDecisionNotification(
             'rejected',
             'Your HealthSyncAI application was not accepted. Contact the clinic administrator if you believe this decision was made in error.',
+            role: $user->roleLabel(),
         ));
         session()->flash('status', 'Application rejected and applicant notified.');
     }
 
-    public function toggleAccount(int $userId): void
+    public function verifyStudentSchoolId(int $userId, SecurityEventRecorder $events): void
     {
-        $user = User::query()->findOrFail($userId);
-        abort_unless(! $user->is($this->getCurrentUser()), 403);
-        abort_unless($user->isClinicStaff(), 422);
-        abort_unless($user->approval_status === User::APPROVAL_APPROVED, 422);
+        $user = DB::transaction(function () use ($userId, $events): User {
+            $user = User::query()
+                ->where('role', User::ROLE_STUDENT)
+                ->where('approval_status', User::APPROVAL_PENDING)
+                ->lockForUpdate()
+                ->findOrFail($userId);
+            abort_unless(filled($user->school_id), 422);
 
-        $user->forceFill(['is_active' => ! $user->is_active])->save();
-        session()->flash('status', $user->is_active ? 'Account activated.' : 'Account deactivated.');
+            $user->forceFill([
+                'school_id_verified_at' => now(),
+                'school_id_verified_by_user_id' => $this->getCurrentUser()->id,
+            ])->save();
+            $events->record(
+                SecurityEvent::STUDENT_ID_REVIEWED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['source' => 'admin'],
+            );
+
+            return $user;
+        });
+        session()->flash('status', 'School ID review recorded. You can now approve or reject the application.');
+    }
+
+    public function toggleAccount(int $userId, SecurityEventRecorder $events): void
+    {
+        $isActive = DB::transaction(function () use ($userId, $events): bool {
+            $user = User::query()
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
+                ->lockForUpdate()
+                ->findOrFail($userId);
+            abort_unless(! $user->is($this->getCurrentUser()), 403);
+            abort_unless($user->approval_status === User::APPROVAL_APPROVED, 422);
+            abort_if($user->isStudent() && ! $user->is_active && $user->school_id_verified_at === null, 422);
+
+            $isActive = ! $user->is_active;
+            $user->forceFill(['is_active' => $isActive])->save();
+            $events->record(
+                $isActive ? SecurityEvent::ACCOUNT_ACTIVATED : SecurityEvent::ACCOUNT_DEACTIVATED,
+                actor: $this->getCurrentUser(),
+                target: $user,
+                metadata: ['is_active' => $isActive],
+            );
+
+            return $isActive;
+        });
+        session()->flash('status', $isActive ? 'Account activated and recorded.' : 'Account deactivated and recorded.');
     }
 
     public function cancelEdit(): void
@@ -257,6 +361,8 @@ class AdminUsers extends Component
             'middleName',
             'lastName',
             'email',
+            'schoolId',
+            'yearLevel',
         );
         $this->role = User::ROLE_CLINIC_STAFF;
         $this->resetValidation();
@@ -270,9 +376,12 @@ class AdminUsers extends Component
             'pendingProfileChanges' => ProfileChangeRequest::query()
                 ->with('user:id,name,email')
                 ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->whereHas('user', fn ($query) => $query->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT]))
                 ->orderBy('submitted_at')
                 ->paginate(10, pageName: 'profileChangesPage'),
             'accounts' => User::query()
+                ->with('schoolIdVerifiedBy:id,name')
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
                 ->when($this->roleFilter !== '', fn ($query) => $query->where('role', $this->roleFilter))
                 ->when($this->statusFilter !== '', function ($query) {
                     if ($this->statusFilter === 'inactive') {
@@ -289,14 +398,14 @@ class AdminUsers extends Component
                 ->orderBy('name')
                 ->paginate(15),
             'activeUsers' => User::query()
-                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_ADMIN])
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
                 ->where('approval_status', User::APPROVAL_APPROVED)
                 ->where('is_active', true)
                 ->where('last_seen_at', '>=', now()->subMinutes(2))
                 ->orderByDesc('last_seen_at')
                 ->get(['id', 'name', 'role', 'last_seen_at']),
             'pendingCount' => User::query()
-                ->where('role', User::ROLE_CLINIC_STAFF)
+                ->whereIn('role', [User::ROLE_CLINIC_STAFF, User::ROLE_STUDENT])
                 ->where('approval_status', User::APPROVAL_PENDING)
                 ->count(),
             'clinicStaffCount' => User::query()->where('role', User::ROLE_CLINIC_STAFF)->count(),
@@ -305,6 +414,7 @@ class AdminUsers extends Component
                 ->where('is_active', false)
                 ->count(),
             'adminCount' => User::query()->where('role', User::ROLE_ADMIN)->count(),
+            'studentCount' => User::query()->where('role', User::ROLE_STUDENT)->count(),
         ]);
     }
 

@@ -6,6 +6,7 @@ use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\MedicalRecord;
 use App\Models\Patient;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -81,7 +82,7 @@ class MedicalRecords extends Component
     {
         $this->resetForm();
         $this->patientId = $this->patientFilter;
-        $this->recordedAt = now()->format('Y-m-d\TH:i');
+        $this->recordedAt = ClinicTime::now()->format('Y-m-d\TH:i');
         $this->showForm = true;
     }
 

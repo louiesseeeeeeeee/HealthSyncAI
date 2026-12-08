@@ -127,12 +127,231 @@ table {
         width: auto;
         max-width: none;
     }
+
+    .check-ins-workspace .table-scroll,
+    .patients-workspace .table-scroll {
+        overflow: visible;
+    }
+
+    .check-ins-workspace .health-table,
+    .patients-workspace .health-table {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        table-layout: auto;
+        background: transparent;
+    }
+
+    .check-ins-workspace .health-table thead,
+    .patients-workspace .health-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .check-ins-workspace .health-table tbody,
+    .patients-workspace .health-table tbody {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .check-ins-workspace .health-table tbody tr,
+    .patients-workspace .health-table tbody tr {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.875rem;
+        background: #fff;
+        box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+    }
+
+    .check-ins-workspace .health-table tbody td,
+    .patients-workspace .health-table tbody td {
+        display: grid;
+        grid-template-columns: minmax(5.25rem, 34%) minmax(0, 1fr);
+        align-items: start;
+        gap: 0.625rem;
+        width: 100%;
+        min-width: 0;
+        padding: 0.75rem;
+        border-bottom: 1px solid #eef2f7;
+        font-size: 0.8125rem;
+        line-height: 1.45;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td::before,
+    .patients-workspace .health-table tbody td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Select"],
+    .patients-workspace .health-table tbody td[data-label="Select"] {
+        display: flex;
+        justify-content: flex-end;
+        min-height: 2rem;
+        padding-block: 0.5rem 0;
+        border-bottom: 0;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Select"]::before,
+    .patients-workspace .health-table tbody td[data-label="Select"]::before,
+    .check-ins-workspace .health-table tbody td[colspan]::before,
+    .patients-workspace .health-table tbody td[colspan]::before {
+        content: none;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Actions"],
+    .patients-workspace .health-table tbody td[data-label="Actions"] {
+        border-bottom: 0;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Actions"] button,
+    .patients-workspace .health-table tbody td[data-label="Actions"] button,
+    .patients-workspace .health-table tbody td[data-label="Actions"] a {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td[colspan],
+    .patients-workspace .health-table tbody td[colspan] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+    .check-ins-workspace .table-scroll {
+        overflow: visible;
+    }
+
+    .check-ins-workspace .health-table {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        table-layout: auto;
+        background: transparent;
+    }
+
+    .check-ins-workspace .health-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    .check-ins-workspace .health-table tbody {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .check-ins-workspace .health-table tbody tr {
+        display: block;
+        min-width: 0;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.875rem;
+        background: #fff;
+        box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+    }
+
+    .check-ins-workspace .health-table tbody td {
+        display: grid;
+        grid-template-columns: minmax(7rem, 30%) minmax(0, 1fr);
+        align-items: start;
+        gap: 0.75rem;
+        width: 100%;
+        min-width: 0;
+        padding: 0.75rem;
+        border-bottom: 1px solid #eef2f7;
+        font-size: 0.8125rem;
+        line-height: 1.45;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td::before {
+        content: attr(data-label);
+        color: #64748b;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Select"] {
+        display: flex;
+        justify-content: flex-end;
+        min-height: 2rem;
+        padding-block: 0.5rem 0;
+        border-bottom: 0;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Select"]::before,
+    .check-ins-workspace .health-table tbody td[colspan]::before {
+        content: none;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Actions"] {
+        border-bottom: 0;
+    }
+
+    .check-ins-workspace .health-table tbody td[data-label="Actions"] button {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .check-ins-workspace .health-table tbody td[colspan] {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 @media (max-width: 479px) {
     .healthsync-dashboard .main-content,
     .healthsync-dashboard .pending-content {
         padding-inline: 0.75rem;
+    }
+
+    .healthsync-dashboard .main-content {
+        padding-bottom: 5rem;
+    }
+
+    .healthsync-dashboard .workflow-assistant-launcher {
+        width: 48px;
+        min-height: 48px;
+        gap: 0;
+        padding-inline: 0;
+    }
+
+    .healthsync-dashboard .workflow-assistant-launcher > span:last-child {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
     }
 
     .healthsync-dashboard :where(.rounded-2xl, .rounded-3xl) {

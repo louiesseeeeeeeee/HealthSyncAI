@@ -2,7 +2,7 @@
     <main class="min-h-screen bg-slate-50">
         <header class="border-b border-slate-200 bg-white">
             <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-                <a href="{{ route('login') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
+                <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
                     <x-wcc-logo image-class="h-8 w-auto" />
                     <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
                 </a>
@@ -27,12 +27,13 @@
             @endif
 
             <form
+                id="patient-check-in-form"
                 method="POST"
                 action="{{ request()->fullUrl() }}"
                 class="mt-7 space-y-5"
                 x-data="{
                     visitType: @js(old('visit_type', 'walk_in')),
-                    selectedDate: @js(old('requested_date', today()->toDateString())),
+                    selectedDate: @js(old('requested_date', \App\Support\ClinicTime::today()->toDateString())),
                     selectedTime: @js(old('requested_time', '')),
                     availableSlots: [],
                     loadingSlots: false,
@@ -57,6 +58,12 @@
                 x-init="if (visitType === 'online_appointment') loadAvailableSlots()"
             >
                 @csrf
+                <input type="hidden" name="symptom_main_complaint">
+                <input type="hidden" name="symptom_symptoms">
+                <input type="hidden" name="symptom_duration_days">
+                <input type="hidden" name="symptom_severity">
+                <input type="hidden" name="symptom_frequency">
+                <input type="hidden" name="symptom_other_concerns">
                 <fieldset class="rounded-2xl border border-slate-200 p-4">
                     <legend class="px-2 text-sm font-semibold text-slate-700">How would you like to visit?</legend>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -79,8 +86,8 @@
                             name="requested_date"
                             type="date"
                             x-model="selectedDate"
-                            min="{{ today()->toDateString() }}"
-                            max="{{ today()->addDays(90)->toDateString() }}"
+                            min="{{ \App\Support\ClinicTime::today()->toDateString() }}"
+                            max="{{ \App\Support\ClinicTime::today()->addDays(90)->toDateString() }}"
                             @change="loadAvailableSlots()"
                             :required="visitType === 'online_appointment'"
                             class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
@@ -104,7 +111,7 @@
                     </label>
                     <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availableSlots.length === 0">No appointment times are available on this date. Choose another weekday. Requests remain subject to clinic staff review.</p>
                     <p class="text-xs text-rose-700 sm:col-span-2" x-show="slotError" x-text="slotError"></p>
-                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, in 30-minute slots, with up to four requests per slot. Requests are not confirmed until clinic staff review them. Please provide an email address so the clinic can notify you when your turn is called.</p>
+                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, with up to {{ $hourlyCapacity }} appointments per hour. Requests count toward capacity but are not confirmed until clinic staff review them. Provide an email address for appointment updates.</p>
                 </fieldset>
 
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -112,8 +119,8 @@
                         <input name="first_name" value="{{ old('first_name', $patient?->first_name) }}" required maxlength="100" autocomplete="given-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('first_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
-                    <label class="text-sm font-medium text-slate-700">Middle name
-                        <input name="middle_name" value="{{ old('middle_name', $patient?->middle_name) }}" @required($patient === null) maxlength="100" autocomplete="additional-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                    <label class="text-sm font-medium text-slate-700">Middle name <span class="font-normal text-slate-400">Optional</span>
+                        <input name="middle_name" value="{{ old('middle_name', $patient?->middle_name) }}" maxlength="100" autocomplete="additional-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('middle_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Last name
@@ -152,6 +159,21 @@
                         <span class="mt-1 block text-xs font-normal text-slate-500">If you have one, clinic staff can use it to find your existing record.</span>
                         @error('existing_patient_number') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
+                    <fieldset class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <legend class="text-sm font-medium text-slate-700">Student or employee ID <span class="font-normal text-slate-400">Optional; provide both fields together</span></legend>
+                        <label class="text-sm font-medium text-slate-700">Identity type
+                            <select name="identity_type" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                                <option value="">Select type</option>
+                                <option value="student" @selected(old('identity_type') === 'student')>Student</option>
+                                <option value="employee" @selected(old('identity_type') === 'employee')>Employee</option>
+                            </select>
+                            @error('identity_type') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                        </label>
+                        <label class="text-sm font-medium text-slate-700">Student/employee number
+                            <input name="identity_number" value="{{ old('identity_number') }}" maxlength="100" autocomplete="off" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                            @error('identity_number') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                        </label>
+                    </fieldset>
                 @endunless
                 <label class="block text-sm font-medium text-slate-700">Reason for visit <span class="font-normal text-slate-400">Optional</span>
                     <textarea name="reason_for_visit" rows="3" maxlength="2000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
@@ -162,38 +184,38 @@
                     <fieldset class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <legend class="px-2 text-sm font-semibold text-slate-700">Optional measurements</legend>
                     <label class="text-sm font-medium text-slate-700">Height (cm)
-                        <input name="height_cm" type="number" step="0.1" min="30" max="250" value="{{ old('height_cm', $patient?->height_cm) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="height_cm" type="number" step="0.1" min="30" max="250" value="{{ old('height_cm') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('height_cm') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Weight (kg)
-                        <input name="weight_kg" type="number" step="0.1" min="1" max="500" value="{{ old('weight_kg', $patient?->weight_kg) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="weight_kg" type="number" step="0.1" min="1" max="500" value="{{ old('weight_kg') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('weight_kg') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Blood pressure
-                        <input name="blood_pressure" value="{{ old('blood_pressure', $patient?->blood_pressure) }}" maxlength="20" placeholder="120/80" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="blood_pressure" value="{{ old('blood_pressure') }}" maxlength="20" placeholder="120/80" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('blood_pressure') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Temperature (C)
-                        <input name="temperature_c" type="number" step="0.1" min="25" max="45" value="{{ old('temperature_c', $patient?->temperature_c) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="temperature_c" type="number" step="0.1" min="25" max="45" value="{{ old('temperature_c') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('temperature_c') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Pulse (bpm)
-                        <input name="pulse_rate" type="number" min="20" max="300" value="{{ old('pulse_rate', $patient?->pulse_rate) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="pulse_rate" type="number" min="20" max="300" value="{{ old('pulse_rate') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('pulse_rate') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Respiratory rate
-                        <input name="respiratory_rate" type="number" min="4" max="80" value="{{ old('respiratory_rate', $patient?->respiratory_rate) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="respiratory_rate" type="number" min="4" max="80" value="{{ old('respiratory_rate') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('respiratory_rate') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Oxygen saturation (%)
-                        <input name="oxygen_saturation" type="number" step="0.1" min="50" max="100" value="{{ old('oxygen_saturation', $patient?->oxygen_saturation) }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
+                        <input name="oxygen_saturation" type="number" step="0.1" min="50" max="100" value="{{ old('oxygen_saturation') }}" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
                         @error('oxygen_saturation') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     </fieldset>
                 </details>
                 <label class="flex items-start gap-3 text-sm leading-5 text-slate-600">
                     <input type="checkbox" name="consent_given" value="1" required @checked(old('consent_given')) class="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-600">
-                    <span>I consent to the clinic using this information for my visit. Clinic staff will review it before queue registration.
+                    <span>I consent to the clinic using this information for my visit, including any guided-intake answers I submit. The summary will be saved with this request and linked to my patient record when staff verifies it. Only authorized clinic personnel can review it.
                         @error('consent_given') <span class="block text-rose-600">{{ $message }}</span> @enderror
                     </span>
                 </label>
@@ -219,6 +241,118 @@
                     <span><strong class="block text-sm">Join the queue</strong><small class="mt-1 block leading-5 text-blue-100">You’ll be queued after your details are verified.</small></span>
                 </li>
             </ol>
+            <section
+                x-data="{
+                    started: false,
+                    completed: false,
+                    step: 0,
+                    answer: '',
+                    messages: [],
+                    answers: {
+                        symptom_main_complaint: '',
+                        symptom_symptoms: '',
+                        symptom_duration_days: '',
+                        symptom_severity: '',
+                        symptom_frequency: '',
+                        symptom_other_concerns: '',
+                    },
+                    questions: [
+                        { field: 'symptom_main_complaint', prompt: 'What is your main health concern?', input: 'textarea', max: 500, required: true },
+                        { field: 'symptom_symptoms', prompt: 'What symptoms are you experiencing?', input: 'textarea', max: 1000, required: true },
+                        { field: 'symptom_duration_days', prompt: 'For how many days have you had these concerns?', input: 'number', min: 0, max: 3650, required: true },
+                        { field: 'symptom_severity', prompt: 'On a scale from 0 to 10, how severe does it feel to you?', input: 'number', min: 0, max: 10, required: true },
+                        { field: 'symptom_frequency', prompt: 'How often does this happen?', input: 'textarea', max: 200, required: true },
+                        { field: 'symptom_other_concerns', prompt: 'Is there anything else you want clinic staff to know?', input: 'textarea', max: 1000, required: false },
+                    ],
+                    start() {
+                        this.started = true;
+                        this.messages = [{ speaker: 'Guided intake', text: this.questions[0].prompt }];
+                    },
+                    next() {
+                        const question = this.questions[this.step];
+                        const response = this.answer.trim();
+                        if (!response && question.required) return;
+                        this.answers[question.field] = response;
+                        if (response) this.messages.push({ speaker: 'You', text: response });
+                        this.step++;
+                        this.answer = '';
+                        if (this.step < this.questions.length) {
+                            this.messages.push({ speaker: 'Guided intake', text: this.questions[this.step].prompt });
+                            return;
+                        }
+                        this.completed = true;
+                        this.messages.push({ speaker: 'Guided intake', text: 'No AI summary was generated. Your original responses will be included with your check-in only if you submit the application.' });
+                        const form = document.getElementById('patient-check-in-form');
+                        Object.entries(this.answers).forEach(([name, value]) => {
+                            form.elements.namedItem(name).value = value;
+                        });
+                    },
+                    restart() {
+                        this.started = false;
+                        this.completed = false;
+                        this.step = 0;
+                        this.answer = '';
+                        this.messages = [];
+                        Object.keys(this.answers).forEach((name) => {
+                            this.answers[name] = '';
+                            document.getElementById('patient-check-in-form').elements.namedItem(name).value = '';
+                        });
+                    },
+                }"
+                class="mt-7 border-t border-white/15 pt-5"
+            >
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-blue-200">Guided symptom intake · Not AI</p>
+                <p class="mt-2 text-xs leading-5 text-blue-100">No external AI provider is configured, so no AI summary is generated. This local intake does not diagnose or prescribe. Your original responses are not saved unless you submit this application. Leaving without submitting does not create a record.</p>
+                <div x-cloak x-show="!started" class="mt-4">
+                    <button type="button" x-on:click="start()" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Start guided intake</button>
+                </div>
+                <div x-cloak x-show="started" class="mt-4 space-y-3">
+                    <div class="max-h-64 space-y-3 overflow-y-auto rounded-xl border border-white/20 bg-white/5 p-3" role="log" aria-live="polite">
+                        <template x-for="(message, index) in messages" :key="index">
+                            <div class="rounded-lg bg-white/10 p-2 text-xs leading-5 text-blue-50">
+                                <p class="font-semibold text-white" x-text="message.speaker"></p>
+                                <p class="whitespace-pre-line break-words" x-text="message.text"></p>
+                            </div>
+                        </template>
+                    </div>
+                    <div x-cloak x-show="!completed" class="space-y-2">
+                        <label class="block text-sm font-medium text-white" x-text="questions[step]?.prompt"></label>
+                        <template x-if="questions[step]?.input === 'number'">
+                            <input
+                                x-model="answer"
+                                type="number"
+                                :min="questions[step].min"
+                                :max="questions[step].max"
+                                required
+                                class="block w-full rounded-xl border-white/20 bg-white/10 text-sm text-white placeholder:text-blue-200 focus:border-cyan-200 focus:ring-cyan-200"
+                            >
+                        </template>
+                        <template x-if="questions[step]?.input === 'textarea'">
+                            <textarea
+                                x-model="answer"
+                                :maxlength="questions[step].max"
+                                rows="2"
+                                class="block w-full rounded-xl border-white/20 bg-white/10 text-sm text-white placeholder:text-blue-200 focus:border-cyan-200 focus:ring-cyan-200"
+                            ></textarea>
+                        </template>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" x-on:click="next()" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Continue</button>
+                            <button x-cloak x-show="questions[step]?.required === false" type="button" x-on:click="next()" class="min-h-10 rounded-xl px-3 py-2 text-xs font-semibold text-blue-100 hover:bg-white/10">Skip</button>
+                        </div>
+                    </div>
+                    <div x-cloak x-show="completed" class="space-y-3">
+                        <div class="rounded-xl border border-white/20 bg-white/10 p-3 text-xs leading-5 text-blue-50">
+                            <p class="font-semibold text-white">No AI summary was generated</p>
+                            <p class="mt-2">Your original responses above will be attached to your check-in for authorized clinic staff if you submit the application. No summary will be fabricated.</p>
+                        </div>
+                        <p class="text-xs leading-5 text-blue-100">For a life-threatening emergency or immediate danger, seek emergency medical attention now. Do not wait for an appointment or a reply. For non-emergency concerns, submit this form for clinic review or request an appointment.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" x-on:click="document.getElementById('patient-check-in-form').scrollIntoView({ behavior: 'smooth' })" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Continue to check-in form</button>
+                            <button type="button" x-on:click="restart()" class="min-h-10 rounded-xl px-3 py-2 text-xs font-semibold text-blue-100 hover:bg-white/10">Clear intake</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
             <div class="mt-7 border-t border-white/15 pt-5 text-xs leading-5 text-blue-100">
                 <p>For urgent medical concerns, please speak to clinic staff directly.</p>
                 <p class="mt-4 text-blue-200">Your information is visible only to authorized clinic personnel.</p>

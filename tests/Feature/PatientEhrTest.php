@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientVaccination;
 use App\Models\User;
+use App\Support\ClinicTime;
 use Database\Seeders\DemoClinicSeeder;
 use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
@@ -55,16 +56,20 @@ it('stores structured patient history and emergency contact information', functi
         ->assertSee('DEMO ONLY: Example history.');
 });
 
-it('requires a middle name when a clinic staff member registers a patient', function () {
+it('allows clinic staff to register a patient without a middle name', function () {
     $this->actingAs(User::factory()->create());
 
     Livewire::test(Patients::class)
         ->set('firstName', 'Jamie')
         ->set('lastName', 'Rivera')
         ->call('savePatient')
-        ->assertHasErrors(['middleName' => 'required']);
+        ->assertHasNoErrors();
 
-    $this->assertDatabaseCount('patients', 0);
+    $this->assertDatabaseHas('patients', [
+        'first_name' => 'Jamie',
+        'middle_name' => null,
+        'last_name' => 'Rivera',
+    ]);
 });
 
 it('does not create a second patient record for the same full name and birth date', function () {
@@ -83,7 +88,7 @@ it('does not create a second patient record for the same full name and birth dat
         ->set('lastName', 'Rivera')
         ->set('dateOfBirth', '1994-05-12')
         ->call('savePatient')
-        ->assertHasErrors(['middleName']);
+        ->assertHasErrors(['firstName']);
 
     $this->assertDatabaseCount('patients', 1);
 });
@@ -168,6 +173,7 @@ it('prefills a signed patient check-in and keeps its linked identity server cont
         'gender' => 'Other',
     ]);
     $showUrl = URL::signedRoute('check-ins.show', ['patient' => $patient]);
+    session()->put("patient-identity.verified.patient.{$patient->id}", now()->addMinutes(30)->timestamp);
 
     $this->get($showUrl)
         ->assertOk()
@@ -293,14 +299,15 @@ it('records a vaccination and a consent decision against the selected patient', 
     $patient = Patient::factory()->create();
 
     Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('vaccineCategory', 'Routine')
         ->set('vaccineName', 'Influenza')
         ->set('vaccineDose', 'Annual dose')
         ->set('vaccineAdministeredAt', now()->toDateString())
-        ->set('vaccineAdministeredBy', 'Demo Nurse')
         ->set('vaccineLotNumber', 'LOT-DEMO-001')
         ->set('vaccineNotes', 'Synthetic test record.')
         ->call('recordVaccination')
         ->assertHasNoErrors()
+        ->assertDontSee('wire:model="vaccineAdministeredBy"', false)
         ->set('consentType', 'Treatment')
         ->set('consentStatus', 'granted')
         ->set('consentRecordedAt', now()->format('Y-m-d\TH:i'))
@@ -311,7 +318,9 @@ it('records a vaccination and a consent decision against the selected patient', 
     $this->assertDatabaseHas('patient_vaccinations', [
         'patient_id' => $patient->id,
         'vaccine_name' => 'Influenza',
+        'vaccine_category' => 'Routine',
         'dose' => 'Annual dose',
+        'administered_by' => $user->name,
         'lot_number' => 'LOT-DEMO-001',
         'notes' => 'Synthetic test record.',
         'recorded_by_user_id' => $user->id,
@@ -326,16 +335,108 @@ it('records a vaccination and a consent decision against the selected patient', 
     ]);
 });
 
+it('requires a valid conditional vaccine detail and records it for COVID and other vaccines', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+    $patient = Patient::factory()->create();
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('vaccineCategory', 'COVID-19')
+        ->set('vaccineName', 'COVID vaccine')
+        ->set('vaccineAdministeredAt', ClinicTime::today()->toDateString())
+        ->call('recordVaccination')
+        ->assertHasErrors(['vaccineCovidBrand' => 'required']);
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('vaccineCategory', 'COVID-19')
+        ->set('vaccineCovidBrand', 'Pfizer-BioNTech')
+        ->set('vaccineName', 'COVID vaccine')
+        ->set('vaccineAdministeredAt', ClinicTime::today()->toDateString())
+        ->call('recordVaccination')
+        ->assertHasNoErrors();
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('vaccineCategory', 'Other')
+        ->set('vaccineName', 'Other vaccine')
+        ->set('vaccineAdministeredAt', ClinicTime::today()->toDateString())
+        ->call('recordVaccination')
+        ->assertHasErrors(['vaccineOtherType' => 'required']);
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('vaccineCategory', 'Other')
+        ->set('vaccineOtherType', 'Varicella')
+        ->set('vaccineName', 'Varicella vaccine')
+        ->set('vaccineAdministeredAt', ClinicTime::today()->toDateString())
+        ->call('recordVaccination')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseHas('patient_vaccinations', [
+        'patient_id' => $patient->id,
+        'vaccine_category' => 'COVID-19',
+        'covid_brand' => 'Pfizer-BioNTech',
+        'administered_by' => $user->name,
+    ]);
+    $this->assertDatabaseHas('patient_vaccinations', [
+        'patient_id' => $patient->id,
+        'vaccine_category' => 'Other',
+        'other_vaccine_type' => 'Varicella',
+        'administered_by' => $user->name,
+    ]);
+});
+
+it('records referral history with the authenticated staff member', function () {
+    $staff = User::factory()->create();
+    $this->actingAs($staff);
+    $patient = Patient::factory()->create();
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('referralDestination', 'Demo Community Clinic')
+        ->set('referralSpecialty', 'Ophthalmology')
+        ->set('referralReason', 'Synthetic referral test.')
+        ->set('referralDate', ClinicTime::today()->toDateString())
+        ->set('referralNotes', 'DEMO ONLY')
+        ->call('recordReferral')
+        ->assertHasNoErrors()
+        ->assertSee('Patient referral was recorded.');
+
+    $this->assertDatabaseHas('patient_referrals', [
+        'patient_id' => $patient->id,
+        'referred_to' => 'Demo Community Clinic',
+        'specialty' => 'Ophthalmology',
+        'reason' => 'Synthetic referral test.',
+        'status' => 'referred',
+        'recorded_by_user_id' => $staff->id,
+    ]);
+
+    $this->get(route('patients.show', $patient))
+        ->assertSee('Patient referrals')
+        ->assertSee('Demo Community Clinic')
+        ->assertSee('DEMO ONLY');
+});
+
+it('rejects future patient referrals without creating history', function () {
+    $this->actingAs(User::factory()->create());
+    $patient = Patient::factory()->create();
+
+    Livewire::test(PatientProfile::class, ['patient' => $patient])
+        ->set('referralDestination', 'Demo Community Clinic')
+        ->set('referralDate', ClinicTime::today()->addDay()->toDateString())
+        ->call('recordReferral')
+        ->assertHasErrors(['referralDate' => 'before_or_equal']);
+
+    $this->assertDatabaseCount('patient_referrals', 0);
+});
+
 it('rejects future vaccination dates and incomplete consent decisions', function () {
     $this->actingAs(User::factory()->create());
     $patient = Patient::factory()->create();
 
     Livewire::test(PatientProfile::class, ['patient' => $patient])
         ->set('vaccineName', 'Influenza')
-        ->set('vaccineAdministeredAt', now()->addDay()->toDateString())
+        ->set('vaccineAdministeredAt', ClinicTime::today()->addDay()->toDateString())
         ->call('recordVaccination')
         ->assertHasErrors(['vaccineAdministeredAt' => 'before_or_equal'])
-        ->set('vaccineAdministeredAt', now()->toDateString())
+        ->set('vaccineAdministeredAt', ClinicTime::today()->toDateString())
         ->call('recordConsent')
         ->assertHasErrors(['consentType' => 'required'])
         ->set('consentType', 'Treatment')
@@ -399,6 +500,13 @@ it('seeds synthetic EHR examples idempotently', function () {
     expect($patient->medical_history)->toContain('DEMO ONLY');
     $this->assertDatabaseCount('patient_vaccinations', 1);
     $this->assertDatabaseCount('patient_consents', 1);
+    $this->assertDatabaseCount('patient_referrals', 1);
+    $this->assertDatabaseCount('medical_supplies', 1);
+    $this->assertDatabaseCount('medical_supply_transactions', 1);
+    $this->assertDatabaseHas('medical_supplies', [
+        'sku' => 'DEMO-SUP-001',
+        'quantity_on_hand' => 20,
+    ]);
 });
 
 it('does not add demo clinic records when the application is running in production', function () {

@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\LabOrder;
 use App\Models\MedicalRecord;
 use App\Models\Patient;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -66,7 +67,7 @@ class Laboratory extends Component
     {
         $this->resetForm();
         $this->patientId = $this->patientFilter;
-        $this->orderedAt = now()->format('Y-m-d\TH:i');
+        $this->orderedAt = ClinicTime::now()->format('Y-m-d\TH:i');
         $this->showForm = true;
     }
 
@@ -118,7 +119,7 @@ class Laboratory extends Component
             'status' => $validated['status'],
             'ordered_at' => $validated['orderedAt'],
             'result' => $validated['result'] ?: null,
-            'result_at' => $validated['resultAt'] ?: ($validated['status'] === 'resulted' ? now() : null),
+            'result_at' => $validated['resultAt'] ?: ($validated['status'] === 'resulted' ? ClinicTime::now() : null),
         ];
 
         if ($this->editingLabOrderId === null) {

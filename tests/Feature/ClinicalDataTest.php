@@ -118,7 +118,8 @@ it('filters prescription records to the patient selected from the directory', fu
 });
 
 it('creates and updates a patient record', function () {
-    $this->actingAs(User::factory()->create());
+    $staff = User::factory()->create();
+    $this->actingAs($staff);
 
     Livewire::test(Patients::class)
         ->set('firstName', 'Jamie')
@@ -128,15 +129,11 @@ it('creates and updates a patient record', function () {
         ->set('genderInput', 'Other')
         ->set('phone', '555-0101')
         ->set('address', 'Quezon City, Metro Manila')
-        ->set('provider', 'Dr. Morgan Lee')
+        ->set('provider', $staff->name)
         ->set('heightCm', '170')
         ->set('weightKg', '68')
-        ->set('bmi', '23.53')
         ->set('bloodPressure', '120/80')
         ->set('temperatureC', '36.7')
-        ->set('pulseRate', '74')
-        ->set('respiratoryRate', '16')
-        ->set('oxygenSaturation', '98')
         ->call('savePatient')
         ->assertHasNoErrors();
 
@@ -153,9 +150,6 @@ it('creates and updates a patient record', function () {
         'bmi' => 23.53,
         'blood_pressure' => '120/80',
         'temperature_c' => 36.7,
-        'pulse_rate' => 74,
-        'respiratory_rate' => 16,
-        'oxygen_saturation' => 98,
     ]);
 
     Livewire::test(Patients::class)
@@ -167,13 +161,84 @@ it('creates and updates a patient record', function () {
     expect($patient->fresh()->phone)->toBe('555-0102');
 });
 
+it('calculates BMI and preserves patient status and retained measurements on edit', function () {
+    $staff = User::factory()->create();
+    $patient = Patient::factory()->create([
+        'status' => 'inactive',
+        'height_cm' => 170,
+        'weight_kg' => 68,
+        'bmi' => 23.53,
+        'pulse_rate' => 74,
+        'respiratory_rate' => 16,
+        'oxygen_saturation' => 98,
+    ]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('editPatient', $patient->id)
+        ->assertSet('bmi', '23.53')
+        ->assertSee('Body Information')
+        ->assertDontSee('wire:model="patientStatus"', false)
+        ->assertDontSee('wire:model="pulseRate"', false)
+        ->assertDontSee('wire:model="respiratoryRate"', false)
+        ->assertDontSee('wire:model="oxygenSaturation"', false)
+        ->set('heightCm', '180')
+        ->set('weightKg', '81')
+        ->assertSet('bmi', '25.00')
+        ->set('bmi', '99')
+        ->call('savePatient')
+        ->assertHasNoErrors();
+
+    expect($patient->fresh())
+        ->status->toBe('inactive')
+        ->bmi->toBe('25.00')
+        ->pulse_rate->toBe(74)
+        ->respiratory_rate->toBe(16)
+        ->oxygen_saturation->toBe('98.00');
+
+    $legacyPatient = Patient::factory()->create([
+        'height_cm' => null,
+        'weight_kg' => null,
+        'bmi' => 21.5,
+    ]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->call('editPatient', $legacyPatient->id)
+        ->set('phone', '555-0198')
+        ->call('savePatient')
+        ->assertHasNoErrors();
+
+    expect($legacyPatient->fresh()->bmi)->toBe('21.50');
+});
+
+it('allows assigning only an active approved clinic staff provider', function () {
+    $staff = User::factory()->create();
+    $pendingStaff = User::factory()->create([
+        'approval_status' => User::APPROVAL_PENDING,
+        'is_active' => false,
+    ]);
+    $inactiveStaff = User::factory()->create(['is_active' => false]);
+
+    Livewire::actingAs($staff)->test(Patients::class)
+        ->assertSee($staff->name)
+        ->assertDontSee($pendingStaff->name)
+        ->assertDontSee($inactiveStaff->name)
+        ->set('firstName', 'Jamie')
+        ->set('lastName', 'Rivera')
+        ->set('provider', $pendingStaff->name)
+        ->call('savePatient')
+        ->assertHasErrors(['provider' => 'in']);
+
+    $this->assertDatabaseCount('patients', 0);
+});
+
 it('creates an appointment and links it to a patient', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T01:00:00+00:00'));
     $this->actingAs(User::factory()->create());
     $patient = Patient::factory()->create();
 
     Livewire::test(Appointments::class)
         ->set('patientId', $patient->id)
-        ->set('scheduledAt', '2026-11-07T09:30')
+        ->set('scheduledAt', '2026-12-07T09:30')
         ->set('provider', 'Dr. Morgan Lee')
         ->set('appointmentType', 'Follow-up')
         ->call('saveAppointment')

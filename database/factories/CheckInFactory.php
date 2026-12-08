@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Support\ClinicTime;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -29,7 +30,7 @@ class CheckInFactory extends Factory
             'reason_for_visit' => fake()->sentence(),
             'consent_given' => true,
             'status' => 'pending',
-            'check_in_date' => now()->toDateString(),
+            'check_in_date' => ClinicTime::today()->toDateString(),
             'queue_number' => null,
             'reviewed_by_user_id' => null,
             'reviewed_at' => null,

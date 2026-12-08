@@ -2,18 +2,27 @@
 
 namespace App\Livewire;
 
+use App\Exceptions\ResendDeliveryException;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
+use App\Models\SecurityEvent;
+use App\Notifications\PatientAppointmentConfirmedNotification;
 use App\Notifications\PatientQueueTurnNotification;
+use App\Services\AppointmentAvailability;
+use App\Services\DailyQueueNumberAllocator;
+use App\Services\SecurityEventRecorder;
 use App\Services\WaitingTimePredictor;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url as LivewireUrl;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -22,6 +31,7 @@ class CheckIns extends Component
     use AuthorizesClinicStaff;
     use WithPagination;
 
+    #[LivewireUrl]
     public string $statusFilter = 'pending';
 
     /**
@@ -31,13 +41,17 @@ class CheckIns extends Component
 
     public function updatedStatusFilter(): void
     {
+        if (! in_array($this->statusFilter, ['pending', 'scheduled', 'queue', 'rejected', 'cancelled'], true)) {
+            $this->statusFilter = 'pending';
+        }
+
         $this->resetPage();
         $this->selectedCheckInIds = [];
     }
 
     public function selectVisibleCheckIns(): void
     {
-        if ($this->statusFilter === 'queue') {
+        if ($this->normalizedStatusFilter() === 'queue') {
             $this->selectedCheckInIds = [];
 
             return;
@@ -93,39 +107,63 @@ class CheckIns extends Component
         session()->flash('status', "{$deletedCount} selected check-in request(s) deleted.");
     }
 
-    public function callNextPatient(): void
+    public function callNextPatient(SecurityEventRecorder $events): void
     {
-        $checkIn = PatientCheckIn::query()
-            ->where('status', 'registered')
-            ->whereDate('check_in_date', today())
-            ->orderBy('queue_number')
-            ->firstOrFail();
+        $checkIn = DB::transaction(function () use ($events): PatientCheckIn {
+            $checkIn = ClinicTime::whereBusinessDate(
+                PatientCheckIn::query()->where('status', 'registered')->lockForUpdate(),
+                'check_in_date',
+            )
+                ->orderBy('queue_number')
+                ->firstOrFail();
 
-        $checkIn->forceFill([
-            'status' => 'in_consultation',
-            'reviewed_by_user_id' => auth()->id(),
-            'reviewed_at' => now(),
-            'called_at' => now(),
-        ])->save();
-
-        if (filled($checkIn->email)) {
-            $statusUrl = URL::temporarySignedRoute(
-                'patient-visits.status',
-                now()->addDays(30),
-                ['checkIn' => $checkIn],
+            $checkIn->forceFill([
+                'status' => 'in_consultation',
+                'reviewed_by_user_id' => auth()->id(),
+                'reviewed_at' => now(),
+                'called_at' => now(),
+            ])->save();
+            $events->record(
+                SecurityEvent::QUEUE_ENTRY_CALLED,
+                actor: auth()->user(),
+                subject: (string) ($checkIn->patient_id ?? $checkIn->id),
+                metadata: ['source' => 'queue'],
             );
 
-            Notification::route('mail', $checkIn->email)->notify(new PatientQueueTurnNotification(
-                (int) $checkIn->queue_number,
-                $checkIn->called_at->format('g:i A'),
-                $statusUrl,
-            ));
+            return $checkIn;
+        }, 5);
+        $checkIn->loadMissing('patient:id,first_name,middle_name,last_name,email');
+
+        $recipient = $checkIn->patient?->email ?: $checkIn->email;
+        $emailDeliveryFailed = false;
+
+        if (filled($recipient)) {
+            try {
+                Notification::route('mail', $recipient)->notify(new PatientQueueTurnNotification(
+                    patientName: $checkIn->patient?->full_name ?: $checkIn->full_name,
+                    queueNumber: (int) $checkIn->queue_number,
+                    calledAt: ClinicTime::formatSystemTimestamp($checkIn->called_at, 'l, F j · g:i A'),
+                    statusUrl: URL::temporarySignedRoute(
+                        'patient-visits.status',
+                        now()->addDays(30),
+                        ['checkIn' => $checkIn],
+                    ),
+                    idempotencyKey: "queue-turn-called-{$checkIn->id}-{$checkIn->called_at->timestamp}",
+                ));
+            } catch (ResendDeliveryException) {
+                $emailDeliveryFailed = true;
+            }
         }
 
-        session()->flash('status', "Queue #{$checkIn->queue_number} has been called.");
+        $queueLabel = 'Queue #'.str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).' has been called.';
+        session()->flash('status', $emailDeliveryFailed
+            ? $queueLabel.' The patient email could not be sent.'
+            : ($recipient
+                ? $queueLabel.' The patient was notified.'
+                : $queueLabel.' No patient email address is on file.'));
     }
 
-    public function completePatient(int $checkInId): void
+    public function completePatient(int $checkInId, SecurityEventRecorder $events): void
     {
         $checkIn = PatientCheckIn::query()
             ->where('status', 'in_consultation')
@@ -137,22 +175,76 @@ class CheckIns extends Component
             'reviewed_at' => now(),
             'completed_at' => now(),
         ])->save();
+        $events->record(
+            SecurityEvent::QUEUE_ENTRY_COMPLETED,
+            actor: auth()->user(),
+            subject: (string) ($checkIn->patient_id ?? $checkIn->id),
+            metadata: ['source' => 'queue'],
+        );
 
-        session()->flash('status', "Queue #{$checkIn->queue_number} has been completed.");
+        session()->flash('status', 'Queue #'.str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).' has been completed.');
     }
 
-    public function registerInQueue(int $checkInId): void
+    public function registerInQueue(int $checkInId, SecurityEventRecorder $events): void
     {
-        $this->reviewAndRegister($checkInId);
+        $this->reviewAndRegister($checkInId, $events);
     }
 
-    public function registerAsNewPatient(int $checkInId): void
+    public function registerAsNewPatient(int $checkInId, SecurityEventRecorder $events): void
     {
-        $this->reviewAndRegister($checkInId, true);
+        $this->reviewAndRegister($checkInId, $events, true);
     }
 
-    private function reviewAndRegister(int $checkInId, bool $createNewPatient = false): void
+    public function registerAppointmentArrival(int $checkInId, SecurityEventRecorder $events): void
     {
+        $queueDate = ClinicTime::today()->toDateString();
+        $checkIn = DB::transaction(function () use ($checkInId, $queueDate, $events): PatientCheckIn {
+            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
+            $checkIn = PatientCheckIn::query()
+                ->where('status', 'scheduled')
+                ->lockForUpdate()
+                ->findOrFail($checkInId);
+            $appointment = $checkIn->appointment()->lockForUpdate()->firstOrFail();
+
+            if ($appointment->status !== 'scheduled'
+                || $appointment->scheduled_at->greaterThan(ClinicTime::now())) {
+                throw ValidationException::withMessages([
+                    'appointmentArrival' => 'This appointment is not due for arrival registration yet.',
+                ]);
+            }
+
+            $registeredAt = now();
+            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
+
+            $checkIn->forceFill([
+                'status' => 'registered',
+                'check_in_date' => $queueDate,
+                'queue_number' => $queueNumber,
+                'reviewed_by_user_id' => auth()->id(),
+                'reviewed_at' => $registeredAt,
+                'queue_registered_at' => $registeredAt,
+                'called_at' => null,
+                'completed_at' => null,
+                ...$registrationFeatures,
+            ])->save();
+            $events->record(
+                SecurityEvent::QUEUE_ENTRY_REGISTERED,
+                actor: auth()->user(),
+                subject: (string) ($checkIn->patient_id ?? $checkIn->id),
+                metadata: ['source' => 'appointment_arrival'],
+            );
+
+            return $checkIn;
+        }, 5);
+
+        session()->flash('status', "Patient arrival registered in today's queue as #".str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).'.');
+    }
+
+    private function reviewAndRegister(
+        int $checkInId,
+        SecurityEventRecorder $events,
+        bool $createNewPatient = false,
+    ): void {
         $checkIn = PatientCheckIn::query()
             ->where('status', 'pending')
             ->findOrFail($checkInId);
@@ -174,47 +266,28 @@ class CheckIns extends Component
             return;
         }
 
-        DB::transaction(function () use ($checkIn, $matchedPatient): void {
-            $patient = $checkIn->patient;
+        if ($checkIn->visit_type === 'online_appointment') {
+            $this->confirmAppointment($checkIn, $matchedPatient, $events);
 
-            if ($patient === null && $matchedPatient !== null) {
-                $patient = $matchedPatient;
-                $checkIn->patient()->associate($patient);
-            }
+            return;
+        }
 
-            if ($patient === null) {
-                $patient = Patient::create([
-                    'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
-                    'first_name' => $checkIn->first_name,
-                    'middle_name' => $checkIn->middle_name,
-                    'last_name' => $checkIn->last_name,
-                    'date_of_birth' => $checkIn->date_of_birth,
-                    'phone' => $checkIn->phone,
-                    'email' => $checkIn->email,
-                    'status' => 'active',
-                ]);
-                PatientCheckIn::linkPendingDuplicates($patient, $checkIn->id);
-                $checkIn->patient()->associate($patient);
-            } elseif (blank($patient->middle_name) && filled($checkIn->middle_name)) {
-                $patient->update(['middle_name' => trim($checkIn->middle_name)]);
-            }
-
-            $queueDate = $checkIn->requested_at?->toDateString() ?? today()->toDateString();
-            $lastQueueNumber = PatientCheckIn::query()
-                ->whereDate('check_in_date', $queueDate)
-                ->whereNotNull('queue_number')
+        $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events): PatientCheckIn {
+            $queueDate = ClinicTime::today()->toDateString();
+            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
+            $checkIn = PatientCheckIn::query()
+                ->where('status', 'pending')
                 ->lockForUpdate()
-                ->max('queue_number');
+                ->findOrFail($checkIn->id);
+            $patient = $this->resolvePatient($checkIn, $matchedPatient);
+            $this->syncPatientInformation($checkIn, $patient);
             $registeredAt = now();
-            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures(
-                $registeredAt,
-                $queueDate,
-            );
+            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
 
             $checkIn->forceFill([
                 'status' => 'registered',
                 'check_in_date' => $queueDate,
-                'queue_number' => ((int) $lastQueueNumber) + 1,
+                'queue_number' => $queueNumber,
                 'patient_id' => $patient->id,
                 'reviewed_by_user_id' => auth()->id(),
                 'reviewed_at' => $registeredAt,
@@ -223,49 +296,186 @@ class CheckIns extends Component
                 'completed_at' => null,
                 ...$registrationFeatures,
             ])->save();
+            $events->record(
+                SecurityEvent::QUEUE_ENTRY_REGISTERED,
+                actor: auth()->user(),
+                subject: (string) $patient->id,
+                metadata: ['source' => 'check_in_review'],
+            );
 
-            $patientAttributes = array_filter([
-                'address' => $checkIn->address,
-                'gender' => $checkIn->gender,
-                'height_cm' => $checkIn->height_cm,
-                'weight_kg' => $checkIn->weight_kg,
-                'blood_pressure' => $checkIn->blood_pressure,
-                'temperature_c' => $checkIn->temperature_c,
-                'pulse_rate' => $checkIn->pulse_rate,
-                'respiratory_rate' => $checkIn->respiratory_rate,
-                'oxygen_saturation' => $checkIn->oxygen_saturation,
-            ], fn ($value) => $value !== null && $value !== '');
+            return $checkIn;
+        }, 5);
 
-            if ($checkIn->height_cm !== null && $checkIn->weight_kg !== null) {
-                $heightMeters = ((float) $checkIn->height_cm) / 100;
-                $patientAttributes['bmi'] = round(((float) $checkIn->weight_kg) / ($heightMeters * $heightMeters), 2);
-            }
-
-            if ($patientAttributes !== []) {
-                $patient->update($patientAttributes);
-            }
-
-            if ($checkIn->visit_type === 'online_appointment' && $checkIn->requested_at !== null) {
-                Appointment::query()->updateOrCreate(
-                    ['check_in_id' => $checkIn->id],
-                    [
-                        'patient_id' => $patient->id,
-                        'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
-                        'scheduled_at' => $checkIn->requested_at,
-                        'provider' => 'Clinic Staff',
-                        'appointment_type' => 'General Medical',
-                        'status' => 'scheduled',
-                    ],
-                );
-            }
-        });
-
-        $queueNumber = $checkIn->fresh()->queue_number;
+        $queueNumber = $registeredCheckIn->queue_number;
         $patientMatchMessage = $matchedPatient !== null
             ? " Linked to existing patient {$matchedPatient->patient_number}."
             : '';
 
-        session()->flash('status', "Check-in verified and added to queue #{$queueNumber}.{$patientMatchMessage} Estimated wait times are guidance only.");
+        session()->flash('status', 'Check-in verified and added to queue #'.str_pad((string) $queueNumber, 3, '0', STR_PAD_LEFT).".{$patientMatchMessage}");
+    }
+
+    private function confirmAppointment(
+        PatientCheckIn $checkIn,
+        ?Patient $matchedPatient,
+        SecurityEventRecorder $events,
+    ): void {
+        if ($checkIn->requested_at === null) {
+            $this->addError('appointment', 'This appointment request has no requested date and time.');
+
+            return;
+        }
+
+        $requestedAt = ClinicTime::parseAppointment($checkIn->requested_at);
+        $existingAppointmentId = Appointment::query()
+            ->where('check_in_id', $checkIn->id)
+            ->value('id');
+        $appointment = app(AppointmentAvailability::class)->reserveIfAvailable(
+            $requestedAt,
+            function () use ($checkIn, $matchedPatient, $requestedAt, $events): Appointment {
+                $lockedCheckIn = PatientCheckIn::query()
+                    ->where('status', 'pending')
+                    ->lockForUpdate()
+                    ->findOrFail($checkIn->id);
+
+                if ($lockedCheckIn->visit_type !== 'online_appointment'
+                    || $lockedCheckIn->requested_at === null
+                    || ! $lockedCheckIn->requested_at->equalTo($requestedAt)) {
+                    throw ValidationException::withMessages([
+                        'appointment' => 'This appointment request has changed. Refresh the page before confirming it.',
+                    ]);
+                }
+
+                $patient = $this->resolvePatient($lockedCheckIn, $matchedPatient);
+                $this->syncPatientInformation($lockedCheckIn, $patient);
+                $appointment = Appointment::query()
+                    ->where('check_in_id', $lockedCheckIn->id)
+                    ->lockForUpdate()
+                    ->first() ?? new Appointment;
+                $isNewAppointment = ! $appointment->exists;
+                $appointment->forceFill([
+                    'patient_id' => $patient->id,
+                    'check_in_id' => $lockedCheckIn->id,
+                    'appointment_code' => $appointment->appointment_code ?: 'APT-'.Str::upper(Str::random(8)),
+                    'scheduled_at' => ClinicTime::formatAppointment($requestedAt, 'Y-m-d H:i:s'),
+                    'provider' => 'Clinic Staff',
+                    'appointment_type' => 'General Medical',
+                    'status' => 'scheduled',
+                ])->save();
+                $events->record(
+                    $isNewAppointment ? SecurityEvent::APPOINTMENT_CREATED : SecurityEvent::APPOINTMENT_UPDATED,
+                    actor: auth()->user(),
+                    subject: (string) $patient->id,
+                    metadata: ['source' => 'check_in_review'],
+                );
+
+                $lockedCheckIn->forceFill([
+                    'status' => 'scheduled',
+                    'patient_id' => $patient->id,
+                    'reviewed_by_user_id' => auth()->id(),
+                    'reviewed_at' => now(),
+                    'queue_number' => null,
+                    'queue_registered_at' => null,
+                    'called_at' => null,
+                    'completed_at' => null,
+                ])->save();
+
+                return $appointment->fresh(['patient', 'checkIn']);
+            },
+            $existingAppointmentId === null ? null : (int) $existingAppointmentId,
+            $checkIn->id,
+        );
+
+        if ($appointment === null) {
+            $this->addError('appointment', 'That requested appointment slot is no longer available. The request remains pending.');
+
+            return;
+        }
+
+        $confirmedCheckIn = $appointment->checkIn;
+        $statusUrl = URL::temporarySignedRoute(
+            'patient-visits.status',
+            now()->addDays(30),
+            ['checkIn' => $confirmedCheckIn],
+        );
+
+        $emailDeliveryFailed = false;
+        $recipient = $appointment->patient->email ?: $confirmedCheckIn->email;
+        if (filled($recipient)) {
+            try {
+                Notification::route('mail', $recipient)->notify(
+                    new PatientAppointmentConfirmedNotification(
+                        patientName: $appointment->patient->full_name,
+                        scheduledAt: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j · g:i A'),
+                        appointmentDate: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j, Y'),
+                        appointmentTime: ClinicTime::formatAppointment($appointment->scheduled_at, 'g:i A'),
+                        statusUrl: $statusUrl,
+                        idempotencyKey: "appointment-schedule-confirmed-{$appointment->id}-{$appointment->scheduled_at->timestamp}",
+                    ),
+                );
+            } catch (ResendDeliveryException) {
+                $emailDeliveryFailed = true;
+            }
+        }
+
+        $statusMessage = 'Appointment confirmed for '.ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j · g:i A').'. The patient is not in today’s queue until arrival.';
+        if ($emailDeliveryFailed) {
+            $statusMessage .= ' The appointment is saved, but the confirmation email could not be sent.';
+        }
+
+        session()->flash('status', $statusMessage);
+    }
+
+    private function resolvePatient(PatientCheckIn $checkIn, ?Patient $matchedPatient): Patient
+    {
+        $patientId = $checkIn->patient_id ?? $matchedPatient?->id;
+        $patient = $patientId === null
+            ? null
+            : Patient::query()->lockForUpdate()->findOrFail($patientId);
+
+        if ($patient === null) {
+            $patient = Patient::create([
+                'patient_number' => 'PAT-'.Str::upper(Str::random(8)),
+                'first_name' => $checkIn->first_name,
+                'middle_name' => $checkIn->middle_name,
+                'last_name' => $checkIn->last_name,
+                'date_of_birth' => $checkIn->date_of_birth,
+                'phone' => $checkIn->phone,
+                'email' => $checkIn->email,
+                'status' => 'active',
+            ]);
+            PatientCheckIn::linkPendingDuplicates($patient, $checkIn->id);
+        } elseif (blank($patient->middle_name) && filled($checkIn->middle_name)) {
+            $patient->update(['middle_name' => trim($checkIn->middle_name)]);
+        }
+
+        $checkIn->forceFill(['patient_id' => $patient->id])->save();
+        $patient->appendCheckInSymptomSummary($checkIn);
+
+        return $patient;
+    }
+
+    private function syncPatientInformation(PatientCheckIn $checkIn, Patient $patient): void
+    {
+        $patientAttributes = array_filter([
+            'address' => $checkIn->address,
+            'gender' => $checkIn->gender,
+            'height_cm' => $checkIn->height_cm,
+            'weight_kg' => $checkIn->weight_kg,
+            'blood_pressure' => $checkIn->blood_pressure,
+            'temperature_c' => $checkIn->temperature_c,
+            'pulse_rate' => $checkIn->pulse_rate,
+            'respiratory_rate' => $checkIn->respiratory_rate,
+            'oxygen_saturation' => $checkIn->oxygen_saturation,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        if ($checkIn->height_cm !== null && $checkIn->weight_kg !== null) {
+            $heightMeters = ((float) $checkIn->height_cm) / 100;
+            $patientAttributes['bmi'] = round(((float) $checkIn->weight_kg) / ($heightMeters * $heightMeters), 2);
+        }
+
+        if ($patientAttributes !== []) {
+            $patient->update($patientAttributes);
+        }
     }
 
     private function findMatchingPatient(PatientCheckIn $checkIn): ?Patient
@@ -304,7 +514,7 @@ class CheckIns extends Component
         return null;
     }
 
-    public function rejectCheckIn(int $checkInId): void
+    public function rejectCheckIn(int $checkInId, SecurityEventRecorder $events): void
     {
         $checkIn = PatientCheckIn::query()
             ->where('status', 'pending')
@@ -315,6 +525,12 @@ class CheckIns extends Component
             'reviewed_by_user_id' => auth()->id(),
             'reviewed_at' => now(),
         ])->save();
+        $events->record(
+            SecurityEvent::CHECK_IN_REJECTED,
+            actor: auth()->user(),
+            subject: (string) ($checkIn->patient_id ?? $checkIn->id),
+            metadata: ['source' => 'check_in_rejected'],
+        );
 
         session()->flash('status', 'Check-in request rejected.');
     }
@@ -322,44 +538,68 @@ class CheckIns extends Component
     public function render(): View
     {
         $predictor = app(WaitingTimePredictor::class);
-        $nextPatient = PatientCheckIn::query()
-            ->where('status', 'registered')
-            ->whereDate('check_in_date', today())
+        $nextPatient = ClinicTime::whereBusinessDate(
+            PatientCheckIn::query()->where('status', 'registered'),
+            'check_in_date',
+        )
             ->orderBy('queue_number')
             ->first();
 
         $checkIns = $this->checkInsQuery()->paginate(15);
         $waitPredictions = $checkIns->getCollection()
             ->filter(fn (PatientCheckIn $checkIn): bool => $checkIn->status === 'registered')
-            ->mapWithKeys(fn (PatientCheckIn $checkIn): array => [
-                $checkIn->id => $predictor->estimateRemainingWait($checkIn),
-            ]);
+            ->mapWithKeys(function (PatientCheckIn $checkIn) use ($predictor): array {
+                $prediction = $predictor->estimateRemainingWait($checkIn);
+                $estimatedFrom = $checkIn->requested_at?->isFuture() ? $checkIn->requested_at : ClinicTime::now();
+                $prediction['estimated_at'] = $estimatedFrom->copy()->addMinutes($prediction['wait_minutes']);
+                $prediction['people_ahead'] = $predictor->peopleAhead($checkIn);
+
+                return [$checkIn->id => $prediction];
+            });
 
         return view('livewire.check-ins', [
             'checkIns' => $checkIns,
             'waitPredictions' => $waitPredictions,
             'pendingCount' => PatientCheckIn::query()->where('status', 'pending')->count(),
-            'todayQueueCount' => PatientCheckIn::query()
-                ->whereIn('status', ['registered', 'in_consultation'])
-                ->whereDate('check_in_date', today())
+            'todayQueueCount' => ClinicTime::whereBusinessDate(
+                PatientCheckIn::query()->whereIn('status', ['registered', 'in_consultation']),
+                'check_in_date',
+            )
                 ->count(),
             'nextPatient' => $nextPatient,
+            'statusFilter' => $this->normalizedStatusFilter(),
         ]);
     }
 
     private function checkInsQuery(): Builder
     {
+        $statusFilter = $this->normalizedStatusFilter();
+
         return PatientCheckIn::query()
             ->with([
+                'appointment:id,check_in_id,scheduled_at,status',
                 'patient:id,patient_number,first_name,middle_name,last_name',
+                'patient.identity',
                 'possibleMatchPatient:id,patient_number,first_name,middle_name,last_name',
                 'requestedPatient:id,patient_number,first_name,middle_name,last_name',
                 'reviewedBy:id,name',
             ])
-            ->when($this->statusFilter === 'queue', fn ($query) => $query->whereIn('status', ['registered', 'in_consultation'])->whereDate('check_in_date', today()))
-            ->when(in_array($this->statusFilter, ['pending', 'rejected'], true), fn ($query) => $query->where('status', $this->statusFilter))
+            ->when($statusFilter === 'queue', fn ($query) => ClinicTime::whereBusinessDate(
+                $query->whereIn('status', ['registered', 'in_consultation']),
+                'check_in_date',
+            ))
+            ->whereIn('status', $statusFilter === 'queue'
+                ? ['registered', 'in_consultation']
+                : [$statusFilter])
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->orderBy('queue_number')
             ->orderByDesc('created_at');
+    }
+
+    private function normalizedStatusFilter(): string
+    {
+        return in_array($this->statusFilter, ['pending', 'scheduled', 'queue', 'rejected', 'cancelled'], true)
+            ? $this->statusFilter
+            : 'pending';
     }
 }

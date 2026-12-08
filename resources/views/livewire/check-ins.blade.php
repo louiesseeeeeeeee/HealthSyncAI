@@ -1,4 +1,4 @@
-<div class="healthsync-dashboard">
+<div class="healthsync-dashboard check-ins-workspace" wire:poll.30s>
     @include('livewire.partials.clinical-navigation', ['active' => 'check-ins'])
     <main class="main-content">
         @include('livewire.partials.workspace-topbar', ['section' => 'Clinic / Patient check-in'])
@@ -32,10 +32,10 @@
         </div>
         <div class="filter-bar">
             <label>Show <select wire:model.live="statusFilter" class="filter-select">
-                <option value="pending">Needs review</option><option value="queue">Today's queue</option><option value="rejected">Rejected requests</option>
+                <option value="pending">Needs review</option><option value="scheduled">Scheduled appointments</option><option value="queue">Today's queue</option><option value="rejected">Rejected requests</option><option value="cancelled">Cancelled appointments</option>
             </select></label>
         </div>
-        @if ($statusFilter !== 'queue')
+        @if (in_array($statusFilter, ['pending', 'rejected'], true))
             <div class="mb-4 flex flex-wrap items-center gap-3" aria-label="Bulk check-in actions">
                 <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
                 <button type="button" wire:click="clearSelectedCheckIns" class="small-outline-button">Clear selection</button>
@@ -55,14 +55,14 @@
             @enderror
         @endif
         <section class="directory-panel">
-            <div class="panel-heading"><div><strong>{{ $statusFilter === 'queue' ? 'Live queue' : 'Check-in submissions' }}</strong><small>Review submitted information against the patient's record before registering in queue.</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
+            <div class="panel-heading"><div><strong>{{ match ($statusFilter) { 'queue' => 'Live queue', 'scheduled' => 'Scheduled appointments', 'cancelled' => 'Cancelled appointments', default => 'Check-in submissions' } }}</strong><small>{{ $statusFilter === 'scheduled' ? 'Appointments stay scheduled until the patient arrives. Register arrival only after the patient checks in at the clinic.' : ($statusFilter === 'cancelled' ? 'Cancelled appointments remain visible for staff reference.' : 'Review submitted information against the patient’s record before registering in queue.') }}</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
             <div class="table-scroll">
                 <table class="health-table">
                     <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                         @forelse ($checkIns as $checkIn)
                             <tr wire:key="check-in-{{ $checkIn->id }}">
-                                <td>
+                                <td data-label="Select">
                                     @if (in_array($checkIn->status, ['pending', 'rejected'], true))
                                         <input
                                             type="checkbox"
@@ -73,10 +73,13 @@
                                         >
                                     @endif
                                 </td>
-                                <td>{{ $checkIn->created_at->format('M d, h:i A') }}</td>
-                                <td>
+                                <td data-label="Submitted">{{ \App\Support\ClinicTime::formatSystemTimestamp($checkIn->created_at, 'M d, h:i A') }}</td>
+                                <td data-label="Patient" class="break-words">
                                     <strong>{{ $checkIn->full_name }}</strong>
                                     <small class="block">{{ $checkIn->date_of_birth?->format('M d, Y') ?: 'Birth date not provided' }}</small>
+                                    @if ($checkIn->identity_type || $checkIn->identity_number)
+                                        <small class="block">Identity: {{ $checkIn->identity_type ? str($checkIn->identity_type)->title() : 'Not specified' }}{{ $checkIn->identity_number ? ' · '.$checkIn->identity_number : '' }}</small>
+                                    @endif
                                     @if ($checkIn->patient)
                                         <small class="block">Linked: {{ $checkIn->patient->patient_number }} — {{ $checkIn->patient->full_name }}</small>
                                     @elseif ($checkIn->possibleMatchPatient)
@@ -100,9 +103,33 @@
                                         <small class="block">New patient request</small>
                                     @endif
                                 </td>
-                                <td>{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
-                                <td>
+                                <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
+                                <td data-label="Visit reason">
                                     {{ $checkIn->reason_for_visit ?: 'Not provided' }}
+                                    @if ($checkIn->symptom_summary)
+                                        <p class="mt-2 whitespace-pre-line rounded-lg bg-blue-50 p-2 text-xs leading-5 text-slate-700">
+                                            <strong>Structured concern (not AI)</strong><br>
+                                            {{ $checkIn->symptom_summary }}
+                                        </p>
+                                    @endif
+                                    @if ($checkIn->symptom_concern)
+                                        <div class="mt-2 rounded-lg bg-blue-50 p-2 text-xs leading-5 text-slate-700">
+                                            <strong>Patient-reported concern</strong>
+                                            <p class="mt-1">No AI summary was generated. Review the patient's original responses:</p>
+                                            @foreach ([
+                                                'Main complaint' => 'main_complaint',
+                                                'Symptoms' => 'symptoms',
+                                                'Duration (days)' => 'duration_days',
+                                                'Severity (patient-reported)' => 'severity',
+                                                'Frequency' => 'frequency',
+                                                'Other concerns' => 'other_concerns',
+                                            ] as $label => $field)
+                                                @if (filled(data_get($checkIn->symptom_concern, $field)))
+                                                    <p><strong>{{ $label }}:</strong> {{ data_get($checkIn->symptom_concern, $field) }}</p>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    @endif
                                     @if ($checkIn->gender || $checkIn->height_cm || $checkIn->weight_kg || $checkIn->blood_pressure)
                                         <small class="block">
                                             {{ $checkIn->gender ? 'Gender: '.$checkIn->gender : '' }}
@@ -118,38 +145,72 @@
                                         </small>
                                     @endif
                                 </td>
-                                <td>{{ str($checkIn->status)->replace('_', ' ')->title() }} @if ($checkIn->queue_number)<small class="block">#{{ $checkIn->queue_number }}</small>@endif</td>
-                                <td>
+                                <td data-label="Status / Queue">{{ str($checkIn->status)->replace('_', ' ')->title() }} @if ($checkIn->queue_number)<small class="block">#{{ str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT) }}</small>@endif</td>
+                                <td data-label="Wait estimate">
                                     @if ($checkIn->status === 'registered' && isset($waitPredictions[$checkIn->id]))
                                         ~{{ $waitPredictions[$checkIn->id]['wait_minutes'] }} min
                                         <small class="block">
                                             {{ $waitPredictions[$checkIn->id]['is_trained'] ? 'Local model prediction' : 'Initial baseline' }}
                                             · {{ $waitPredictions[$checkIn->id]['training_samples'] }} observations
                                         </small>
+                                        <small
+                                            class="mt-1 block font-medium text-blue-700"
+                                            wire:key="queue-estimate-{{ $checkIn->id }}-{{ $waitPredictions[$checkIn->id]['estimated_at']->timestamp }}"
+                                            x-data="{ secondsRemaining: {{ max(0, $waitPredictions[$checkIn->id]['estimated_at']->getTimestamp() - now()->getTimestamp()) }}, interval: null, start() { this.interval = setInterval(() => { this.secondsRemaining = Math.max(0, this.secondsRemaining - 1); if (this.secondsRemaining === 0) clearInterval(this.interval) }, 1000) }, destroy() { clearInterval(this.interval) } }"
+                                            x-init="start()"
+                                            x-text="secondsRemaining > 0 ? `${Math.floor(secondsRemaining / 60)}m ${String(secondsRemaining % 60).padStart(2, '0')}s remaining` : 'Estimated time reached'"
+                                        >
+                                            {{ $waitPredictions[$checkIn->id]['wait_minutes'] }} minutes remaining
+                                        </small>
+                                        <small class="mt-1 block text-slate-600">
+                                            @if ($waitPredictions[$checkIn->id]['people_ahead'] === 0)
+                                                You are next
+                                            @else
+                                                {{ $waitPredictions[$checkIn->id]['people_ahead'] }} {{ $waitPredictions[$checkIn->id]['people_ahead'] === 1 ? 'person' : 'people' }} ahead
+                                            @endif
+                                        </small>
                                     @else
                                         —
                                     @endif
                                 </td>
-                                <td>
+                                <td data-label="Actions">
                                     @if ($checkIn->status === 'pending')
                                         <div class="flex flex-col gap-2">
                                             @if ($checkIn->patient)
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">Verify &amp; register</button>
+                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Verify & confirm appointment' : 'Verify & register' }}</button>
                                             @elseif ($checkIn->possibleMatchPatient || $checkIn->requestedPatient)
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">Match &amp; register</button>
+                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Match & confirm appointment' : 'Match & register' }}</button>
                                             @elseif ($checkIn->existing_patient_number)
-                                                <button type="button" wire:click="registerAsNewPatient({{ $checkIn->id }})" class="small-outline-button">Register as new patient</button>
+                                                <button type="button" wire:click="registerAsNewPatient({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Register as new patient' }}</button>
                                             @else
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">Create patient &amp; register</button>
+                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Create patient & register' }}</button>
                                             @endif
                                             <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button destructive-action">Reject</button>
                                         </div>
-                                    @elseif ($checkIn->status === 'registered')
-                                        <small>Waiting for next call</small>
-                                    @elseif ($checkIn->status === 'in_consultation')
-                                        <button type="button" wire:click="completePatient({{ $checkIn->id }})" class="small-outline-button">Complete visit</button>
-                                    @else
+                                    @elseif ($checkIn->status === 'scheduled' && $statusFilter === 'scheduled')
+                                        @if ($checkIn->appointment && $checkIn->appointment->scheduled_at->lessThanOrEqualTo(\App\Support\ClinicTime::now()))
+                                            <button type="button" wire:click="registerAppointmentArrival({{ $checkIn->id }})" class="small-outline-button">Register arrival in queue</button>
+                                        @else
+                                            <small>Do not add to the queue until the patient arrives.</small>
+                                        @endif
+                                    @elseif (in_array($checkIn->status, ['registered', 'in_consultation'], true))
+                                        <div class="flex flex-col gap-2">
+                                            @if ($checkIn->patient)
+                                                <a href="{{ route('patients.show', $checkIn->patient) }}" class="small-outline-button">Open patient record</a>
+                                                @if ($checkIn->patient->identity?->identity_type === 'student' && $checkIn->patient->identity->identity_verified_at)
+                                                    <a href="{{ route('student-clinic-records', $checkIn->patient) }}" class="small-outline-button">Student clinic records</a>
+                                                @endif
+                                            @endif
+                                            @if ($checkIn->status === 'registered')
+                                                <small>Waiting for next call</small>
+                                            @else
+                                                <button type="button" wire:click="completePatient({{ $checkIn->id }})" class="small-outline-button">Complete visit</button>
+                                            @endif
+                                        </div>
+                                    @elseif ($checkIn->status === 'rejected')
                                         <small>Reviewed by {{ $checkIn->reviewedBy?->name ?: 'Clinic staff' }}</small>
+                                    @else
+                                        <small>Appointment cancelled</small>
                                     @endif
                                 </td>
                             </tr>
@@ -159,6 +220,9 @@
                     </tbody>
                 </table>
             </div>
+            @error('appointmentArrival')
+                <p class="clinical-notice" role="alert">{{ $message }}</p>
+            @enderror
             <div class="pagination-wrap">{{ $checkIns->links() }}</div>
         </section>
     </main>

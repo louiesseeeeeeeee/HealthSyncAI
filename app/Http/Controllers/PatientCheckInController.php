@@ -2,38 +2,78 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ResendDeliveryException;
+use App\Models\Appointment;
 use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\User;
 use App\Notifications\PatientAppointmentDuplicateDetected;
+use App\Notifications\PatientAppointmentSlotSecuredNotification;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentDuplicateDetector;
-use App\Services\WaitingTimePredictor;
-use Carbon\Carbon;
+use App\Services\PatientAppointmentAccess;
+use App\Support\ClinicTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PatientCheckInController extends Controller
 {
-    public function showPublic(): View
+    private const SYMPTOM_INTAKE_FIELDS = [
+        'symptom_main_complaint',
+        'symptom_symptoms',
+        'symptom_duration_days',
+        'symptom_severity',
+        'symptom_frequency',
+        'symptom_other_concerns',
+    ];
+
+    private const REQUIRED_SYMPTOM_INTAKE_FIELDS = [
+        'symptom_main_complaint',
+        'symptom_symptoms',
+        'symptom_duration_days',
+        'symptom_severity',
+        'symptom_frequency',
+    ];
+
+    public function showPublic(AppointmentAvailability $availability): View
     {
-        return view('check-ins.public', ['patient' => null]);
+        return view('check-ins.public', [
+            'patient' => null,
+            'hourlyCapacity' => $availability->hourlyCapacity(),
+        ]);
     }
 
-    public function show(Patient $patient): View
-    {
-        return view('check-ins.public', ['patient' => $patient]);
+    public function show(
+        Patient $patient,
+        PatientAppointmentAccess $access,
+        AppointmentAvailability $availability,
+    ): View {
+        if (! $access->isVerified('patient', $patient->id)) {
+            return view('check-ins.identity-verification', ['patientId' => $patient->id]);
+        }
+
+        return view('check-ins.public', [
+            'patient' => $patient,
+            'hourlyCapacity' => $availability->hourlyCapacity(),
+        ]);
     }
 
     public function availableSlots(Request $request, AppointmentAvailability $availability): JsonResponse
     {
         $validated = $request->validate([
-            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:'.today()->addDays(90)->toDateString()],
+            'date' => [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:'.ClinicTime::today()->toDateString(),
+                'before_or_equal:'.ClinicTime::today()->addDays(90)->toDateString(),
+            ],
         ]);
 
         return response()->json([
@@ -41,37 +81,41 @@ class PatientCheckInController extends Controller
         ]);
     }
 
-    public function status(CheckIn $checkIn, WaitingTimePredictor $predictor): View
+    public function status(CheckIn $checkIn): View
     {
-        $waitPrediction = null;
-        $estimatedAt = null;
-
-        if (in_array($checkIn->status, ['registered', 'in_consultation'], true) && $checkIn->queue_registered_at !== null) {
-            $waitPrediction = $predictor->estimateRemainingWait($checkIn);
-            $estimatedAt = ($checkIn->requested_at?->isFuture() ? $checkIn->requested_at : now())
-                ->copy()
-                ->addMinutes($waitPrediction['wait_minutes']);
-        }
-
-        return view('check-ins.status', [
-            'checkIn' => $checkIn,
-            'waitPrediction' => $waitPrediction,
-            'estimatedAt' => $estimatedAt,
-        ]);
+        return view('check-ins.status', ['checkInId' => $checkIn->id]);
     }
 
-    public function storePublic(Request $request, AppointmentAvailability $availability): RedirectResponse
+    public function manageAppointment(Appointment $appointment): View
     {
-        return $this->submit($request, $availability);
+        return view('patient-appointments.manage', ['appointmentId' => $appointment->id]);
     }
 
-    public function store(Request $request, Patient $patient, AppointmentAvailability $availability): RedirectResponse
-    {
-        return $this->submit($request, $availability, $patient);
+    public function storePublic(
+        Request $request,
+        AppointmentAvailability $availability,
+        PatientAppointmentAccess $access,
+    ): RedirectResponse {
+        return $this->submit($request, $availability, $access);
     }
 
-    private function submit(Request $request, AppointmentAvailability $availability, ?Patient $patient = null): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        Patient $patient,
+        AppointmentAvailability $availability,
+        PatientAppointmentAccess $access,
+    ): RedirectResponse {
+        return $this->submit($request, $availability, $access, $patient);
+    }
+
+    private function submit(
+        Request $request,
+        AppointmentAvailability $availability,
+        PatientAppointmentAccess $access,
+        ?Patient $patient = null,
+    ): RedirectResponse {
+        abort_if($patient !== null && ! $access->isVerified('patient', $patient->id), 403);
+
         $isOnlineAppointment = $request->input('visit_type') === 'online_appointment';
 
         if ($patient !== null) {
@@ -85,24 +129,32 @@ class PatientCheckInController extends Controller
 
         $validated = $request->validate([
             'first_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
-            'middle_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
+            'middle_name' => ['nullable', 'string', 'max:100'],
             'last_name' => [Rule::requiredIf($patient === null), 'nullable', 'string', 'max:100'],
-            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'date_of_birth' => ['nullable', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             'existing_patient_number' => ['nullable', 'string', 'max:30'],
+            'identity_type' => ['nullable', 'required_with:identity_number', Rule::in(['student', 'employee'])],
+            'identity_number' => ['nullable', 'required_with:identity_type', 'string', 'max:100'],
             'visit_type' => ['nullable', Rule::in(['walk_in', 'online_appointment'])],
             'requested_date' => [
                 Rule::requiredIf($isOnlineAppointment),
                 'nullable',
                 'date_format:Y-m-d',
-                'after_or_equal:today',
-                'before_or_equal:'.today()->addDays(90)->toDateString(),
+                'after_or_equal:'.ClinicTime::today()->toDateString(),
+                'before_or_equal:'.ClinicTime::today()->addDays(90)->toDateString(),
             ],
             'requested_time' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'date_format:H:i'],
             'consent_given' => ['accepted'],
             'reason_for_visit' => ['nullable', 'string', 'max:2000'],
+            'symptom_main_complaint' => ['nullable', 'string', 'max:500'],
+            'symptom_symptoms' => ['nullable', 'string', 'max:1000'],
+            'symptom_duration_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'symptom_severity' => ['nullable', 'integer', 'min:0', 'max:10'],
+            'symptom_frequency' => ['nullable', 'string', 'max:200'],
+            'symptom_other_concerns' => ['nullable', 'string', 'max:1000'],
             'gender' => ['nullable', 'string', 'in:Female,Male,Other'],
             'height_cm' => ['nullable', 'numeric', 'min:30', 'max:250'],
             'weight_kg' => ['nullable', 'numeric', 'min:1', 'max:500'],
@@ -113,6 +165,27 @@ class PatientCheckInController extends Controller
             'oxygen_saturation' => ['nullable', 'numeric', 'min:50', 'max:100'],
         ]);
 
+        $hasSymptomIntake = collect(self::SYMPTOM_INTAKE_FIELDS)
+            ->contains(fn (string $field): bool => filled($validated[$field] ?? null));
+
+        if ($hasSymptomIntake) {
+            $missingFields = array_values(array_filter(
+                self::REQUIRED_SYMPTOM_INTAKE_FIELDS,
+                fn (string $field): bool => blank($validated[$field] ?? null),
+            ));
+
+            if ($missingFields !== []) {
+                throw ValidationException::withMessages([
+                    $missingFields[0] => 'Complete the required guided-intake questions before submitting.',
+                ]);
+            }
+        }
+
+        $symptomConcern = $this->buildSymptomConcern($validated);
+        foreach (self::SYMPTOM_INTAKE_FIELDS as $field) {
+            unset($validated[$field]);
+        }
+
         if ($patient !== null) {
             $validated = array_replace($validated, [
                 'first_name' => $patient->first_name,
@@ -121,9 +194,11 @@ class PatientCheckInController extends Controller
                 'date_of_birth' => $patient->date_of_birth?->toDateString(),
             ]);
             unset($validated['existing_patient_number']);
+            unset($validated['identity_type'], $validated['identity_number']);
         } else {
             $validated['first_name'] = trim($validated['first_name']);
-            $validated['middle_name'] = trim($validated['middle_name']);
+            $middleName = trim($validated['middle_name'] ?? '');
+            $validated['middle_name'] = $middleName !== '' ? $middleName : null;
             $validated['last_name'] = trim($validated['last_name']);
         }
 
@@ -131,15 +206,14 @@ class PatientCheckInController extends Controller
         $requestedAt = null;
 
         if ($visitType === 'online_appointment') {
-            $requestedAt = Carbon::createFromFormat(
-                'Y-m-d H:i',
+            $requestedAt = ClinicTime::parseAppointment(
                 $validated['requested_date'].' '.$validated['requested_time'],
             );
 
             if (! $availability->isAvailable($requestedAt)) {
                 return back()
                     ->withErrors(['requested_time' => 'That appointment time is no longer available. Please choose another open time.'])
-                    ->withInput();
+                    ->withInput($request->except(self::SYMPTOM_INTAKE_FIELDS));
             }
         }
 
@@ -182,8 +256,10 @@ class PatientCheckInController extends Controller
 
         unset($validated['requested_date'], $validated['requested_time']);
 
-        $checkIn = CheckIn::create([
+        $checkInAttributes = [
             ...$validated,
+            'symptom_concern' => $symptomConcern,
+            'symptom_summary' => null,
             'visit_type' => $visitType,
             'requested_at' => $requestedAt,
             'possible_match_patient_id' => $possibleMatchPatient?->id,
@@ -192,8 +268,23 @@ class PatientCheckInController extends Controller
                 : null,
             'patient_id' => $patient?->id,
             'status' => 'pending',
-            'check_in_date' => now()->toDateString(),
-        ]);
+            'check_in_date' => ClinicTime::today()->toDateString(),
+        ];
+
+        if ($visitType === 'online_appointment' && $requestedAt !== null) {
+            $checkIn = $availability->reserveIfAvailable(
+                $requestedAt,
+                fn (): CheckIn => $this->createCheckIn($checkInAttributes, $patient),
+            );
+
+            if ($checkIn === null) {
+                return back()
+                    ->withErrors(['requested_time' => 'That appointment time is no longer available. Please choose another open time.'])
+                    ->withInput($request->except(self::SYMPTOM_INTAKE_FIELDS));
+            }
+        } else {
+            $checkIn = $this->createCheckIn($checkInAttributes, $patient);
+        }
 
         if ($duplicateMatch !== null) {
             $staffRecipients = User::query()
@@ -205,7 +296,7 @@ class PatientCheckInController extends Controller
             Notification::send($staffRecipients, new PatientAppointmentDuplicateDetected(
                 newCheckInId: $checkIn->id,
                 patientName: $checkIn->full_name,
-                scheduledAt: $checkIn->requested_at->format('M j, Y g:i A'),
+                scheduledAt: ClinicTime::formatAppointment($checkIn->requested_at, 'M j, Y g:i A'),
                 matchScore: $duplicateMatch['match_score'],
                 source: $duplicateMatch['source'],
                 existingAppointmentCode: $duplicateMatch['appointment_code'],
@@ -219,11 +310,70 @@ class PatientCheckInController extends Controller
             ['checkIn' => $checkIn],
         );
 
-        return redirect()->to($statusUrl)->with(
-            'status',
-            $visitType === 'online_appointment'
+        $emailDeliveryFailed = false;
+        if ($visitType === 'online_appointment' && filled($checkIn->email) && $checkIn->requested_at !== null) {
+            try {
+                Notification::route('mail', $checkIn->email)->notify(
+                    new PatientAppointmentSlotSecuredNotification(
+                        patientName: $checkIn->full_name,
+                        scheduledAt: ClinicTime::formatAppointment($checkIn->requested_at, 'l, F j · g:i A'),
+                        appointmentDate: ClinicTime::formatAppointment($checkIn->requested_at, 'l, F j, Y'),
+                        appointmentTime: ClinicTime::formatAppointment($checkIn->requested_at, 'g:i A'),
+                        statusUrl: $statusUrl,
+                        idempotencyKey: "appointment-slot-secured-{$checkIn->id}",
+                    ),
+                );
+            } catch (ResendDeliveryException) {
+                $emailDeliveryFailed = true;
+            }
+        }
+
+        $statusMessage = $visitType === 'online_appointment'
                 ? 'Your appointment request was sent to clinic staff for review. It is not confirmed until staff approve it.'
-                : 'Your check-in request was sent to the clinic for review. It is not yet a queue registration.',
-        );
+                : 'Your check-in request was sent to the clinic for review. It is not yet a queue registration.';
+
+        if ($emailDeliveryFailed) {
+            $statusMessage .= ' The request was saved, but we could not send the email notice. Please contact the clinic for confirmation.';
+        }
+
+        return redirect()->to($statusUrl)->with('status', $statusMessage);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function buildSymptomConcern(array $validated): ?array
+    {
+        if (blank($validated['symptom_main_complaint'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'main_complaint' => $validated['symptom_main_complaint'],
+            'symptoms' => $validated['symptom_symptoms'],
+            'duration_days' => (int) $validated['symptom_duration_days'],
+            'severity' => (int) $validated['symptom_severity'],
+            'frequency' => $validated['symptom_frequency'],
+            'other_concerns' => $validated['symptom_other_concerns'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createCheckIn(array $attributes, ?Patient $patient): CheckIn
+    {
+        return DB::transaction(function () use ($attributes, $patient): CheckIn {
+            $checkIn = CheckIn::create($attributes);
+
+            if ($patient !== null) {
+                Patient::query()
+                    ->lockForUpdate()
+                    ->findOrFail($patient->id)
+                    ->appendCheckInSymptomSummary($checkIn);
+            }
+
+            return $checkIn;
+        }, 5);
     }
 }

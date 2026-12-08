@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\ManilaDateTime;
 use Database\Factories\LabOrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -28,8 +29,8 @@ class LabOrder extends Model
     protected function casts(): array
     {
         return [
-            'ordered_at' => 'datetime',
-            'result_at' => 'datetime',
+            'ordered_at' => ManilaDateTime::class,
+            'result_at' => ManilaDateTime::class,
         ];
     }
 

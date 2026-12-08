@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnforceAuthenticatedInactivity;
 use App\Http\Middleware\EnsureUserRole;
+use App\Listeners\SendCriticalSystemErrorAlerts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,14 +16,34 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-    $middleware->trustProxies(at: '*');
+        $trustedProxies = array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TRUSTED_PROXIES', '')),
+        )));
 
-    $middleware->alias([
-        'role' => EnsureUserRole::class,
-    ]);
-})
+        if ($trustedProxies !== []) {
+            $middleware->trustProxies(at: $trustedProxies);
+        }
+
+        $middleware->web(append: [
+            EnforceAuthenticatedInactivity::class,
+        ]);
+
+        $middleware->alias([
+            'role' => EnsureUserRole::class,
+        ]);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash([
+            'symptom_main_complaint',
+            'symptom_symptoms',
+            'symptom_duration_days',
+            'symptom_severity',
+            'symptom_frequency',
+            'symptom_other_concerns',
+        ]);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        $exceptions->report(fn (Throwable $exception) => app(SendCriticalSystemErrorAlerts::class)($exception));
     })->create();

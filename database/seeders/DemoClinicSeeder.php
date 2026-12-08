@@ -5,8 +5,10 @@ namespace Database\Seeders;
 use App\Models\Appointment;
 use App\Models\LabOrder;
 use App\Models\MedicalRecord;
+use App\Models\MedicalSupply;
 use App\Models\Patient;
 use App\Models\PatientConsent;
+use App\Models\PatientReferral;
 use App\Models\PatientVaccination;
 use Illuminate\Database\Seeder;
 
@@ -110,7 +112,42 @@ class DemoClinicSeeder extends Seeder
             [
                 'administered_at' => now()->subMonths(2)->toDateString(),
                 'administered_by' => 'Demo Nurse',
+                'vaccine_category' => 'Routine',
                 'notes' => 'Synthetic demo record; not clinically verified.',
+            ],
+        );
+
+        PatientReferral::firstOrCreate(
+            [
+                'patient_id' => $patients['PAT-1001']->id,
+                'referred_to' => 'DEMO ONLY Community Clinic',
+            ],
+            [
+                'specialty' => 'Ophthalmology',
+                'reason' => 'DEMO ONLY: Synthetic referral reason.',
+                'referred_at' => now()->subDays(3)->toDateString(),
+                'status' => 'referred',
+                'notes' => 'Synthetic demo record; not clinically verified.',
+            ],
+        );
+
+        $demoSupply = MedicalSupply::firstOrCreate(
+            ['sku' => 'DEMO-SUP-001'],
+            [
+                'name' => 'DEMO ONLY Exam gloves',
+                'unit' => 'box',
+                'quantity_on_hand' => 20,
+                'reorder_level' => 5,
+                'is_active' => true,
+            ],
+        );
+        $demoSupply->transactions()->firstOrCreate(
+            [
+                'movement_type' => 'restock',
+                'notes' => 'DEMO ONLY: Synthetic starting inventory.',
+            ],
+            [
+                'quantity' => 20,
             ],
         );
 

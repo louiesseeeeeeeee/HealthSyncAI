@@ -3,19 +3,34 @@
 use App\Http\Controllers\PatientCheckInController;
 use App\Http\Controllers\PatientQrCodeController;
 use App\Http\Controllers\ProfilePhotoController;
+use App\Http\Controllers\StaffActivityExportController;
 use App\Livewire\AdminUsers;
 use App\Livewire\Appointments;
 use App\Livewire\CheckIns;
 use App\Livewire\MedicalRecords;
+use App\Livewire\MedicalSupplies;
+use App\Livewire\PatientIdentityTracker;
 use App\Livewire\PatientProfile;
 use App\Livewire\Patients;
+use App\Livewire\PhysicianConsultations;
 use App\Livewire\Prescriptions;
+use App\Livewire\StaffActivity;
+use App\Livewire\StudentClinicRecords;
+use App\Livewire\StudentIdentityImport;
+use App\Livewire\SuperAdmin\Accounts;
+use App\Livewire\SuperAdmin\Dashboard;
+use App\Livewire\SuperAdmin\SecurityCenter;
+use App\Livewire\SuperAdmin\SystemMonitoring;
 use App\Models\Appointment;
+use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
 use App\Models\Patient;
+use App\Models\PatientIdentity;
 use App\Models\Prescription;
+use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Services\WaitingTimePredictor;
+use App\Support\ClinicTime;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -35,6 +50,9 @@ Route::get('/patient-appointments/availability', [PatientCheckInController::clas
 Route::get('/patient-visits/{checkIn}', [PatientCheckInController::class, 'status'])
     ->middleware('signed')
     ->name('patient-visits.status');
+Route::get('/patient-appointments/{appointment}/manage', [PatientCheckInController::class, 'manageAppointment'])
+    ->middleware('signed')
+    ->name('patient-appointments.manage');
 Route::get('/check-in/{patient}', [PatientCheckInController::class, 'show'])
     ->middleware('signed')
     ->name('check-ins.show');
@@ -51,14 +69,25 @@ Route::middleware([
 
     Route::get('/dashboard', function () {
         $user = request()->user();
+        $recentActivity = collect();
+
+        if ($user->hasWorkspaceAccess() && $user->isSuperAdmin()) {
+            return redirect()->route('super-admin.dashboard');
+        }
+
+        if ($user->hasWorkspaceAccess() && $user->isPhysician()) {
+            return redirect()->route('physician.consultations');
+        }
+
         $stats = [];
         $pendingCheckIns = collect();
         $todayQueue = collect();
+        $recentReschedules = collect();
 
         if ($user->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin())) {
             $clinicStats = [
                 'Patients' => Patient::query()->count(),
-                "Today's appointments" => Appointment::query()->whereDate('scheduled_at', today())->count(),
+                "Today's appointments" => ClinicTime::whereBusinessDate(Appointment::query(), 'scheduled_at')->count(),
                 'Check-ins to review' => CheckIn::query()->where('status', 'pending')->count(),
                 'Active prescriptions' => Prescription::query()->where('status', 'active')->count(),
             ];
@@ -66,23 +95,58 @@ Route::middleware([
                 ? [
                     'Patients in clinic records' => $clinicStats['Patients'],
                     "Today's appointments" => $clinicStats["Today's appointments"],
-                    'Check-ins awaiting review' => $clinicStats['Check-ins to review'],
+                    'Active queue entries' => ClinicTime::whereBusinessDate(
+                        CheckIn::query()->whereIn('status', ['registered', 'in_consultation']),
+                        'check_in_date',
+                    )->count(),
+                    'Student identities' => PatientIdentity::query()->where('identity_type', 'student')->count(),
+                    'Verified student identities' => PatientIdentity::query()
+                        ->where('identity_type', 'student')
+                        ->whereNotNull('identity_verified_at')
+                        ->count(),
+                    'Employee identities' => PatientIdentity::query()->where('identity_type', 'employee')->count(),
+                    'Verified employee identities' => PatientIdentity::query()
+                        ->where('identity_type', 'employee')
+                        ->whereNotNull('identity_verified_at')
+                        ->count(),
                     'Clinic staff accounts' => User::query()->where('role', User::ROLE_CLINIC_STAFF)->count(),
                 ]
                 : $clinicStats;
+            if ($user->isAdmin()) {
+                $recentActivity = SecurityEvent::query()
+                    ->forStaffActivity()
+                    ->with('actor:id,name')
+                    ->orderByDesc('occurred_at')
+                    ->limit(8)
+                    ->get();
+            }
 
-            if ($user->isClinicStaff()) {
+            if ($user->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin())) {
                 $pendingCheckIns = CheckIn::query()
-                    ->with('patient:id,patient_number,first_name,last_name')
+                    ->with('patient:id,patient_number,first_name,middle_name,last_name')
                     ->where('status', 'pending')
                     ->latest()
                     ->limit(4)
                     ->get();
-                $todayQueue = CheckIn::query()
-                    ->with('patient:id,patient_number,first_name,last_name')
-                    ->whereIn('status', ['registered', 'in_consultation'])
-                    ->whereDate('check_in_date', today())
+                $todayQueue = ClinicTime::whereBusinessDate(
+                    CheckIn::query()
+                        ->with([
+                            'patient:id,patient_number,first_name,middle_name,last_name',
+                            'patient.identity',
+                        ])
+                        ->whereIn('status', ['registered', 'in_consultation']),
+                    'check_in_date',
+                )
                     ->orderBy('queue_number')
+                    ->limit(5)
+                    ->get();
+                $recentReschedules = AppointmentRescheduleHistory::query()
+                    ->with([
+                        'appointment.patient:id,patient_number,first_name,middle_name,last_name',
+                        'rescheduledBy:id,name',
+                    ])
+                    ->latest('created_at')
+                    ->latest('id')
                     ->limit(5)
                     ->get();
             }
@@ -91,10 +155,11 @@ Route::middleware([
         $waitingTimeModel = null;
         $waitPredictions = collect();
 
-        if ($user->isClinicStaff()) {
-            $lastQueueEntry = CheckIn::query()
-                ->whereIn('status', ['registered', 'in_consultation'])
-                ->whereDate('check_in_date', today())
+        if ($user->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin())) {
+            $lastQueueEntry = ClinicTime::whereBusinessDate(
+                CheckIn::query()->whereIn('status', ['registered', 'in_consultation']),
+                'check_in_date',
+            )
                 ->orderByDesc('queue_number')
                 ->first();
             $predictor = app(WaitingTimePredictor::class);
@@ -112,20 +177,28 @@ Route::middleware([
             'stats' => $stats,
             'pendingCheckIns' => $pendingCheckIns,
             'todayQueue' => $todayQueue,
+            'recentReschedules' => $recentReschedules,
             'estimatedQueueWait' => $estimatedQueueWait,
             'waitingTimeModel' => $waitingTimeModel,
             'waitPredictions' => $waitPredictions,
             'notifications' => $user->unreadNotifications()->latest()->limit(5)->get(),
+            'recentActivity' => $recentActivity,
         ]);
     })->name('dashboard');
 
-    Route::middleware('role:clinic_staff')->group(function () {
+    Route::middleware('role:clinic_staff,admin')->group(function () {
         Route::get('/patients', Patients::class)->name('patients');
+        Route::get('/patient-identities', PatientIdentityTracker::class)->name('patient-identities');
+        Route::get('/patient-identities/import', StudentIdentityImport::class)->name('patient-identities.import');
         Route::get('/patients/{patient}', PatientProfile::class)->name('patients.show');
+        Route::get('/patients/{patient}/student-clinic-records', StudentClinicRecords::class)->name('student-clinic-records');
         Route::get('/patients/{patient}/qr', PatientQrCodeController::class)->name('patients.qr');
         Route::get('/appointments', Appointments::class)->name('appointments');
         Route::get('/medical-records', MedicalRecords::class)->name('medical-records');
+        Route::get('/medical-supplies', MedicalSupplies::class)->name('medical-supplies');
         Route::get('/prescriptions', Prescriptions::class)->name('prescriptions');
+        Route::get('/activity', StaffActivity::class)->name('activity');
+        Route::get('/activity/export', StaffActivityExportController::class)->name('activity.export');
         Route::get('/check-ins', CheckIns::class)->name('check-ins.index');
         Route::get('/patient-check-in/qr', [PatientQrCodeController::class, 'publicCheckIn'])
             ->name('patient-check-in.qr');
@@ -134,4 +207,22 @@ Route::middleware([
     Route::get('/admin/accounts', AdminUsers::class)
         ->middleware('role:admin')
         ->name('admin.accounts');
+
+    Route::get('/physician/consultations', PhysicianConsultations::class)
+        ->middleware('role:physician')
+        ->name('physician.consultations');
+
+    Route::middleware(['role:super_admin', 'verified'])
+        ->prefix('super-admin')
+        ->name('super-admin.')
+        ->group(function (): void {
+            Route::get('/', Dashboard::class)->name('dashboard');
+            Route::get('/accounts', Accounts::class)->name('accounts');
+            Route::get('/monitoring', SystemMonitoring::class)->name('monitoring');
+            Route::get('/security', SecurityCenter::class)->name('security');
+        });
+
+    Route::view('/practice', 'student.practice')
+        ->middleware('role:student')
+        ->name('student.practice');
 });

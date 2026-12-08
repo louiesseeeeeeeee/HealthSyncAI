@@ -6,7 +6,11 @@ use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\SecurityEvent;
+use App\Services\SecurityEventRecorder;
+use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -32,21 +36,11 @@ class Prescriptions extends Component
 
     public string $medication = '';
 
-    public string $strength = '';
+    public string $assessment = '';
 
-    public string $dosage = '';
-
-    public string $prescriptionRoute = '';
-
-    public string $frequency = '';
-
-    public string $duration = '';
-
-    public string $instructions = '';
+    public string $intervention = '';
 
     public string $issuedAt = '';
-
-    public string $status = 'active';
 
     public function updatedSearch(): void
     {
@@ -62,7 +56,7 @@ class Prescriptions extends Component
     {
         $this->resetForm();
         $this->patientId = $this->patientFilter;
-        $this->issuedAt = now()->format('Y-m-d\TH:i');
+        $this->issuedAt = ClinicTime::now()->format('Y-m-d\TH:i');
         $this->showForm = true;
     }
 
@@ -73,18 +67,13 @@ class Prescriptions extends Component
         $this->patientId = $prescription->patient_id;
         $this->appointmentId = $prescription->appointment_id;
         $this->medication = $prescription->medication;
-        $this->strength = $prescription->strength ?? '';
-        $this->dosage = $prescription->dosage;
-        $this->prescriptionRoute = $prescription->route ?? '';
-        $this->frequency = $prescription->frequency;
-        $this->duration = $prescription->duration ?? '';
-        $this->instructions = $prescription->instructions ?? '';
+        $this->assessment = $prescription->assessment ?? '';
+        $this->intervention = $prescription->intervention ?? '';
         $this->issuedAt = $prescription->issued_at->format('Y-m-d\TH:i');
-        $this->status = $prescription->status;
         $this->showForm = true;
     }
 
-    public function savePrescription(): void
+    public function savePrescription(SecurityEventRecorder $events): void
     {
         $validated = $this->validate([
             'patientId' => ['required', 'integer', 'exists:patients,id'],
@@ -94,14 +83,9 @@ class Prescriptions extends Component
                 Rule::exists('appointments', 'id')->where('patient_id', $this->patientId),
             ],
             'medication' => ['required', 'string', 'max:150'],
-            'strength' => ['nullable', 'string', 'max:100'],
-            'dosage' => ['required', 'string', 'max:150'],
-            'prescriptionRoute' => ['nullable', 'string', 'max:50'],
-            'frequency' => ['required', 'string', 'max:150'],
-            'duration' => ['nullable', 'string', 'max:100'],
-            'instructions' => ['nullable', 'string', 'max:5000'],
+            'assessment' => ['nullable', 'string', 'max:5000'],
+            'intervention' => ['nullable', 'string', 'max:5000'],
             'issuedAt' => ['required', 'date'],
-            'status' => ['required', Rule::in(['active', 'discontinued'])],
         ]);
 
         $attributes = [
@@ -109,21 +93,26 @@ class Prescriptions extends Component
             'appointment_id' => $validated['appointmentId'] ?: null,
             'prescribed_by_user_id' => auth()->id(),
             'medication' => $validated['medication'],
-            'strength' => $validated['strength'] ?: null,
-            'dosage' => $validated['dosage'],
-            'route' => $validated['prescriptionRoute'] ?: null,
-            'frequency' => $validated['frequency'],
-            'duration' => $validated['duration'] ?: null,
-            'instructions' => $validated['instructions'] ?: null,
+            'assessment' => filled($validated['assessment']) ? trim($validated['assessment']) : null,
+            'intervention' => filled($validated['intervention']) ? trim($validated['intervention']) : null,
             'issued_at' => $validated['issuedAt'],
-            'status' => $validated['status'],
         ];
 
-        if ($this->editingPrescriptionId === null) {
-            Prescription::query()->create($attributes);
-        } else {
-            Prescription::query()->findOrFail($this->editingPrescriptionId)->update($attributes);
-        }
+        $isCreating = $this->editingPrescriptionId === null;
+        DB::transaction(function () use ($attributes, $events, $isCreating): void {
+            if ($isCreating) {
+                Prescription::query()->create($attributes);
+            } else {
+                Prescription::query()->findOrFail($this->editingPrescriptionId)->update($attributes);
+            }
+
+            $events->record(
+                $isCreating ? SecurityEvent::PRESCRIPTION_CREATED : SecurityEvent::PRESCRIPTION_UPDATED,
+                actor: auth()->user(),
+                subject: (string) $attributes['patient_id'],
+                metadata: ['source' => 'prescriptions'],
+            );
+        });
 
         session()->flash('status', $this->editingPrescriptionId === null
             ? 'Prescription record created.'
@@ -131,12 +120,6 @@ class Prescriptions extends Component
 
         $this->resetForm();
         $this->resetPage();
-    }
-
-    public function discontinuePrescription(int $prescriptionId): void
-    {
-        Prescription::query()->findOrFail($prescriptionId)->update(['status' => 'discontinued']);
-        session()->flash('status', 'Prescription marked as discontinued.');
     }
 
     public function cancelForm(): void
@@ -179,15 +162,10 @@ class Prescriptions extends Component
             'patientId',
             'appointmentId',
             'medication',
-            'strength',
-            'dosage',
-            'prescriptionRoute',
-            'frequency',
-            'duration',
-            'instructions',
+            'assessment',
+            'intervention',
         );
         $this->issuedAt = '';
-        $this->status = 'active';
         $this->showForm = false;
         $this->resetValidation();
     }

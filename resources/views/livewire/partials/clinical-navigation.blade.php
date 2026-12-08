@@ -22,32 +22,92 @@
         </div>
     </div>
 
-    <div class="nav-title">WORKSPACE</div>
+    <div class="nav-title">{{ auth()->user()->isAdmin() ? 'ADMIN WORKSPACE' : 'CLINIC WORKSPACE' }}</div>
 
-    <nav class="navigation" @click="mobileNavigationOpen = false">
+    <nav class="navigation" @click="if ($event.target.closest('a')) mobileNavigationOpen = false">
         @if (auth()->user()->isAdmin())
-            <a href="{{ route('admin.accounts') }}" @class(['nav-item', 'active' => $active === 'admin'])>
-                <span aria-hidden="true">▤</span> User accounts
+            <a href="{{ route('dashboard') }}" @if ($active === 'dashboard') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'dashboard'])>
+                <span class="nav-icon" aria-hidden="true">▦</span> Clinic overview
             </a>
-            <a href="{{ route('dashboard') }}" @class(['nav-item', 'active' => $active === 'dashboard'])>
-                <span aria-hidden="true">▦</span> Clinic overview
+            <details @if (in_array($active, ['admin', 'identity-tracker'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Administration</summary>
+                <a href="{{ route('admin.accounts') }}" @if ($active === 'admin') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'admin'])>
+                    <span class="nav-icon" aria-hidden="true">▤</span> User accounts
+                </a>
+                <a href="{{ route('patient-identities') }}" @if ($active === 'identity-tracker') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'identity-tracker'])>
+                    <span class="nav-icon" aria-hidden="true">♙</span> Student &amp; employee identities
+                </a>
+            </details>
+            <details @if (in_array($active, ['check-ins', 'appointments', 'medical-supplies'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Clinic operations</summary>
+                <a href="{{ route('check-ins.index') }}" @if ($active === 'check-ins') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'check-ins'])>
+                    <span class="nav-icon" aria-hidden="true">↪</span> Patient check-in
+                </a>
+                <a href="{{ route('appointments') }}" @if ($active === 'appointments') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'appointments'])>
+                    <span class="nav-icon" aria-hidden="true">▣</span> Appointments &amp; queue
+                </a>
+                <a href="{{ route('patient-check-in.qr') }}" class="nav-item">
+                    <span class="nav-icon" aria-hidden="true">▦</span> Public check-in QR
+                </a>
+                <a href="{{ route('medical-supplies') }}" @if ($active === 'medical-supplies') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-supplies'])>
+                    <span class="nav-icon" aria-hidden="true">▧</span> Medical supplies
+                </a>
+            </details>
+            <details @if (in_array($active, ['patients', 'medical-records', 'prescriptions'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Patient care</summary>
+                <a href="{{ route('patients') }}" @if ($active === 'patients') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'patients'])>
+                    <span class="nav-icon" aria-hidden="true">♙</span> Patient records
+                </a>
+                <a href="{{ route('medical-records') }}" @if ($active === 'medical-records') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-records'])>
+                    <span class="nav-icon" aria-hidden="true">▤</span> Medical records
+                </a>
+                <a href="{{ route('prescriptions') }}" @if ($active === 'prescriptions') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'prescriptions'])>
+                    <span class="nav-icon" aria-hidden="true">Rx</span> Prescription records
+                </a>
+            </details>
+            <a href="{{ route('activity') }}" @if ($active === 'activity') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'activity'])>
+                <span class="nav-icon" aria-hidden="true">≡</span> Staff activity
             </a>
         @else
-            <a href="{{ route('dashboard') }}" @class(['nav-item', 'active' => $active === 'dashboard'])>
-                <span aria-hidden="true">▦</span> Overview
+            <a href="{{ route('dashboard') }}" @if ($active === 'dashboard') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'dashboard'])>
+                <span class="nav-icon" aria-hidden="true">▦</span> Overview
             </a>
-            <a href="{{ route('check-ins.index') }}" @class(['nav-item', 'active' => $active === 'check-ins'])>
-                <span aria-hidden="true">↪</span> Patient check-in
-            </a>
-            <a href="{{ route('patients') }}" @class(['nav-item', 'active' => $active === 'patients'])>
-                <span aria-hidden="true">♙</span> Patient records
-            </a>
-            <a href="{{ route('appointments') }}" @class(['nav-item', 'active' => $active === 'appointments'])>
-                <span aria-hidden="true">▣</span> Appointments & queue
-            </a>
-            <a href="{{ route('prescriptions') }}" @class(['nav-item', 'active' => $active === 'prescriptions'])>
-                <span aria-hidden="true">Rx</span> Prescription records
-            </a>
+            <details @if (in_array($active, ['check-ins', 'appointments', 'medical-supplies'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Clinic operations</summary>
+                <a href="{{ route('check-ins.index') }}" @if ($active === 'check-ins') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'check-ins'])>
+                    <span class="nav-icon" aria-hidden="true">↪</span> Patient check-in
+                </a>
+                <a href="{{ route('appointments') }}" @if ($active === 'appointments') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'appointments'])>
+                    <span class="nav-icon" aria-hidden="true">▣</span> Appointments &amp; queue
+                </a>
+                <a href="{{ route('patient-check-in.qr') }}" class="nav-item">
+                    <span class="nav-icon" aria-hidden="true">▦</span> Public check-in QR
+                </a>
+                <a href="{{ route('medical-supplies') }}" @if ($active === 'medical-supplies') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-supplies'])>
+                    <span class="nav-icon" aria-hidden="true">▧</span> Medical supplies
+                </a>
+            </details>
+            <details @if (in_array($active, ['patients', 'medical-records', 'prescriptions'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Patient care</summary>
+                <a href="{{ route('patients') }}" @if ($active === 'patients') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'patients'])>
+                    <span class="nav-icon" aria-hidden="true">♙</span> Patient records
+                </a>
+                <a href="{{ route('medical-records') }}" @if ($active === 'medical-records') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-records'])>
+                    <span class="nav-icon" aria-hidden="true">▤</span> Medical records
+                </a>
+                <a href="{{ route('prescriptions') }}" @if ($active === 'prescriptions') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'prescriptions'])>
+                    <span class="nav-icon" aria-hidden="true">Rx</span> Prescription records
+                </a>
+            </details>
+            <details @if (in_array($active, ['identity-tracker', 'activity'], true)) open @endif>
+                <summary class="nav-title cursor-pointer select-none">Identity &amp; activity</summary>
+                <a href="{{ route('patient-identities') }}" @if ($active === 'identity-tracker') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'identity-tracker'])>
+                    <span class="nav-icon" aria-hidden="true">♙</span> Student &amp; employee identities
+                </a>
+                <a href="{{ route('activity') }}" @if ($active === 'activity') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'activity'])>
+                    <span class="nav-icon" aria-hidden="true">≡</span> My activity
+                </a>
+            </details>
         @endif
     </nav>
 
@@ -56,7 +116,7 @@
         <a href="{{ route('profile.show') }}" class="min-w-0 flex-1 rounded-lg px-2 py-1 text-inherit no-underline hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Edit profile for {{ auth()->user()->name }}">
             <strong>{{ auth()->user()->name }}</strong>
             <small>{{ auth()->user()->roleLabel() }}</small>
-            <span class="block text-xs font-medium text-blue-700">Edit profile</span>
+            <span class="block text-xs font-medium text-blue-200">Edit profile</span>
         </a>
         <form method="POST" action="{{ route('logout') }}">
             @csrf
