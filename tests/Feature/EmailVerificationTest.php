@@ -2,9 +2,34 @@
 
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Laravel\Fortify\Features;
+
+test('verification email contains a signed expiring link for the recipient and email hash', function () {
+    Notification::fake();
+    $user = User::factory()->unverified()->create([
+        'role' => User::ROLE_SUPER_ADMIN,
+    ]);
+
+    $user->sendEmailVerificationNotification();
+
+    Notification::assertSentTo($user, VerifyEmail::class, function (VerifyEmail $notification) use ($user): bool {
+        $url = $notification->toMail($user)->actionUrl;
+        $parts = parse_url($url);
+        parse_str($parts['query'] ?? '', $query);
+        $expectedPath = '/email/verify/'.$user->getKey().'/'.sha1($user->getEmailForVerification());
+
+        return ($parts['path'] ?? null) === $expectedPath
+            && isset($query['expires'], $query['signature'])
+            && Request::create($url)->hasValidSignature();
+    });
+})->skip(function () {
+    return ! Features::enabled(Features::emailVerification());
+}, 'Email verification not enabled.');
 
 test('email verification screen can be rendered', function () {
     $user = User::factory()->withPersonalTeam()->create([
@@ -136,8 +161,8 @@ test('expired email verification links are rejected with a clear notice', functi
 
     $this->actingAs($user)
         ->get($expiredUrl)
-        ->assertRedirect(route('verification.notice'))
-        ->assertSessionHas('status', 'This verification link is invalid, expired, or belongs to another account. Request a new verification email.');
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'This verification link is invalid or expired. Super Admin access does not require email verification; no account changes were made.');
 
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 })->skip(function () {
@@ -148,7 +173,7 @@ test('a verification link cannot be used by a different authenticated account', 
     $recipient = User::factory()->create([
         'email_verified_at' => null,
     ]);
-    $otherUser = User::factory()->create([
+    $otherUser = User::factory()->unverified()->create([
         'role' => User::ROLE_SUPER_ADMIN,
     ]);
     $verificationUrl = URL::temporarySignedRoute(
@@ -159,10 +184,11 @@ test('a verification link cannot be used by a different authenticated account', 
 
     $this->actingAs($otherUser)
         ->get($verificationUrl)
-        ->assertRedirect(route('verification.notice'))
-        ->assertSessionHas('status', 'This verification link is invalid, expired, or belongs to another account. Request a new verification email.');
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'This verification link is invalid, expired, or belongs to another account. Super Admin access does not require email verification; no account changes were made.');
 
     expect($recipient->fresh()->hasVerifiedEmail())->toBeFalse();
+    expect($otherUser->fresh()->hasVerifiedEmail())->toBeFalse();
 })->skip(function () {
     return ! Features::enabled(Features::emailVerification());
 }, 'Email verification not enabled.');
@@ -177,5 +203,8 @@ test('the verification page displays the institution name with light and dark th
         ->assertOk()
         ->assertSee('World Citi Colleges')
         ->assertSee('text-slate-900 dark:text-white', false)
-        ->assertSee('world-citi-colleges-logo.png', false);
+        ->assertSee('world-citi-colleges-logo.png', false)
+        ->assertSee('Email verification is optional for Super Admin accounts.')
+        ->assertSee(route('super-admin.dashboard'), false)
+        ->assertDontSee('Resend Verification Email');
 });

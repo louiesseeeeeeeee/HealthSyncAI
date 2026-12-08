@@ -81,17 +81,22 @@ it('does not open super admin pages for an inactive super admin', function () {
         ->assertRedirect(route('dashboard'));
 });
 
-it('requires email verification for super admins without changing administrator access', function () {
+it('allows unverified super admins to log in and reach their workspace without verifying their email', function () {
     $superAdmin = User::factory()->unverified()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $admin = User::factory()->unverified()->create(['role' => User::ROLE_ADMIN]);
 
-    $this->actingAs($superAdmin)
-        ->get(route('super-admin.dashboard'))
-        ->assertRedirect(route('verification.notice'));
+    $this->post(route('login'), [
+        'email' => $superAdmin->email,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
 
+    $this->get(route('dashboard'))->assertRedirect(route('super-admin.dashboard'));
+    $this->get(route('super-admin.dashboard'))->assertOk()->assertSee('Super Admin dashboard');
     $this->actingAs($admin)
         ->get(route('super-admin.accounts'))
         ->assertForbidden();
+
+    expect($superAdmin->fresh()->email_verified_at)->toBeNull();
 });
 
 it('sends email verification notifications only to super admins', function () {

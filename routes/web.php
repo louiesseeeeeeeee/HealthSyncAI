@@ -211,7 +211,7 @@ Route::middleware([
         ->middleware('role:physician')
         ->name('physician.consultations');
 
-    Route::middleware(['role:super_admin', 'verified'])
+    Route::middleware('role:super_admin')
         ->prefix('super-admin')
         ->name('super-admin.')
         ->group(function (): void {
