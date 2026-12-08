@@ -5,16 +5,19 @@ namespace App\Livewire;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\PatientIdentity as Identity;
 use App\Models\SecurityEvent;
+use App\Models\StudentRequirementHistory;
 use App\Models\User;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
+use RuntimeException;
 
 class PatientIdentityTracker extends Component
 {
@@ -48,20 +51,43 @@ class PatientIdentityTracker extends Component
 
     public string $yearLevel = '';
 
+    public string $section = '';
+
     public string $department = '';
 
     public string $position = '';
 
     public bool $identityVerified = false;
 
+    /**
+     * @var list<int|string>
+     */
+    public array $selectedIdentityIds = [];
+
+    public bool $selectAllOnPage = false;
+
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->clearSelection();
     }
 
     public function updatedTypeFilter(): void
     {
         $this->resetPage();
+        $this->clearSelection();
+    }
+
+    public function updatedPage(int $page): void
+    {
+        $this->clearSelection();
+    }
+
+    public function updatedSelectAllOnPage(): void
+    {
+        $this->selectedIdentityIds = $this->selectAllOnPage
+            ? $this->identityQuery()->paginate(10)->getCollection()->modelKeys()
+            : [];
     }
 
     public function updatedIdentityType(): void
@@ -76,6 +102,7 @@ class PatientIdentityTracker extends Component
             $this->schoolId = '';
             $this->program = '';
             $this->yearLevel = '';
+            $this->section = '';
         }
 
         $this->resetValidation([
@@ -83,6 +110,7 @@ class PatientIdentityTracker extends Component
             'employeeId',
             'program',
             'yearLevel',
+            'section',
             'department',
             'position',
         ]);
@@ -109,6 +137,7 @@ class PatientIdentityTracker extends Component
         $this->dateOfBirth = $identity->date_of_birth?->toDateString() ?? '';
         $this->program = $identity->program ?? '';
         $this->yearLevel = $identity->year_level ?? '';
+        $this->section = $identity->section ?? '';
         $this->department = $identity->department ?? '';
         $this->position = $identity->position ?? '';
         $this->identityVerified = false;
@@ -157,6 +186,12 @@ class PatientIdentityTracker extends Component
                 Rule::prohibitedIf($this->identityType !== 'student'),
                 Rule::in(User::STUDENT_YEAR_LEVELS),
             ],
+            'section' => [
+                'nullable',
+                'string',
+                'max:100',
+                Rule::prohibitedIf($this->identityType !== 'student'),
+            ],
             'department' => [
                 'nullable',
                 'string',
@@ -182,6 +217,7 @@ class PatientIdentityTracker extends Component
             'date_of_birth' => $validated['dateOfBirth'] ?: null,
             'program' => $validated['program'] ?: null,
             'year_level' => $validated['yearLevel'] ?: null,
+            'section' => $validated['section'] ?: null,
             'department' => $validated['department'] ?: null,
             'position' => $validated['position'] ?: null,
         ];
@@ -238,6 +274,135 @@ class PatientIdentityTracker extends Component
         $this->resetForm();
     }
 
+    public function bulkVerify(SecurityEventRecorder $events): void
+    {
+        $validated = $this->validate([
+            'selectedIdentityIds' => ['required', 'array', 'min:1', 'max:500'],
+            'selectedIdentityIds.*' => ['required', 'integer', 'distinct', 'min:1'],
+        ]);
+        $ids = array_map('intval', $validated['selectedIdentityIds']);
+        $result = DB::transaction(function () use ($ids, $events): array {
+            $identities = Identity::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            $verified = 0;
+            $skipped = 0;
+
+            foreach ($identities as $identity) {
+                if ($identity->identity_verified_at !== null) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $identity->forceFill([
+                    'identity_verified_at' => now(),
+                    'identity_verified_by_user_id' => auth()->id(),
+                    'updated_by_user_id' => auth()->id(),
+                ])->save();
+                $events->record(
+                    SecurityEvent::IDENTITY_UPDATED,
+                    actor: auth()->user(),
+                    subject: (string) $identity->id,
+                    metadata: ['source' => 'identity_tracker_bulk_verify'],
+                );
+                $verified++;
+            }
+
+            return [
+                'verified' => $verified,
+                'skipped' => $skipped,
+                'failed' => count($ids) - $identities->count(),
+            ];
+        });
+
+        $this->clearSelection();
+        session()->flash(
+            'status',
+            "Bulk verification complete: {$result['verified']} verified, {$result['skipped']} already verified, {$result['failed']} missing or failed.",
+        );
+    }
+
+    public function bulkDelete(SecurityEventRecorder $events): void
+    {
+        $validated = $this->validate([
+            'selectedIdentityIds' => ['required', 'array', 'min:1', 'max:500'],
+            'selectedIdentityIds.*' => ['required', 'integer', 'distinct', 'min:1'],
+        ]);
+        $ids = array_map('intval', $validated['selectedIdentityIds']);
+        $result = DB::transaction(function () use ($ids, $events): array {
+            $identities = Identity::query()
+                ->whereIn('id', $ids)
+                ->withCount('requirements')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $identitiesWithHistory = StudentRequirementHistory::query()
+                ->whereIn('patient_identity_id', $identities->keys())
+                ->distinct()
+                ->pluck('patient_identity_id')
+                ->map(static fn (int|string $identityId): int => (int) $identityId)
+                ->all();
+            $counts = [
+                'deleted' => 0,
+                'blocked' => 0,
+                'failed' => 0,
+                'missing' => count($ids) - $identities->count(),
+            ];
+
+            foreach ($ids as $id) {
+                $identity = $identities->get($id);
+
+                if ($identity === null) {
+                    continue;
+                }
+
+                if ($identity->requirements_count > 0 || in_array($identity->id, $identitiesWithHistory, true)) {
+                    $counts['blocked']++;
+
+                    continue;
+                }
+
+                try {
+                    $deleted = DB::transaction(function () use ($identity, $events): bool {
+                        if (! $identity->delete()) {
+                            return false;
+                        }
+
+                        $events->record(
+                            SecurityEvent::IDENTITY_UPDATED,
+                            actor: auth()->user(),
+                            subject: (string) $identity->id,
+                            metadata: ['source' => 'identity_tracker_bulk_delete'],
+                        );
+
+                        return true;
+                    });
+                } catch (QueryException $exception) {
+                    report($exception);
+                    $counts['failed']++;
+
+                    continue;
+                }
+
+                if ($deleted) {
+                    $counts['deleted']++;
+                } else {
+                    report(new RuntimeException('Identity deletion was prevented by a model event.'));
+                    $counts['failed']++;
+                }
+            }
+
+            return $counts;
+        });
+
+        $this->clearSelection();
+        $this->resetPage();
+        session()->flash(
+            'status',
+            "Bulk identity deletion complete: {$result['deleted']} deleted, {$result['blocked']} retained because linked student records exist, {$result['failed']} failed, and {$result['missing']} missing. Patient charts and clinical records were not deleted.",
+        );
+    }
+
     public function render(): View
     {
         return view('livewire.patient-identity-tracker', [
@@ -285,6 +450,7 @@ class PatientIdentityTracker extends Component
             'dateOfBirth',
             'program',
             'yearLevel',
+            'section',
             'department',
             'position',
             'identityVerified',
@@ -292,5 +458,11 @@ class PatientIdentityTracker extends Component
         $this->identityType = 'student';
         $this->showForm = false;
         $this->resetValidation();
+    }
+
+    private function clearSelection(): void
+    {
+        $this->selectedIdentityIds = [];
+        $this->selectAllOnPage = false;
     }
 }

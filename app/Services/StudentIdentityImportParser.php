@@ -15,40 +15,35 @@ class StudentIdentityImportParser
 
     private const MAX_XML_BYTES = 5_000_000;
 
-    /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
-     */
     public function parse(string $path, string $extension): array
     {
+        return $this->parseForIdentityType($path, $extension, 'student');
+    }
+
+    /**
+     * @return list<array<string, int|string>>
+     */
+    public function parseEmployees(string $path, string $extension): array
+    {
+        return $this->parseForIdentityType($path, $extension, 'employee');
+    }
+
+    /**
+     * @return list<array<string, int|string>>
+     */
+    private function parseForIdentityType(string $path, string $extension, string $identityType): array
+    {
         return match (strtolower($extension)) {
-            'csv', 'txt' => $this->parseCsv($path),
-            'xlsx' => $this->parseXlsx($path),
+            'csv', 'txt' => $this->parseCsv($path, $identityType),
+            'xlsx' => $this->parseXlsx($path, $identityType),
             default => throw new InvalidArgumentException('Upload a CSV, TXT, or XLSX file.'),
         };
     }
 
     /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
+     * @return list<array<string, int|string>>
      */
-    private function parseCsv(string $path): array
+    private function parseCsv(string $path, string $identityType): array
     {
         $file = fopen($path, 'rb');
 
@@ -64,7 +59,7 @@ class StudentIdentityImportParser
             }
 
             $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]) ?? (string) $headers[0];
-            $columns = $this->mapHeaders($headers);
+            $columns = $this->mapHeaders($headers, $identityType);
             $rows = [];
             $rowNumber = 1;
 
@@ -72,10 +67,10 @@ class StudentIdentityImportParser
                 $rowNumber++;
 
                 if ($rowNumber > self::MAX_ROWS + 1) {
-                    throw new InvalidArgumentException('The file may contain at most 500 student rows.');
+                    throw new InvalidArgumentException('The file may contain at most 500 identity rows.');
                 }
 
-                $row = $this->mapValues($columns, $values, $rowNumber);
+                $row = $this->mapValues($columns, $values, $rowNumber, $identityType);
 
                 if ($this->hasValues($row)) {
                     $rows[] = $row;
@@ -89,18 +84,9 @@ class StudentIdentityImportParser
     }
 
     /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
+     * @return list<array<string, int|string>>
      */
-    private function parseXlsx(string $path): array
+    private function parseXlsx(string $path, string $identityType): array
     {
         if (! class_exists(ZipArchive::class)) {
             throw new InvalidArgumentException('XLSX import requires the PHP ZIP extension. Upload a CSV file instead.');
@@ -181,7 +167,7 @@ class StudentIdentityImportParser
                     }
 
                     $headers = $values;
-                    $columns = $this->mapHeaders($headers);
+                    $columns = $this->mapHeaders($headers, $identityType);
 
                     continue;
                 }
@@ -189,10 +175,10 @@ class StudentIdentityImportParser
                 $rowNumber = (int) $rowElement->getAttribute('r');
 
                 if ($rowNumber > self::MAX_ROWS + 1) {
-                    throw new InvalidArgumentException('The workbook may contain at most 500 student rows.');
+                    throw new InvalidArgumentException('The workbook may contain at most 500 identity rows.');
                 }
 
-                $row = $this->mapValues($columns, $values, $rowNumber);
+                $row = $this->mapValues($columns, $values, $rowNumber, $identityType);
 
                 if ($this->hasValues($row)) {
                     $parsedRows[] = $row;
@@ -213,16 +199,20 @@ class StudentIdentityImportParser
      * @param  list<string>  $headers
      * @return array<int, string>
      */
-    private function mapHeaders(array $headers): array
+    private function mapHeaders(array $headers, string $identityType): array
     {
         $aliases = [
             'school_id' => ['school_id', 'schoolid', 'student_id', 'student_number', 'student_no'],
+            'employee_id' => ['employee_id', 'employeeid', 'employee_number', 'employee_no'],
             'first_name' => ['first_name', 'firstname', 'given_name'],
             'middle_name' => ['middle_name', 'middlename', 'middle_initial'],
             'last_name' => ['last_name', 'lastname', 'surname', 'family_name'],
             'date_of_birth' => ['date_of_birth', 'dateofbirth', 'dob', 'birth_date'],
             'program' => ['program', 'course', 'program_course'],
             'year_level' => ['year_level', 'yearlevel', 'year', 'level'],
+            'section' => ['section', 'class_section'],
+            'department' => ['department', 'unit'],
+            'position' => ['position', 'job_title', 'title'],
         ];
         $columns = [];
 
@@ -239,11 +229,16 @@ class StudentIdentityImportParser
             }
         }
 
-        if (! in_array('school_id', $columns, true)
-            || ! in_array('first_name', $columns, true)
-            || ! in_array('last_name', $columns, true)
-            || ! in_array('year_level', $columns, true)) {
-            throw new InvalidArgumentException('Required headers are School ID, First Name, Last Name, and Year Level.');
+        $requiredHeaders = $identityType === 'student'
+            ? ['school_id', 'first_name', 'last_name', 'date_of_birth']
+            : ['employee_id', 'first_name', 'last_name'];
+
+        if (array_diff($requiredHeaders, $columns) !== []) {
+            $expected = $identityType === 'student'
+                ? 'Student Number, First Name, Last Name, and Date of Birth'
+                : 'Employee Number, First Name, and Last Name';
+
+            throw new InvalidArgumentException("Required headers are {$expected}.");
         }
 
         return $columns;
@@ -252,34 +247,37 @@ class StudentIdentityImportParser
     /**
      * @param  array<int, string>  $columns
      * @param  array<int, mixed>  $values
-     * @return array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }
+     * @return array<string, int|string>
      */
-    private function mapValues(array $columns, array $values, int $rowNumber): array
+    private function mapValues(array $columns, array $values, int $rowNumber, string $identityType): array
     {
-        $row = [
-            'row_number' => $rowNumber,
-            'school_id' => '',
-            'first_name' => '',
-            'middle_name' => '',
-            'last_name' => '',
-            'date_of_birth' => '',
-            'program' => '',
-            'year_level' => '',
-        ];
+        $row = $identityType === 'student'
+            ? [
+                'row_number' => $rowNumber,
+                'school_id' => '',
+                'first_name' => '',
+                'middle_name' => '',
+                'last_name' => '',
+                'date_of_birth' => '',
+                'program' => '',
+                'year_level' => '',
+                'section' => '',
+            ]
+            : [
+                'row_number' => $rowNumber,
+                'employee_id' => '',
+                'first_name' => '',
+                'middle_name' => '',
+                'last_name' => '',
+                'date_of_birth' => '',
+                'department' => '',
+                'position' => '',
+            ];
 
         foreach ($columns as $index => $field) {
             $value = trim((string) ($values[$index] ?? ''));
 
-            if ($field === 'school_id') {
+            if (in_array($field, ['school_id', 'employee_id'], true)) {
                 $value = strtoupper($value);
             }
 
@@ -294,7 +292,7 @@ class StudentIdentityImportParser
     }
 
     /**
-     * @param  array<string, string>  $row
+     * @param  array<string, int|string>  $row
      */
     private function hasValues(array $row): bool
     {

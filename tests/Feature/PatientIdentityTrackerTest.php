@@ -3,6 +3,8 @@
 use App\Livewire\PatientIdentityTracker;
 use App\Models\Patient;
 use App\Models\PatientIdentity;
+use App\Models\SecurityEvent;
+use App\Models\StudentRequirement;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -149,4 +151,44 @@ it('serves the identity tracker to an approved clinic user', function () {
         ->get('/patient-identities')
         ->assertOk()
         ->assertSee('Identity directory');
+});
+
+it('retains identities with student clinical history while deleting eligible selections', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $patient = Patient::factory()->create();
+    $linkedIdentity = PatientIdentity::factory()->for($patient)->create();
+    $requirement = StudentRequirement::factory()
+        ->for($linkedIdentity, 'patientIdentity')
+        ->create();
+    $deletableIdentity = PatientIdentity::factory()->employee()->create();
+
+    Livewire::actingAs($staff)->test(PatientIdentityTracker::class)
+        ->set('selectedIdentityIds', [$linkedIdentity->id, $deletableIdentity->id, 999999])
+        ->call('bulkDelete')
+        ->assertHasNoErrors()
+        ->assertSee('1 deleted, 1 retained because linked student records exist, 0 failed, and 1 missing')
+        ->assertSee('Patient charts and clinical records were not deleted');
+
+    $this->assertModelExists($linkedIdentity);
+    $this->assertModelExists($requirement);
+    $this->assertModelMissing($deletableIdentity);
+    $this->assertModelExists($patient);
+    expect(
+        SecurityEvent::query()
+            ->where('event_type', SecurityEvent::IDENTITY_UPDATED)
+            ->where('metadata->source', 'identity_tracker_bulk_delete')
+            ->count(),
+    )->toBe(1);
+});
+
+it('clears selected identities when changing pagination pages', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    PatientIdentity::factory()->count(11)->create();
+
+    Livewire::actingAs($staff)->test(PatientIdentityTracker::class)
+        ->set('selectAllOnPage', true)
+        ->assertSet('selectAllOnPage', true)
+        ->call('setPage', 2)
+        ->assertSet('selectedIdentityIds', [])
+        ->assertSet('selectAllOnPage', false);
 });

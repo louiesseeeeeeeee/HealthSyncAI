@@ -819,7 +819,7 @@ it('preserves legacy prescription fields and status when editing a record', func
         ->intervention->toBe('Updated intervention.');
 });
 
-it('allows approved students into fictional practice cases but blocks clinic records', function () {
+it('does not expose a student workspace or clinical records to student-role accounts', function () {
     $student = User::factory()->create([
         'role' => User::ROLE_STUDENT,
     ]);
@@ -836,11 +836,18 @@ it('allows approved students into fictional practice cases but blocks clinic rec
     ]);
 
     $this->actingAs($student)
-        ->get(route('student.practice'))
-        ->assertOk()
-        ->assertSee('fictional')
-        ->assertSee('Sample Patient A')
-        ->assertDontSee($clinicPatient->full_name);
+        ->get('/practice')
+        ->assertNotFound();
+
+    $this->actingAs($student)
+        ->get(route('dashboard'))
+        ->assertForbidden();
+
+    $this->actingAs($student)
+        ->get(route('patients'))
+        ->assertForbidden();
+
+    expect($clinicPatient->fresh())->not->toBeNull();
 
     $this->get(route('patients'))->assertForbidden();
     $this->get(route('appointments'))->assertForbidden();

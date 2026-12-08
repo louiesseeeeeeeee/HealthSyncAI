@@ -10,7 +10,7 @@
                 <p>Maintain a searchable identity source for clinic registration and follow-up.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('patient-identities.import') }}" class="small-outline-button">Import student CSV / XLSX</a>
+                <a href="{{ route('patient-identities.import') }}" class="small-outline-button">Import student or employee CSV / XLSX</a>
                 <button type="button" wire:click="openForm" class="primary-button">+ Add identity</button>
             </div>
         </div>
@@ -131,10 +131,32 @@
                 <span class="record-count">{{ $identities->total() }} identities</span>
             </div>
 
+            <div class="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
+                <span class="record-count">{{ count($selectedIdentityIds) }} selected</span>
+                <button
+                    class="small-outline-button"
+                    type="button"
+                    wire:click="bulkVerify"
+                    wire:confirm="Verify selected pending identity records? Already verified records will be skipped."
+                    @disabled($selectedIdentityIds === [])
+                >Bulk verify</button>
+                <button
+                    class="small-outline-button destructive-action"
+                    type="button"
+                    wire:click="bulkDelete"
+                    wire:confirm="Delete only the selected identity records? Patient charts, prescriptions, appointments, and other clinical records will not be deleted."
+                    @disabled($selectedIdentityIds === [])
+                >Bulk delete</button>
+            </div>
+
             <div class="table-scroll">
                 <table class="health-table">
                     <thead>
                         <tr>
+                            <th>
+                                <label class="sr-only" for="select-all-identities">Select all identities on this page</label>
+                                <input id="select-all-identities" type="checkbox" wire:model.live="selectAllOnPage">
+                            </th>
                             <th>Identity</th>
                             <th>Type / Identifier</th>
                             <th>Affiliation</th>
@@ -147,6 +169,14 @@
                     <tbody>
                         @forelse ($identities as $identity)
                             <tr wire:key="patient-identity-{{ $identity->id }}">
+                                <td data-label="Select">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="Select identity {{ $identity->id }}"
+                                        value="{{ $identity->id }}"
+                                        wire:model.live="selectedIdentityIds"
+                                    >
+                                </td>
                                 <td data-label="Identity">
                                     <strong>{{ $identity->last_name }}, {{ $identity->first_name }}</strong>
                                     @if ($identity->middle_name)
@@ -162,6 +192,9 @@
                                     @if ($identity->identity_type === 'student')
                                         {{ $identity->program ?: 'Program not recorded' }}
                                         <small class="block">{{ $identity->year_level }}</small>
+                                        @if ($identity->section)
+                                            <small class="block">Section {{ $identity->section }}</small>
+                                        @endif
                                     @else
                                         {{ $identity->department ?: 'Department not recorded' }}
                                         <small class="block">{{ $identity->position ?: '' }}</small>
@@ -194,7 +227,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7">No identity records match this search.</td>
+                                <td colspan="8">No identity records match this search.</td>
                             </tr>
                         @endforelse
                     </tbody>

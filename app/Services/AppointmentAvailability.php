@@ -22,6 +22,20 @@ class AppointmentAvailability
         return self::HOURLY_CAPACITY;
     }
 
+    public function hasActiveSchedule(int $clinicProviderId, string $date): bool
+    {
+        if (! Schema::hasTable('clinic_providers') || ! Schema::hasTable('provider_schedules')) {
+            return false;
+        }
+
+        return ProviderSchedule::query()
+            ->where('clinic_provider_id', $clinicProviderId)
+            ->whereDate('scheduled_date', $date)
+            ->where('availability_status', 'available')
+            ->whereHas('clinicProvider', fn ($query) => $query->where('is_active', true))
+            ->exists();
+    }
+
     /**
      * @return list<array{time: string, label: string, remaining: int}>
      */
@@ -73,6 +87,10 @@ class AppointmentAvailability
             $date,
         )
             ->whereIn('status', ['pending', 'scheduled', 'in_progress'])
+            ->when($clinicProviderId !== null, fn ($query) => $query->where(function ($query) use ($clinicProviderId): void {
+                $query->where('clinic_provider_id', $clinicProviderId)
+                    ->orWhereNull('clinic_provider_id');
+            }))
             ->when($exceptAppointmentId !== null, fn ($query) => $query->where('id', '!=', $exceptAppointmentId))
             ->get(['scheduled_at'])
             ->countBy(fn (Appointment $appointment): string => $appointment->scheduled_at->format('H'));
@@ -83,6 +101,10 @@ class AppointmentAvailability
         )
             ->where('visit_type', 'online_appointment')
             ->where('status', 'pending')
+            ->when($clinicProviderId !== null, fn ($query) => $query->where(function ($query) use ($clinicProviderId): void {
+                $query->where('clinic_provider_id', $clinicProviderId)
+                    ->orWhereNull('clinic_provider_id');
+            }))
             ->when($exceptCheckInId !== null, fn ($query) => $query->where('id', '!=', $exceptCheckInId))
             ->get(['requested_at'])
             ->countBy(fn (CheckIn $checkIn): string => $checkIn->requested_at->format('H'));
@@ -95,6 +117,10 @@ class AppointmentAvailability
                 $date,
             )
                 ->whereNotIn('status', ['cancelled', 'canceled', 'rejected', 'declined'])
+                ->when($clinicProviderId !== null, fn ($query) => $query->where(function ($query) use ($clinicProviderId): void {
+                    $query->where('clinic_provider_id', $clinicProviderId)
+                        ->orWhereNull('clinic_provider_id');
+                }))
                 ->get(['scheduled_at'])
                 ->countBy(fn (StudentMedicalScheduleReservation $reservation): string => $reservation->scheduled_at->format('H'));
         }
@@ -181,6 +207,18 @@ class AppointmentAvailability
         }
 
         return DB::transaction(function () use ($scheduledAt, $reservation, $exceptAppointmentId, $exceptCheckInId, $clinicProviderId): mixed {
+            if ($clinicProviderId !== null) {
+                $provider = DB::table('clinic_providers')
+                    ->where('id', $clinicProviderId)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first(['id']);
+
+                if ($provider === null) {
+                    return null;
+                }
+            }
+
             $slotAt = ClinicTime::formatAppointment($scheduledAt->copy()->startOfHour(), 'Y-m-d H:i:s');
 
             DB::table('appointment_slot_locks')->insertOrIgnore(['slot_at' => $slotAt]);

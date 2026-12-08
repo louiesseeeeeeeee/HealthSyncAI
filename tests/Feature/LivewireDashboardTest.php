@@ -6,7 +6,6 @@ use App\Models\CheckIn;
 use App\Models\Patient;
 use App\Models\PatientIdentity;
 use App\Models\SecurityEvent;
-use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
@@ -32,12 +31,34 @@ it('renders role-specific clinic dashboard links', function () {
         ->assertSee('href="'.route('check-ins.index').'"', false)
         ->assertSee('Clinic operations')
         ->assertSee('Patient care')
-        ->assertSee('href="'.route('patient-check-in.qr').'"', false)
+        ->assertDontSee('href="'.route('patient-check-in.qr').'"', false)
         ->assertDontSee('User accounts')
         ->assertDontSee('href="'.route('super-admin.dashboard').'"', false)
         ->assertDontSee('href="'.route('physician.consultations').'"', false)
         ->assertDontSee('Laboratory')
         ->assertDontSee('Medical Records');
+});
+
+it('shows pending account status without exposing clinic workspace data', function () {
+    $pendingStaff = User::factory()->unverified()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+        'approval_status' => User::APPROVAL_PENDING,
+    ]);
+
+    $this->actingAs($pendingStaff)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Your application is awaiting review')
+        ->assertDontSee('Patient check-in review')
+        ->assertDontSee('Patient records');
+});
+
+it('denies approved students access to a clinic workspace', function () {
+    $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+
+    $this->actingAs($student)
+        ->get(route('dashboard'))
+        ->assertForbidden();
 });
 
 it('organizes administrator navigation around its available account and clinic modules', function () {
@@ -230,21 +251,12 @@ it('shows administrators aggregate student, employee, and queue summaries with r
             && $stats['Active queue entries'] === 1);
 });
 
-it('shows students only their separate fictional practice workspace', function () {
+it('does not provide a separate student workspace', function () {
     $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
-    StudentProfile::query()->create([
-        'user_id' => $student->id,
-        'school_id' => 'QC-2026-003',
-        'first_name' => $student->first_name,
-        'last_name' => $student->last_name,
-        'year_level' => 'First',
-    ]);
 
     $this->actingAs($student)
         ->get(route('dashboard'))
-        ->assertOk()
-        ->assertSee('STUDENT PRACTICE')
-        ->assertSee(route('student.practice'))
-        ->assertDontSee(route('patients'))
-        ->assertDontSee(route('appointments'));
+        ->assertForbidden();
+
+    $this->actingAs($student)->get('/practice')->assertNotFound();
 });

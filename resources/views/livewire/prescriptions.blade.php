@@ -44,6 +44,57 @@
                 </form>
             </section>
         @endif
+        @if ($dispensingPrescriptionId)
+            <section class="directory-panel">
+                <div class="panel-heading">
+                    <div>
+                        <strong>Record supplies provided</strong>
+                        <small>Select each supply and enter the actual quantity given to the patient.</small>
+                    </div>
+                    <button type="button" class="small-outline-button" wire:click="cancelSupplyDispense">Close</button>
+                </div>
+                @error('dispensingPrescriptionId') <p class="clinical-error mb-3">{{ $message }}</p> @enderror
+                @if ($medicalSupplies->isEmpty())
+                    <p class="clinical-notice">No active medical supplies are configured. Add or activate supplies in Medical Supplies before dispensing.</p>
+                @else
+                    <form wire:submit="dispenseSupplies" class="clinical-form">
+                        <div class="overflow-x-auto">
+                            <table class="w-full min-w-[640px] text-left text-sm">
+                                <thead>
+                                    <tr>
+                                        <th class="p-3">Provided</th>
+                                        <th class="p-3">Supply</th>
+                                        <th class="p-3">Available</th>
+                                        <th class="p-3">Actual quantity</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($medicalSupplies as $supply)
+                                        <tr wire:key="dispense-supply-{{ $supply->id }}" class="border-t border-slate-100">
+                                            <td class="p-3">
+                                                <input type="checkbox" wire:model="dispenseSupplyIds" value="{{ $supply->id }}" aria-label="Mark {{ $supply->name }} as provided">
+                                            </td>
+                                            <td class="p-3">{{ $supply->name }}</td>
+                                            <td class="p-3">{{ $supply->quantity_on_hand }} {{ $supply->unit }}</td>
+                                            <td class="p-3">
+                                                <input type="number" wire:model="dispenseQuantities.{{ $supply->id }}" min="1" max="1000000" inputmode="numeric" placeholder="Enter quantity">
+                                                @error("dispenseQuantities.{$supply->id}") <small class="clinical-error">{{ $message }}</small> @enderror
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                        @error('dispenseSupplyIds') <small class="clinical-error">{{ $message }}</small> @enderror
+                        <p class="text-sm text-slate-600">Inventory is deducted only after you confirm this checklist. Repeated submissions do not create a second active dispensing record.</p>
+                        <div class="clinical-form-actions">
+                            <button type="submit" class="primary-button">Confirm dispensing</button>
+                            <button type="button" wire:click="cancelSupplyDispense" class="small-outline-button">Cancel</button>
+                        </div>
+                    </form>
+                @endif
+            </section>
+        @endif
         <div class="filter-bar"><input wire:model.live.debounce.300ms="search" type="search" class="filter-select" placeholder="Search medication or patient"></div>
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>Prescription records</strong><small>Access restricted to approved clinic staff.</small></div><span class="record-count">{{ $prescriptions->total() }} records</span></div>
@@ -70,7 +121,17 @@
                                     @endif
                                 </td>
                                 <td>{{ $prescription->prescribedBy->name }}</td>
-                                <td><button type="button" wire:click="editPrescription({{ $prescription->id }})" class="small-outline-button">Edit</button></td>
+                                <td>
+                                    @php($activeDispense = $prescription->medicalSupplyDispenses->first(fn ($dispense) => $dispense->reversal_of_dispense_id === null && $dispense->reversal === null))
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" wire:click="editPrescription({{ $prescription->id }})" class="small-outline-button">Edit</button>
+                                        @if ($activeDispense)
+                                            <span class="text-xs text-emerald-700">Supplies recorded as provided</span>
+                                        @else
+                                            <button type="button" wire:click="openSupplyDispense({{ $prescription->id }})" class="small-outline-button">Record supplies provided</button>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
                             <tr><td colspan="6">No prescription records found.</td></tr>

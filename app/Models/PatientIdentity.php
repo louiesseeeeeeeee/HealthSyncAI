@@ -23,6 +23,7 @@ class PatientIdentity extends Model
         'date_of_birth',
         'program',
         'year_level',
+        'section',
         'department',
         'position',
     ];

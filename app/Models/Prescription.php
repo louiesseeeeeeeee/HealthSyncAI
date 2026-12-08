@@ -7,6 +7,7 @@ use Database\Factories\PrescriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Prescription extends Model
 {
@@ -50,5 +51,10 @@ class Prescription extends Model
     public function prescribedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'prescribed_by_user_id');
+    }
+
+    public function medicalSupplyDispenses(): HasMany
+    {
+        return $this->hasMany(MedicalSupplyDispense::class);
     }
 }

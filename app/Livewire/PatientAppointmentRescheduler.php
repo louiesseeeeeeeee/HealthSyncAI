@@ -78,7 +78,12 @@ class PatientAppointmentRescheduler extends Component
     ): void {
         $this->authorizePatientAccess($access);
         $this->validate(['selectedDate' => $this->dateRules()]);
-        $availableTimes = $availability->availableSlots($this->selectedDate, $this->appointmentId);
+        $appointment = $this->appointment();
+        $availableTimes = $availability->availableSlots(
+            $this->selectedDate,
+            $this->appointmentId,
+            clinicProviderId: $appointment->clinic_provider_id,
+        );
         $validated = $this->validate([
             'selectedTime' => [
                 'required',
@@ -89,7 +94,6 @@ class PatientAppointmentRescheduler extends Component
             ],
         ]);
 
-        $appointment = $this->appointment();
         $expectedScheduledAt = session()->get($this->appointmentSnapshotKey());
 
         abort_unless(is_string($expectedScheduledAt), 403);
@@ -189,7 +193,11 @@ class PatientAppointmentRescheduler extends Component
 
         if ($appointment !== null && $this->showForm && $appointment->status === 'scheduled' && $this->selectedDateIsValid()) {
             $availableSlots = app(AppointmentAvailability::class)
-                ->availableSlots($this->selectedDate, $this->appointmentId);
+                ->availableSlots(
+                    $this->selectedDate,
+                    $this->appointmentId,
+                    clinicProviderId: $appointment->clinic_provider_id,
+                );
         }
 
         return view('livewire.patient-appointment-rescheduler', [

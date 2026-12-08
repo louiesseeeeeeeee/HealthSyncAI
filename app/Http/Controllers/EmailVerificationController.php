@@ -34,10 +34,19 @@ class EmailVerificationController extends Controller
             event(new Verified($user));
         }
 
+        if ($user->hasWorkspaceAccess() && $user->isStudent()) {
+            auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()
+                ->route('login')
+                ->with('status', 'Email verified successfully. Student accounts do not have a dedicated workspace; contact your administrator.');
+        }
+
         $destination = match (true) {
             $user->hasWorkspaceAccess() && $user->isSuperAdmin() => route('super-admin.dashboard'),
             $user->hasWorkspaceAccess() && $user->isPhysician() => route('physician.consultations'),
-            $user->hasWorkspaceAccess() && $user->isStudent() => route('student.practice'),
             default => route('dashboard'),
         };
 

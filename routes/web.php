@@ -82,6 +82,10 @@ Route::middleware([
             return redirect()->route('physician.consultations');
         }
 
+        if ($user->hasWorkspaceAccess()) {
+            abort_unless($user->isClinicStaff() || $user->isAdmin(), 403);
+        }
+
         $stats = [];
         $pendingCheckIns = collect();
         $todayQueue = collect();
@@ -222,7 +226,4 @@ Route::middleware([
             Route::get('/security', SecurityCenter::class)->name('security');
         });
 
-    Route::view('/practice', 'student.practice')
-        ->middleware('role:student')
-        ->name('student.practice');
 });

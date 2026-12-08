@@ -54,7 +54,17 @@
                         @endforeach
                     </select>
                 </label>
+                <button
+                    class="primary-button"
+                    type="button"
+                    wire:click="activateSchedule"
+                    @disabled(! $availabilityProviderFilterId)
+                >Activate Schedule</button>
             </div>
+            @error('availabilityProviderFilterId') <p class="clinical-error" role="alert">{{ $message }}</p> @enderror
+            @if ($availabilityProviderFilterId && ! collect($dailySlots)->contains(fn (array $slot): bool => $slot['provider_available']))
+                <p class="clinical-notice" role="status">No active provider availability is configured for this date. Select the provider and choose Activate Schedule to view or configure it.</p>
+            @endif
             @if ($dailySlots === [])
                 <p class="empty-state">No appointment slots are offered on this date.</p>
             @else
@@ -92,6 +102,75 @@
                 </div>
             @endif
         </section>
+
+        @if ($showProviderSchedule)
+            <section class="directory-panel">
+                <div class="panel-heading">
+                    <div>
+                        <strong>{{ $scheduleProvider?->name ?: 'Provider' }} availability</strong>
+                        <small>Manage date-specific appointment availability. Public requests use only active provider schedules.</small>
+                    </div>
+                    <button class="small-outline-button" type="button" wire:click="closeProviderSchedule">Close schedule</button>
+                </div>
+
+                @if ($providerSchedules->isEmpty())
+                    <p class="clinical-notice">No schedule is configured for {{ \App\Support\ClinicTime::formatAppointment($scheduleDate, 'F d, Y') }}. Add a weekday time range below to activate availability.</p>
+                @else
+                    <div class="table-scroll">
+                        <table class="health-table min-w-[640px]">
+                            <thead><tr><th>Date</th><th>Available time</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
+                            <tbody>
+                                @foreach ($providerSchedules as $providerSchedule)
+                                    <tr wire:key="provider-schedule-{{ $providerSchedule->id }}">
+                                        <td>{{ \App\Support\ClinicTime::formatAppointment($providerSchedule->scheduled_date, 'M j, Y') }}</td>
+                                        <td>{{ \App\Support\ClinicTime::formatAppointment($providerSchedule->start_time, 'g:i A') }}–{{ \App\Support\ClinicTime::formatAppointment($providerSchedule->end_time, 'g:i A') }}</td>
+                                        <td>{{ ucfirst($providerSchedule->availability_status) }}</td>
+                                        <td>{{ $providerSchedule->reason ?: '—' }}</td>
+                                        <td><button class="small-outline-button" type="button" wire:click="editProviderSchedule({{ $providerSchedule->id }})">Edit</button></td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <form class="clinical-form border-t border-slate-100" wire:submit="saveProviderSchedule">
+                    <div class="clinical-form-grid">
+                        <label>Schedule date
+                            <input type="date" wire:model="scheduleDate" min="{{ \App\Support\ClinicTime::today()->toDateString() }}" max="{{ \App\Support\ClinicTime::today()->addDays(90)->toDateString() }}" @disabled($editingProviderScheduleId !== null) required>
+                            @error('scheduleDate') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label>Starts at
+                            <input type="time" wire:model="scheduleStartTime" min="08:00" max="16:30" required>
+                            @error('scheduleStartTime') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label>Ends at
+                            <input type="time" wire:model="scheduleEndTime" min="08:30" max="17:00" required>
+                            @error('scheduleEndTime') <small class="clinical-error">{{ $message }}</small> @enderror
+                            <small>End time is exclusive; latest appointment slot begins at 4:30 PM.</small>
+                        </label>
+                        <label>Availability
+                            <select wire:model="scheduleAvailabilityStatus" required>
+                                <option value="available">Available</option>
+                                <option value="unavailable">Unavailable</option>
+                            </select>
+                            @error('scheduleAvailabilityStatus') <small class="clinical-error">{{ $message }}</small> @enderror
+                        </label>
+                        <label class="clinical-form-wide">Reason or note
+                            <input type="text" wire:model="scheduleReason" maxlength="1000">
+                            @error('scheduleReason') <small class="clinical-error">{{ $message }}</small> @enderror
+                            <small>Required for unavailable periods. Existing bookings prevent availability from being withdrawn or moved.</small>
+                        </label>
+                    </div>
+                    <div class="clinical-form-actions">
+                        <button class="primary-button" type="submit">{{ $editingProviderScheduleId ? 'Save schedule changes' : 'Save availability' }}</button>
+                        @if ($editingProviderScheduleId)
+                            <button class="small-outline-button" type="button" wire:click="cancelProviderScheduleEdit">Cancel edit</button>
+                        @endif
+                    </div>
+                </form>
+            </section>
+        @endif
 
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">

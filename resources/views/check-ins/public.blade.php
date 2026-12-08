@@ -35,19 +35,36 @@
                     visitType: @js(old('visit_type', 'walk_in')),
                     selectedDate: @js(old('requested_date', \App\Support\ClinicTime::today()->toDateString())),
                     selectedTime: @js(old('requested_time', '')),
+                    selectedProviderId: @js(old('clinic_provider_id', '')),
                     availableSlots: [],
                     loadingSlots: false,
                     slotError: '',
+                    availabilityMessage: 'Select a provider to check their availability.',
                     async loadAvailableSlots() {
                         this.availableSlots = [];
                         this.slotError = '';
                         if (! this.selectedDate) return;
+                        if (! this.selectedProviderId) {
+                            this.selectedTime = '';
+                            this.availabilityMessage = 'Select a provider to check their availability.';
+                            return;
+                        }
                         this.loadingSlots = true;
                         try {
-                            const response = await fetch('{{ route('patient-appointments.availability') }}?date=' + encodeURIComponent(this.selectedDate), { headers: { Accept: 'application/json' } });
+                            const params = new URLSearchParams({
+                                date: this.selectedDate,
+                                clinic_provider_id: this.selectedProviderId,
+                            });
+                            const response = await fetch('{{ route('patient-appointments.availability') }}?' + params.toString(), { headers: { Accept: 'application/json' } });
                             if (! response.ok) throw new Error('Availability could not be loaded.');
                             const data = await response.json();
                             this.availableSlots = data.slots;
+                            this.selectedTime = '';
+                            this.availabilityMessage = this.availableSlots.length
+                                ? ''
+                                : (data.has_active_schedule
+                                    ? 'No appointment times are available on this date. Choose another date or ask clinic staff to review this provider’s availability.'
+                                    : 'No active schedule for this provider on this date. Clinic staff can activate or configure it in Appointments & queue > Schedule Provider.');
                         } catch (error) {
                             this.slotError = 'Could not load appointment times. Please try again.';
                         } finally {
@@ -81,6 +98,21 @@
 
                 <fieldset x-cloak x-show="visitType === 'online_appointment'" class="grid grid-cols-1 gap-4 rounded-2xl border border-blue-100 bg-blue-50/50 p-4 sm:grid-cols-2">
                     <legend class="px-2 text-sm font-semibold text-slate-700">Choose an available appointment</legend>
+                    <label class="text-sm font-medium text-slate-700">Schedule provider
+                        <select
+                            name="clinic_provider_id"
+                            x-model="selectedProviderId"
+                            @change="loadAvailableSlots()"
+                            :required="visitType === 'online_appointment'"
+                            class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
+                        >
+                            <option value="">Select a physician / doctor</option>
+                            @foreach ($clinicProviders as $clinicProvider)
+                                <option value="{{ $clinicProvider->id }}">{{ $clinicProvider->name }}{{ $clinicProvider->provider_type ? ' · '.$clinicProvider->provider_type : '' }}</option>
+                            @endforeach
+                        </select>
+                        @error('clinic_provider_id') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                    </label>
                     <label class="text-sm font-medium text-slate-700">Date
                         <input
                             name="requested_date"
@@ -109,7 +141,7 @@
                         </select>
                         @error('requested_time') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
-                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availableSlots.length === 0">No appointment times are available on this date. Choose another weekday. Requests remain subject to clinic staff review.</p>
+                    <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availabilityMessage" x-text="availabilityMessage"></p>
                     <p class="text-xs text-rose-700 sm:col-span-2" x-show="slotError" x-text="slotError"></p>
                     <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, with up to {{ $hourlyCapacity }} appointments per hour. Requests count toward capacity but are not confirmed until clinic staff review them. Provide an email address for appointment updates.</p>
                 </fieldset>

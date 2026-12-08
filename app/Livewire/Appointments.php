@@ -10,6 +10,7 @@ use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
 use App\Models\ClinicProvider;
 use App\Models\Patient;
+use App\Models\ProviderSchedule;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
@@ -51,6 +52,22 @@ class Appointments extends Component
 
     public ?int $availabilityProviderFilterId = null;
 
+    public ?int $scheduleProviderId = null;
+
+    public ?int $editingProviderScheduleId = null;
+
+    public bool $showProviderSchedule = false;
+
+    public string $scheduleDate = '';
+
+    public string $scheduleStartTime = '08:00';
+
+    public string $scheduleEndTime = '17:00';
+
+    public string $scheduleAvailabilityStatus = 'available';
+
+    public string $scheduleReason = '';
+
     public ?int $physicianUserId = null;
 
     public string $scheduledAt = '';
@@ -70,6 +87,7 @@ class Appointments extends Component
     public function mount(): void
     {
         $this->selectedDate = ClinicTime::today()->toDateString();
+        $this->scheduleDate = $this->selectedDate;
     }
 
     public function rules(): array
@@ -82,12 +100,219 @@ class Appointments extends Component
     public function updatedSelectedDate(): void
     {
         $this->validateOnly('selectedDate');
+        if (! $this->showProviderSchedule || $this->editingProviderScheduleId === null) {
+            $this->scheduleDate = $this->selectedDate;
+        }
         $this->resetPage();
+    }
+
+    public function activateSchedule(): void
+    {
+        $validated = $this->validate([
+            'availabilityProviderFilterId' => [
+                'required',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
+        ]);
+        $this->scheduleProviderId = (int) $validated['availabilityProviderFilterId'];
+        $this->scheduleDate = $this->selectedDate;
+        $this->editingProviderScheduleId = null;
+        $this->scheduleStartTime = '08:00';
+        $this->scheduleEndTime = '17:00';
+        $this->scheduleAvailabilityStatus = 'available';
+        $this->scheduleReason = '';
+        $this->showProviderSchedule = true;
+        $this->resetValidation();
+    }
+
+    public function editProviderSchedule(int $scheduleId): void
+    {
+        $schedule = ProviderSchedule::query()
+            ->where('clinic_provider_id', $this->scheduleProviderId)
+            ->findOrFail($scheduleId);
+        $this->editingProviderScheduleId = $schedule->id;
+        $this->scheduleDate = $schedule->scheduled_date->toDateString();
+        $this->scheduleStartTime = substr($schedule->start_time, 0, 5);
+        $this->scheduleEndTime = substr($schedule->end_time, 0, 5);
+        $this->scheduleAvailabilityStatus = $schedule->availability_status;
+        $this->scheduleReason = $schedule->reason ?? '';
+    }
+
+    public function cancelProviderScheduleEdit(): void
+    {
+        $this->editingProviderScheduleId = null;
+        $this->scheduleDate = $this->selectedDate;
+        $this->scheduleStartTime = '08:00';
+        $this->scheduleEndTime = '17:00';
+        $this->scheduleAvailabilityStatus = 'available';
+        $this->scheduleReason = '';
+        $this->resetValidation();
+    }
+
+    public function closeProviderSchedule(): void
+    {
+        $this->showProviderSchedule = false;
+        $this->scheduleProviderId = null;
+        $this->cancelProviderScheduleEdit();
+    }
+
+    public function saveProviderSchedule(SecurityEventRecorder $events): void
+    {
+        $existingSchedule = $this->editingProviderScheduleId === null
+            ? null
+            : ProviderSchedule::query()
+                ->where('clinic_provider_id', $this->scheduleProviderId)
+                ->findOrFail($this->editingProviderScheduleId);
+
+        $validated = $this->validate([
+            'scheduleProviderId' => [
+                'required',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
+            'scheduleDate' => [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:'.ClinicTime::today()->toDateString(),
+                'before_or_equal:'.ClinicTime::today()->addDays(90)->toDateString(),
+                Rule::in($existingSchedule === null
+                    ? [$this->scheduleDate]
+                    : [$existingSchedule->scheduled_date->toDateString()]),
+            ],
+            'scheduleStartTime' => ['required', 'date_format:H:i'],
+            'scheduleEndTime' => ['required', 'date_format:H:i'],
+            'scheduleAvailabilityStatus' => ['required', Rule::in(['available', 'unavailable'])],
+            'scheduleReason' => [
+                Rule::requiredIf($this->scheduleAvailabilityStatus === 'unavailable'),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+        ]);
+
+        if (ClinicTime::parseAppointment($validated['scheduleDate'])->isWeekend()) {
+            $this->addError('scheduleDate', 'Provider schedules are limited to weekdays.');
+
+            return;
+        }
+
+        if ($validated['scheduleStartTime'] < '08:00'
+            || $validated['scheduleEndTime'] > '17:00'
+            || $validated['scheduleStartTime'] >= $validated['scheduleEndTime']) {
+            $this->addError('scheduleEndTime', 'Availability must be a positive time range between 8:00 AM and 5:00 PM.');
+
+            return;
+        }
+
+        $startAt = $validated['scheduleStartTime'].':00';
+        $endAt = $validated['scheduleEndTime'].':00';
+        $overlapExists = ProviderSchedule::query()
+            ->where('clinic_provider_id', $validated['scheduleProviderId'])
+            ->whereDate('scheduled_date', $validated['scheduleDate'])
+            ->where('start_time', '<', $endAt)
+            ->where('end_time', '>', $startAt)
+            ->when(
+                $this->editingProviderScheduleId !== null,
+                fn ($query) => $query->where('id', '!=', $this->editingProviderScheduleId),
+            )
+            ->exists();
+
+        if ($overlapExists) {
+            $this->addError('scheduleStartTime', 'This time range overlaps another provider schedule for the selected date.');
+
+            return;
+        }
+
+        if ($existingSchedule !== null
+            && ($existingSchedule->start_time !== $startAt
+                || $existingSchedule->end_time !== $endAt
+                || $existingSchedule->availability_status !== $validated['scheduleAvailabilityStatus'])) {
+            if ($this->hasProviderBookings($validated['scheduleProviderId'], $validated['scheduleDate'])) {
+                $this->addError('scheduleAvailabilityStatus', 'This provider has bookings or pending requests on this date. Keep the existing availability until those requests are resolved.');
+
+                return;
+            }
+        }
+
+        DB::transaction(function () use ($validated, $existingSchedule, $startAt, $endAt, $events): void {
+            $provider = ClinicProvider::query()
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->findOrFail($validated['scheduleProviderId']);
+            $overlapExists = ProviderSchedule::query()
+                ->where('clinic_provider_id', $provider->id)
+                ->whereDate('scheduled_date', $validated['scheduleDate'])
+                ->where('start_time', '<', $endAt)
+                ->where('end_time', '>', $startAt)
+                ->when(
+                    $this->editingProviderScheduleId !== null,
+                    fn ($query) => $query->where('id', '!=', $this->editingProviderScheduleId),
+                )
+                ->exists();
+
+            if ($overlapExists) {
+                throw ValidationException::withMessages([
+                    'scheduleStartTime' => 'This time range overlaps another provider schedule for the selected date.',
+                ]);
+            }
+
+            if ($existingSchedule !== null
+                && ($existingSchedule->start_time !== $startAt
+                    || $existingSchedule->end_time !== $endAt
+                    || $existingSchedule->availability_status !== $validated['scheduleAvailabilityStatus'])
+                && $this->hasProviderBookings($provider->id, $validated['scheduleDate'])) {
+                throw ValidationException::withMessages([
+                    'scheduleAvailabilityStatus' => 'This provider has bookings or pending requests on this date. Keep the existing availability until those requests are resolved.',
+                ]);
+            }
+
+            $schedule = $existingSchedule === null
+                ? new ProviderSchedule
+                : ProviderSchedule::query()->lockForUpdate()->findOrFail($existingSchedule->id);
+            $schedule->fill([
+                'clinic_provider_id' => $provider->id,
+                'scheduled_date' => $validated['scheduleDate'],
+                'start_time' => $startAt,
+                'end_time' => $endAt,
+                'availability_status' => $validated['scheduleAvailabilityStatus'],
+                'reason' => filled($validated['scheduleReason']) ? trim($validated['scheduleReason']) : null,
+            ]);
+            $actorField = $existingSchedule === null ? 'created_by_user_id' : 'updated_by_user_id';
+            $schedule->forceFill([$actorField => auth()->id()])->save();
+            $events->record(
+                SecurityEvent::PROVIDER_SCHEDULE_UPDATED,
+                actor: auth()->user(),
+                subject: (string) $schedule->id,
+                metadata: [
+                    'provider_id' => $provider->id,
+                    'scheduled_date' => $validated['scheduleDate'],
+                    'availability_status' => $validated['scheduleAvailabilityStatus'],
+                ],
+            );
+        }, 5);
+
+        $this->editingProviderScheduleId = null;
+        $this->scheduleStartTime = '08:00';
+        $this->scheduleEndTime = '17:00';
+        $this->scheduleAvailabilityStatus = 'available';
+        $this->scheduleReason = '';
+        $this->resetValidation();
+        session()->flash('status', 'Provider availability saved. Public appointment requests now use this active schedule.');
     }
 
     public function updatedPatientFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedAvailabilityProviderFilterId(): void
+    {
+        $this->showProviderSchedule = false;
+        $this->scheduleProviderId = null;
+        $this->editingProviderScheduleId = null;
+        $this->scheduleDate = $this->selectedDate;
+        $this->resetValidation();
     }
 
     public function previousDay(): void
@@ -494,6 +719,16 @@ class Appointments extends Component
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'provider_type']),
+            'providerSchedules' => $this->showProviderSchedule && $this->scheduleProviderId !== null
+                ? ProviderSchedule::query()
+                    ->where('clinic_provider_id', $this->scheduleProviderId)
+                    ->whereDate('scheduled_date', $this->scheduleDate)
+                    ->orderBy('start_time')
+                    ->get()
+                : collect(),
+            'scheduleProvider' => $this->showProviderSchedule && $this->scheduleProviderId !== null
+                ? ClinicProvider::query()->find($this->scheduleProviderId)
+                : null,
             'physicians' => User::query()
                 ->where('role', User::ROLE_PHYSICIAN)
                 ->where('approval_status', User::APPROVAL_APPROVED)
@@ -538,5 +773,20 @@ class Appointments extends Component
             'reviewed_by_user_id' => auth()->id(),
             'reviewed_at' => now(),
         ])->save();
+    }
+
+    private function hasProviderBookings(int $providerId, string $date): bool
+    {
+        return Appointment::query()
+            ->where('clinic_provider_id', $providerId)
+            ->whereDate('scheduled_at', $date)
+            ->whereIn('status', ['pending', 'scheduled', 'in_progress'])
+            ->exists()
+            || CheckIn::query()
+                ->where('clinic_provider_id', $providerId)
+                ->whereDate('requested_at', $date)
+                ->where('visit_type', 'online_appointment')
+                ->where('status', 'pending')
+                ->exists();
     }
 }

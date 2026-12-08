@@ -47,6 +47,13 @@ function markPatientAppointmentIdentityVerified(string $subjectType, int $subjec
     );
 }
 
+function scheduledTestProviderId(): int
+{
+    return (int) ClinicProvider::query()
+        ->where('name', 'Synthetic scheduled provider')
+        ->value('id');
+}
+
 beforeEach(function () {
     $provider = ClinicProvider::query()->create([
         'name' => 'Synthetic scheduled provider',
@@ -86,6 +93,66 @@ it('does not assign an appointment to a clinic provider without an active schedu
     $this->assertDatabaseCount('appointments', 0);
 });
 
+it('lets clinic staff activate a provider schedule and serves its real availability publicly', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $provider = ClinicProvider::query()->create([
+        'name' => 'Synthetic configurable provider',
+        'provider_type' => 'Physician',
+        'is_active' => true,
+    ]);
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('availabilityProviderFilterId', $provider->id)
+        ->call('activateSchedule')
+        ->assertSet('scheduleProviderId', $provider->id)
+        ->assertSee('No schedule is configured')
+        ->set('scheduleDate', '2026-12-14')
+        ->set('scheduleStartTime', '09:00')
+        ->set('scheduleEndTime', '11:00')
+        ->call('saveProviderSchedule')
+        ->assertHasNoErrors()
+        ->assertSee('Provider availability saved.');
+
+    $this->assertDatabaseHas('provider_schedules', [
+        'clinic_provider_id' => $provider->id,
+        'scheduled_date' => '2026-12-14 00:00:00',
+        'start_time' => '09:00:00',
+        'end_time' => '11:00:00',
+        'availability_status' => 'available',
+        'created_by_user_id' => $staff->id,
+    ]);
+
+    $this->get(route('patient-appointments.availability', [
+        'date' => '2026-12-14',
+        'clinic_provider_id' => $provider->id,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('has_active_schedule', true)
+        ->assertJsonPath('slots.0.time', '09:00');
+});
+
+it('explains when a selected provider has no active public availability', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $provider = ClinicProvider::query()->create([
+        'name' => 'Synthetic provider without schedule',
+        'is_active' => true,
+    ]);
+
+    $this->get(route('patient-appointments.availability', [
+        'date' => '2026-12-07',
+        'clinic_provider_id' => $provider->id,
+    ]))
+        ->assertOk()
+        ->assertJsonPath('has_active_schedule', false)
+        ->assertJsonPath('slots', []);
+
+    $this->get(route('patient-check-in'))
+        ->assertOk()
+        ->assertSee('Select a physician / doctor')
+        ->assertSee('Schedule provider');
+});
+
 it('uses Manila dates for the public appointment date picker across UTC midnight', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T16:30:00+00:00'));
 
@@ -110,7 +177,10 @@ it('omits a full slot when pending requests and appointments reach capacity', fu
         'status' => 'pending',
     ]);
 
-    $response = $this->get(route('patient-appointments.availability', ['date' => '2026-12-07']));
+    $response = $this->get(route('patient-appointments.availability', [
+        'date' => '2026-12-07',
+        'clinic_provider_id' => scheduledTestProviderId(),
+    ]));
 
     $response->assertOk()->assertJsonPath('slots.0.time', '08:00');
     expect(collect($response->json('slots'))->pluck('time'))
@@ -149,12 +219,44 @@ it('allows exactly four reservations per clinic-local hour across both half-hour
         ->and($nineThirty)->toMatchArray(['reserved' => 4, 'capacity' => 4, 'remaining' => 0, 'available' => false]);
 });
 
+it('calculates booking capacity for the selected provider without ignoring unassigned legacy bookings', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
+    $otherProvider = ClinicProvider::query()->create([
+        'name' => 'Synthetic second provider',
+        'is_active' => true,
+    ]);
+    Appointment::factory()->count(4)->create([
+        'clinic_provider_id' => $otherProvider->id,
+        'scheduled_at' => '2026-12-07 09:00:00',
+        'status' => 'scheduled',
+    ]);
+
+    $slots = app(AppointmentAvailability::class)->availableSlots(
+        '2026-12-07',
+        clinicProviderId: scheduledTestProviderId(),
+    );
+    expect(collect($slots)->firstWhere('time', '09:00')['remaining'])->toBe(4);
+
+    Appointment::factory()->create([
+        'clinic_provider_id' => null,
+        'scheduled_at' => '2026-12-07 09:00:00',
+        'status' => 'scheduled',
+    ]);
+    $slots = app(AppointmentAvailability::class)->availableSlots(
+        '2026-12-07',
+        clinicProviderId: scheduledTestProviderId(),
+    );
+
+    expect(collect($slots)->firstWhere('time', '09:00')['remaining'])->toBe(3);
+});
+
 it('stores an online appointment request and shows its signed status page', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
     Notification::fake();
 
     $response = $this->post(route('patient-check-in.store'), [
         'visit_type' => 'online_appointment',
+        'clinic_provider_id' => scheduledTestProviderId(),
         'requested_date' => '2026-12-07',
         'requested_time' => '08:00',
         'first_name' => 'Jamie',
@@ -179,6 +281,7 @@ it('stores an online appointment request and shows its signed status page', func
     $this->assertDatabaseHas('check_ins', [
         'email' => 'jamie@example.com',
         'visit_type' => 'online_appointment',
+        'clinic_provider_id' => scheduledTestProviderId(),
         'status' => 'pending',
         'queue_number' => null,
     ]);
@@ -256,6 +359,7 @@ it('alerts clinic staff when a patient requests the time of an existing appointm
 
     $response = $this->post(route('patient-check-in.store'), [
         'visit_type' => 'online_appointment',
+        'clinic_provider_id' => scheduledTestProviderId(),
         'requested_date' => '2026-12-07',
         'requested_time' => '08:00',
         'first_name' => 'Jamie',
@@ -299,6 +403,7 @@ it('detects a repeat pending patient appointment request without flagging anothe
 
     $this->post(route('patient-check-in.store'), [
         'visit_type' => 'online_appointment',
+        'clinic_provider_id' => scheduledTestProviderId(),
         'requested_date' => '2026-12-07',
         'requested_time' => '08:00',
         'first_name' => 'Jamie',
@@ -311,6 +416,7 @@ it('detects a repeat pending patient appointment request without flagging anothe
 
     $this->post(route('patient-check-in.store'), [
         'visit_type' => 'online_appointment',
+        'clinic_provider_id' => scheduledTestProviderId(),
         'requested_date' => '2026-12-07',
         'requested_time' => '08:00',
         'first_name' => 'Taylor',
@@ -552,6 +658,7 @@ it('rejects an online appointment request when its slot fills before submission'
     $this->from(route('patient-check-in'))
         ->post(route('patient-check-in.store'), [
             'visit_type' => 'online_appointment',
+            'clinic_provider_id' => scheduledTestProviderId(),
             'requested_date' => '2026-12-07',
             'requested_time' => '09:00',
             'first_name' => 'Jamie',
@@ -573,6 +680,7 @@ it('confirms an online appointment without registering the patient in the queue'
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
     $patient = Patient::factory()->create();
     $checkIn = CheckIn::factory()->for($patient)->create([
+        'clinic_provider_id' => scheduledTestProviderId(),
         'visit_type' => 'online_appointment',
         'requested_at' => '2026-12-07 08:00:00',
         'check_in_date' => '2026-12-07',
@@ -593,6 +701,7 @@ it('confirms an online appointment without registering the patient in the queue'
     $this->assertDatabaseHas('appointments', [
         'check_in_id' => $checkIn->id,
         'patient_id' => $patient->id,
+        'clinic_provider_id' => scheduledTestProviderId(),
         'scheduled_at' => '2026-12-07 08:00:00',
         'appointment_type' => 'General Medical',
         'status' => 'scheduled',

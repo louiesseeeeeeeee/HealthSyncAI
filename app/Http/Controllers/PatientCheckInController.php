@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\ResendDeliveryException;
 use App\Models\Appointment;
 use App\Models\CheckIn;
+use App\Models\ClinicProvider;
 use App\Models\Patient;
 use App\Models\User;
 use App\Notifications\PatientAppointmentDuplicateDetected;
@@ -13,6 +14,7 @@ use App\Services\AppointmentAvailability;
 use App\Services\AppointmentDuplicateDetector;
 use App\Services\PatientAppointmentAccess;
 use App\Support\ClinicTime;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,6 +49,7 @@ class PatientCheckInController extends Controller
         return view('check-ins.public', [
             'patient' => null,
             'hourlyCapacity' => $availability->hourlyCapacity(),
+            'clinicProviders' => $this->activeClinicProviders(),
         ]);
     }
 
@@ -62,6 +65,7 @@ class PatientCheckInController extends Controller
         return view('check-ins.public', [
             'patient' => $patient,
             'hourlyCapacity' => $availability->hourlyCapacity(),
+            'clinicProviders' => $this->activeClinicProviders(),
         ]);
     }
 
@@ -74,10 +78,22 @@ class PatientCheckInController extends Controller
                 'after_or_equal:'.ClinicTime::today()->toDateString(),
                 'before_or_equal:'.ClinicTime::today()->addDays(90)->toDateString(),
             ],
+            'clinic_provider_id' => [
+                'required',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
         ]);
 
         return response()->json([
-            'slots' => $availability->availableSlots($validated['date']),
+            'slots' => $availability->availableSlots(
+                $validated['date'],
+                clinicProviderId: (int) $validated['clinic_provider_id'],
+            ),
+            'has_active_schedule' => $availability->hasActiveSchedule(
+                (int) $validated['clinic_provider_id'],
+                $validated['date'],
+            ),
         ]);
     }
 
@@ -147,6 +163,12 @@ class PatientCheckInController extends Controller
                 'before_or_equal:'.ClinicTime::today()->addDays(90)->toDateString(),
             ],
             'requested_time' => [Rule::requiredIf($isOnlineAppointment), 'nullable', 'date_format:H:i'],
+            'clinic_provider_id' => [
+                Rule::requiredIf($isOnlineAppointment),
+                'nullable',
+                'integer',
+                Rule::exists('clinic_providers', 'id')->where('is_active', true),
+            ],
             'consent_given' => ['accepted'],
             'reason_for_visit' => ['nullable', 'string', 'max:2000'],
             'symptom_main_complaint' => ['nullable', 'string', 'max:500'],
@@ -209,8 +231,17 @@ class PatientCheckInController extends Controller
             $requestedAt = ClinicTime::parseAppointment(
                 $validated['requested_date'].' '.$validated['requested_time'],
             );
+            $clinicProviderId = (int) $validated['clinic_provider_id'];
 
-            if (! $availability->isAvailable($requestedAt)) {
+            if (! $availability->hasActiveSchedule($clinicProviderId, $requestedAt->toDateString())) {
+                return back()
+                    ->withErrors([
+                        'clinic_provider_id' => 'This provider has no active schedule for the selected date. Contact clinic staff to activate or configure availability.',
+                    ])
+                    ->withInput($request->except(self::SYMPTOM_INTAKE_FIELDS));
+            }
+
+            if (! $availability->isAvailable($requestedAt, clinicProviderId: $clinicProviderId)) {
                 return back()
                     ->withErrors(['requested_time' => 'That appointment time is no longer available. Please choose another open time.'])
                     ->withInput($request->except(self::SYMPTOM_INTAKE_FIELDS));
@@ -275,6 +306,7 @@ class PatientCheckInController extends Controller
             $checkIn = $availability->reserveIfAvailable(
                 $requestedAt,
                 fn (): CheckIn => $this->createCheckIn($checkInAttributes, $patient),
+                clinicProviderId: (int) $validated['clinic_provider_id'],
             );
 
             if ($checkIn === null) {
@@ -337,6 +369,17 @@ class PatientCheckInController extends Controller
         }
 
         return redirect()->to($statusUrl)->with('status', $statusMessage);
+    }
+
+    /**
+     * @return Collection<int, ClinicProvider>
+     */
+    private function activeClinicProviders(): Collection
+    {
+        return ClinicProvider::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'provider_type']);
     }
 
     /**

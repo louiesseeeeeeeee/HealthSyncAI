@@ -92,9 +92,29 @@ test('verified users are redirected to their own workspace, never the super admi
 })->with([
     'clinic staff' => [User::ROLE_CLINIC_STAFF, 'dashboard'],
     'administrator' => [User::ROLE_ADMIN, 'dashboard'],
-    'student' => [User::ROLE_STUDENT, 'student.practice'],
     'physician' => [User::ROLE_PHYSICIAN, 'physician.consultations'],
 ])->skip(function () {
+    return ! Features::enabled(Features::emailVerification());
+}, 'Email verification not enabled.');
+
+test('verified students are signed out instead of being sent to a nonexistent workspace', function () {
+    $student = User::factory()->unverified()->create([
+        'role' => User::ROLE_STUDENT,
+    ]);
+    $verificationUrl = URL::temporarySignedRoute(
+        'verification.verify',
+        now()->addMinutes(60),
+        ['id' => $student->id, 'hash' => sha1($student->email)],
+    );
+
+    $this->actingAs($student)
+        ->get($verificationUrl)
+        ->assertRedirect(route('login'))
+        ->assertSessionHas('status', 'Email verified successfully. Student accounts do not have a dedicated workspace; contact your administrator.');
+
+    $this->assertGuest();
+    expect($student->fresh()->hasVerifiedEmail())->toBeTrue();
+})->skip(function () {
     return ! Features::enabled(Features::emailVerification());
 }, 'Email verification not enabled.');
 

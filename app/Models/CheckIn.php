@@ -17,6 +17,7 @@ class CheckIn extends Model
     protected $fillable = [
         'patient_id',
         'possible_match_patient_id',
+        'clinic_provider_id',
         'existing_patient_number',
         'identity_type',
         'identity_number',
@@ -82,6 +83,11 @@ class CheckIn extends Model
     public function possibleMatchPatient(): BelongsTo
     {
         return $this->belongsTo(Patient::class, 'possible_match_patient_id');
+    }
+
+    public function clinicProvider(): BelongsTo
+    {
+        return $this->belongsTo(ClinicProvider::class);
     }
 
     public static function linkPendingDuplicates(Patient $patient, ?int $exceptCheckInId = null): void

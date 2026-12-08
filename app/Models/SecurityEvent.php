@@ -37,6 +37,8 @@ class SecurityEvent extends Model
 
     public const STUDENT_IDENTITY_IMPORT_COMPLETED = 'identity.student_import_completed';
 
+    public const IDENTITY_IMPORT_COMPLETED = 'identity.import_completed';
+
     public const PHYSICIAN_CONSULTATION_RECORDED = 'clinical.physician_consultation_recorded';
 
     public const PATIENT_CREATED = 'clinical.patient_created';
@@ -50,6 +52,12 @@ class SecurityEvent extends Model
     public const APPOINTMENT_CREATED = 'clinical.appointment_created';
 
     public const APPOINTMENT_UPDATED = 'clinical.appointment_updated';
+
+    public const PROVIDER_SCHEDULE_UPDATED = 'clinical.provider_schedule_updated';
+
+    public const MEDICAL_SUPPLIES_DISPENSED = 'clinical.medical_supplies_dispensed';
+
+    public const MEDICAL_SUPPLY_DISPENSE_REVERSED = 'clinical.medical_supply_dispense_reversed';
 
     public const QUEUE_ENTRY_REGISTERED = 'clinical.queue_entry_registered';
 
@@ -71,8 +79,12 @@ class SecurityEvent extends Model
         self::IDENTITY_UPDATED,
         self::STUDENT_REQUIREMENT_UPDATED,
         self::STUDENT_IDENTITY_IMPORT_COMPLETED,
+        self::IDENTITY_IMPORT_COMPLETED,
         self::APPOINTMENT_CREATED,
         self::APPOINTMENT_UPDATED,
+        self::PROVIDER_SCHEDULE_UPDATED,
+        self::MEDICAL_SUPPLIES_DISPENSED,
+        self::MEDICAL_SUPPLY_DISPENSE_REVERSED,
         self::QUEUE_ENTRY_REGISTERED,
         self::QUEUE_ENTRY_CALLED,
         self::QUEUE_ENTRY_COMPLETED,

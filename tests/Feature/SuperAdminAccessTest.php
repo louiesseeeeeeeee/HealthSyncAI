@@ -30,6 +30,7 @@ it('allows active super admins to open the dedicated oversight pages', function 
         ->assertSee('href="'.route('super-admin.monitoring').'"', false)
         ->assertSee('href="'.route('super-admin.security').'"', false)
         ->assertSee('href="'.route('profile.show').'"', false)
+        ->assertDontSee('href="'.route('patient-check-in.qr').'"', false)
         ->assertDontSee('href="'.route('patients').'"', false)
         ->assertDontSee('href="'.route('appointments').'"', false)
         ->assertDontSee('href="'.route('physician.consultations').'"', false);

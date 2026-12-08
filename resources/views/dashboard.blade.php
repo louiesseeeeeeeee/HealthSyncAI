@@ -215,13 +215,6 @@
                         <a href="{{ route('activity') }}" class="mt-4 inline-block text-sm font-semibold text-blue-700">View and export activity →</a>
                     </div>
                 </section>
-            @elseif (auth()->user()->isStudent())
-                <section class="rounded-3xl border border-cyan-100 bg-white p-6 shadow-sm sm:p-8">
-                    <p class="text-sm font-semibold text-cyan-800">STUDENT PRACTICE</p>
-                    <h2 class="mt-2 text-2xl font-semibold text-slate-900">Welcome, {{ auth()->user()->first_name ?: auth()->user()->name }}</h2>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Practice allied-health workflows using fictional cases only. This workspace has no access to real clinic patients, appointments, prescriptions, or queues.</p>
-                    <a href="{{ route('student.practice') }}" class="mt-6 inline-flex rounded-lg bg-[#192f52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#29456c]">Open practice cases</a>
-                </section>
             @endif
 
             @if ($notifications->isNotEmpty())

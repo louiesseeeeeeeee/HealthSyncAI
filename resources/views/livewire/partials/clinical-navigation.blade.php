@@ -43,9 +43,6 @@
                 <a href="{{ route('appointments') }}" @if ($active === 'appointments') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'appointments'])>
                     <span class="nav-icon" aria-hidden="true">▣</span> Appointments &amp; queue
                 </a>
-                <a href="{{ route('patient-check-in.qr') }}" class="nav-item">
-                    <span class="nav-icon" aria-hidden="true">▦</span> Public check-in QR
-                </a>
                 <a href="{{ route('medical-supplies') }}" @if ($active === 'medical-supplies') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-supplies'])>
                     <span class="nav-icon" aria-hidden="true">▧</span> Medical supplies
                 </a>
@@ -76,9 +73,6 @@
                 </a>
                 <a href="{{ route('appointments') }}" @if ($active === 'appointments') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'appointments'])>
                     <span class="nav-icon" aria-hidden="true">▣</span> Appointments &amp; queue
-                </a>
-                <a href="{{ route('patient-check-in.qr') }}" class="nav-item">
-                    <span class="nav-icon" aria-hidden="true">▦</span> Public check-in QR
                 </a>
                 <a href="{{ route('medical-supplies') }}" @if ($active === 'medical-supplies') aria-current="page" @endif @class(['nav-item', 'active' => $active === 'medical-supplies'])>
                     <span class="nav-icon" aria-hidden="true">▧</span> Medical supplies
