@@ -344,13 +344,26 @@ class StudentClinicRecords extends Component
                 ->where('patient_id', $this->patientId)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $timeInBefore = $attendance->time_in_corrected_at ?? $attendance->time_in_at;
+            $timeOutBefore = $attendance->time_out_corrected_at ?? $attendance->time_out_at;
+            $correctedAt = ClinicTime::now();
+
+            $attendance->correctionHistories()->create([
+                'time_in_before' => $timeInBefore,
+                'time_out_before' => $timeOutBefore,
+                'time_in_after' => $timeIn,
+                'time_out_after' => $timeOut,
+                'reason' => trim($validated['correctionReason']),
+                'corrected_by_user_id' => auth()->id(),
+                'corrected_at' => $correctedAt,
+            ]);
 
             $attendance->forceFill([
                 'time_in_corrected_at' => $timeIn,
                 'time_out_corrected_at' => $timeOut,
                 'correction_reason' => trim($validated['correctionReason']),
                 'corrected_by_user_id' => auth()->id(),
-                'corrected_at' => ClinicTime::now(),
+                'corrected_at' => $correctedAt,
             ])->save();
         }, 5);
 
@@ -390,6 +403,7 @@ class StudentClinicRecords extends Component
                     'timeInBy:id,name',
                     'timeOutBy:id,name',
                     'correctedBy:id,name',
+                    'correctionHistories.correctedBy:id,name',
                 ])
                 ->orderByDesc('time_in_at')
                 ->orderByDesc('id')

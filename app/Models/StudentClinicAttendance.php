@@ -7,6 +7,7 @@ use Database\Factories\StudentClinicAttendanceFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StudentClinicAttendance extends Model
 {
@@ -66,5 +67,12 @@ class StudentClinicAttendance extends Model
     public function correctedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'corrected_by_user_id');
+    }
+
+    public function correctionHistories(): HasMany
+    {
+        return $this->hasMany(StudentAttendanceCorrectionHistory::class)
+            ->orderBy('corrected_at')
+            ->orderBy('id');
     }
 }

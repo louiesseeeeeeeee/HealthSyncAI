@@ -135,6 +135,20 @@
                                         <br>Corrected: {{ $attendance->corrected_at?->format('M d, Y g:i A') }} · {{ $attendance->correctedBy?->name }}
                                         <br><span class="text-slate-500">{{ $attendance->correction_reason }}</span>
                                     @endif
+                                    @foreach ($attendance->correctionHistories as $correction)
+                                        <details class="mt-2">
+                                            <summary class="cursor-pointer text-xs font-semibold text-blue-800">
+                                                Correction {{ $loop->iteration }} · {{ $correction->corrected_at->format('M d, Y g:i A') }}
+                                            </summary>
+                                            <p class="mt-1 text-xs text-slate-600">
+                                                {{ $correction->correctedBy?->name ?? 'Staff unavailable' }}: {{ $correction->reason }}
+                                            </p>
+                                            <p class="text-xs text-slate-600">
+                                                In {{ $correction->time_in_before->format('g:i A') }} → {{ $correction->time_in_after->format('g:i A') }}
+                                                · Out {{ $correction->time_out_before?->format('g:i A') ?? 'none' }} → {{ $correction->time_out_after?->format('g:i A') ?? 'none' }}
+                                            </p>
+                                        </details>
+                                    @endforeach
                                 </td>
                                 <td><button type="button" wire:click="openAttendanceCorrection({{ $attendance->id }})" class="small-outline-button">Correct</button></td>
                             </tr>
