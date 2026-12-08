@@ -32,9 +32,12 @@ it('allocates distinct patient numbers to simultaneous SQLite registrations', fu
         Schema::create('daily_patient_number_counters', function (Blueprint $table): void {
             $table->string('branch_code', 2);
             $table->date('registration_date');
-            $table->unsignedSmallInteger('last_sequence')->default(0);
+            $table->unsignedBigInteger('last_sequence')->default(0);
             $table->primary(['branch_code', 'registration_date']);
         });
+        DB::table('patients')->insert([
+            'patient_number' => 'PATQC-20261210-999',
+        ]);
 
         $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
 
@@ -77,11 +80,11 @@ it('allocates distinct patient numbers to simultaneous SQLite registrations', fu
         $numbers = array_map(fn (string $path): string => file_get_contents($path), $resultPaths);
         sort($numbers);
 
-        expect($numbers)->toBe(['PATQC-20261210-001', 'PATQC-20261210-002'])
+        expect($numbers)->toBe(['PATQC-20261210-1000', 'PATQC-20261210-1001'])
             ->and(DB::table('daily_patient_number_counters')
                 ->where('branch_code', 'QC')
                 ->where('registration_date', '2026-12-10')
-                ->value('last_sequence'))->toBe(2);
+                ->value('last_sequence'))->toBe(1001);
     } finally {
         touch($startPath);
 

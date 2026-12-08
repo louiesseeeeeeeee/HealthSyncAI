@@ -2,7 +2,6 @@
 
 namespace App\Livewire;
 
-use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Exceptions\ResendDeliveryException;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
@@ -276,60 +275,44 @@ class CheckIns extends Component
         }
 
         if ($checkIn->visit_type === 'online_appointment') {
-            try {
-                $this->confirmAppointment($checkIn, $matchedPatient, $events, $patientNumbers);
-            } catch (DailyPatientNumberLimitReached) {
-                session()->flash(
-                    'status',
-                    'This check-in remains pending because today’s patient-number limit was reached. No patient record or appointment was created. Please try again tomorrow.',
-                );
-            }
+            $this->confirmAppointment($checkIn, $matchedPatient, $events, $patientNumbers);
 
             return;
         }
 
-        try {
-            $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events, $patientNumbers): PatientCheckIn {
-                $queueDate = ClinicTime::today()->toDateString();
-                $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
-                $checkIn = PatientCheckIn::query()
-                    ->where('status', 'pending')
-                    ->lockForUpdate()
-                    ->findOrFail($checkIn->id);
-                $patient = $this->resolvePatient($checkIn, $matchedPatient, $patientNumbers);
-                $this->syncPatientInformation($checkIn, $patient);
-                $registeredAt = now();
-                $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
+        $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events, $patientNumbers): PatientCheckIn {
+            $queueDate = ClinicTime::today()->toDateString();
+            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
+            $checkIn = PatientCheckIn::query()
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->findOrFail($checkIn->id);
+            $patient = $this->resolvePatient($checkIn, $matchedPatient, $patientNumbers);
+            $this->syncPatientInformation($checkIn, $patient);
+            $registeredAt = now();
+            $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
 
-                $checkIn->forceFill([
-                    'status' => 'registered',
-                    'check_in_date' => $queueDate,
-                    'queue_number' => $queueNumber,
-                    'patient_id' => $patient->id,
-                    'reviewed_by_user_id' => auth()->id(),
-                    'reviewed_at' => $registeredAt,
-                    'queue_registered_at' => $registeredAt,
-                    'called_at' => null,
-                    'completed_at' => null,
-                    ...$registrationFeatures,
-                ])->save();
-                $events->record(
-                    SecurityEvent::QUEUE_ENTRY_REGISTERED,
-                    actor: auth()->user(),
-                    subject: (string) $patient->id,
-                    metadata: ['source' => 'check_in_review'],
-                );
-
-                return $checkIn;
-            }, 5);
-        } catch (DailyPatientNumberLimitReached) {
-            session()->flash(
-                'status',
-                'This check-in remains pending because today’s patient-number limit was reached. No patient or queue entry was created. Please try again tomorrow.',
+            $checkIn->forceFill([
+                'status' => 'registered',
+                'check_in_date' => $queueDate,
+                'queue_number' => $queueNumber,
+                'patient_id' => $patient->id,
+                'reviewed_by_user_id' => auth()->id(),
+                'reviewed_at' => $registeredAt,
+                'queue_registered_at' => $registeredAt,
+                'called_at' => null,
+                'completed_at' => null,
+                ...$registrationFeatures,
+            ])->save();
+            $events->record(
+                SecurityEvent::QUEUE_ENTRY_REGISTERED,
+                actor: auth()->user(),
+                subject: (string) $patient->id,
+                metadata: ['source' => 'check_in_review'],
             );
 
-            return;
-        }
+            return $checkIn;
+        }, 5);
 
         $queueNumber = $registeredCheckIn->queue_number;
         $patientMatchMessage = $matchedPatient !== null

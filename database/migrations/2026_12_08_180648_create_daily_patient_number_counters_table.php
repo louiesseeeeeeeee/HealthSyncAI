@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('daily_patient_number_counters', function (Blueprint $table): void {
             $table->string('branch_code', 2);
             $table->date('registration_date');
-            $table->unsignedSmallInteger('last_sequence')->default(0);
+            $table->unsignedBigInteger('last_sequence')->default(0);
 
             $table->primary(['branch_code', 'registration_date']);
         });

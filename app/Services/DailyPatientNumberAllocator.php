@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Models\Patient;
 use App\Support\ClinicTime;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +10,6 @@ use RuntimeException;
 class DailyPatientNumberAllocator
 {
     private const BRANCH_CODE = 'QC';
-
-    private const MAX_DAILY_SEQUENCE = 999;
 
     public function nextNumber(): string
     {
@@ -64,10 +61,6 @@ class DailyPatientNumberAllocator
             }, 0);
 
         $nextSequence = max((int) $counter->last_sequence, $highestExistingSequence) + 1;
-
-        if ($nextSequence > self::MAX_DAILY_SEQUENCE) {
-            throw new DailyPatientNumberLimitReached;
-        }
 
         DB::table('daily_patient_number_counters')
             ->where('branch_code', self::BRANCH_CODE)

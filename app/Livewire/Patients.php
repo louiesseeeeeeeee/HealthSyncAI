@@ -2,7 +2,6 @@
 
 namespace App\Livewire;
 
-use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\CheckIn as PatientCheckIn;
 use App\Models\Patient;
@@ -421,51 +420,42 @@ class Patients extends Component
         ];
 
         $isCreating = $this->editingPatientId === null;
-        try {
-            $result = DB::transaction(function () use ($attributes, $validated, $events, $isCreating, $patientNumbers): array {
-                if ($this->editingPatientId === null) {
-                    $patient = Patient::create([
-                        'patient_number' => $patientNumbers->nextNumber(),
-                        ...$attributes,
-                    ]);
-                } else {
-                    $patient = Patient::query()->lockForUpdate()->findOrFail($this->editingPatientId);
+        $result = DB::transaction(function () use ($attributes, $validated, $events, $isCreating, $patientNumbers): array {
+            if ($this->editingPatientId === null) {
+                $patient = Patient::create([
+                    'patient_number' => $patientNumbers->nextNumber(),
+                    ...$attributes,
+                ]);
+            } else {
+                $patient = Patient::query()->lockForUpdate()->findOrFail($this->editingPatientId);
 
-                    if (
-                        $attributes['bmi'] === null
-                        && $attributes['height_cm'] === null
-                        && $attributes['weight_kg'] === null
-                        && $patient->height_cm === null
-                        && $patient->weight_kg === null
-                    ) {
-                        $attributes['bmi'] = $patient->bmi;
-                    }
-
-                    $patient->update($attributes);
+                if (
+                    $attributes['bmi'] === null
+                    && $attributes['height_cm'] === null
+                    && $attributes['weight_kg'] === null
+                    && $patient->height_cm === null
+                    && $patient->weight_kg === null
+                ) {
+                    $attributes['bmi'] = $patient->bmi;
                 }
 
-                $identityLinkStatus = $this->linkPatientIdentity($patient, $validated);
-                PatientCheckIn::linkPendingDuplicates($patient);
-                $events->record(
-                    $isCreating ? SecurityEvent::PATIENT_CREATED : SecurityEvent::PATIENT_UPDATED,
-                    actor: auth()->user(),
-                    subject: (string) $patient->id,
-                    metadata: ['source' => 'patient_records'],
-                );
+                $patient->update($attributes);
+            }
 
-                return [
-                    'patient' => $patient,
-                    'identityLinkStatus' => $identityLinkStatus,
-                ];
-            });
-        } catch (DailyPatientNumberLimitReached) {
-            $this->addError(
-                'firstName',
-                'No patient was created because today’s patient-number limit has been reached. Please try again tomorrow.',
+            $identityLinkStatus = $this->linkPatientIdentity($patient, $validated);
+            PatientCheckIn::linkPendingDuplicates($patient);
+            $events->record(
+                $isCreating ? SecurityEvent::PATIENT_CREATED : SecurityEvent::PATIENT_UPDATED,
+                actor: auth()->user(),
+                subject: (string) $patient->id,
+                metadata: ['source' => 'patient_records'],
             );
 
-            return;
-        }
+            return [
+                'patient' => $patient,
+                'identityLinkStatus' => $identityLinkStatus,
+            ];
+        });
         $patient = $result['patient'];
         $identityLinkStatus = $result['identityLinkStatus'];
 

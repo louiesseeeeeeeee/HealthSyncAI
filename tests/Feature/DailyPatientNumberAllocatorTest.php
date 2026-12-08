@@ -1,6 +1,5 @@
 <?php
 
-use App\Exceptions\DailyPatientNumberLimitReached;
 use App\Livewire\CheckIns as CheckInsWorkspace;
 use App\Livewire\Patients as PatientsWorkspace;
 use App\Models\CheckIn;
@@ -31,62 +30,30 @@ it('continues after an existing number even when its patient record is soft dele
     expect(app(DailyPatientNumberAllocator::class)->nextNumber())->toBe('PATQC-20261210-008');
 });
 
-it('refuses to exceed the three-digit daily sequence limit', function () {
+it('continues the daily sequence beyond three digits', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
     Patient::factory()->create(['patient_number' => 'PATQC-20261210-999']);
+    $allocator = app(DailyPatientNumberAllocator::class);
 
-    expect(fn () => DB::transaction(fn () => app(DailyPatientNumberAllocator::class)->nextNumber()))
-        ->toThrow(DailyPatientNumberLimitReached::class);
+    expect($allocator->nextNumber())->toBe('PATQC-20261210-1000')
+        ->and($allocator->nextNumber())->toBe('PATQC-20261210-1001');
 
-    $this->assertDatabaseCount('daily_patient_number_counters', 0);
-});
-
-it('shows a validation message without creating a patient when the daily limit is reached', function () {
-    $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
-    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
-    Patient::factory()->create(['patient_number' => 'PATQC-20261210-999']);
-
-    Livewire::actingAs($staff)->test(PatientsWorkspace::class)
-        ->call('openForm')
-        ->set('firstName', 'Jamie')
-        ->set('lastName', 'Rivera')
-        ->call('savePatient')
-        ->assertHasErrors(['firstName'])
-        ->assertSee('No patient was created because today’s patient-number limit has been reached.');
-
-    $this->assertDatabaseCount('patients', 1);
-    $this->assertDatabaseCount('daily_patient_number_counters', 0);
-});
-
-it('keeps a check-in pending and rolls back queue allocation when the daily limit is reached', function () {
-    $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
-    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
-    Patient::factory()->create(['patient_number' => 'PATQC-20261210-999']);
-    $checkIn = CheckIn::factory()->create([
-        'patient_id' => null,
-        'first_name' => 'Taylor',
-        'middle_name' => null,
-        'last_name' => 'Parker',
-        'date_of_birth' => '1990-04-12',
+    $this->assertDatabaseHas('daily_patient_number_counters', [
+        'branch_code' => 'QC',
+        'registration_date' => '2026-12-10',
+        'last_sequence' => 1001,
     ]);
-
-    Livewire::actingAs($staff)->test(CheckInsWorkspace::class)
-        ->call('registerAsNewPatient', $checkIn->id)
-        ->assertHasNoErrors()
-        ->assertSee('This check-in remains pending because today’s patient-number limit was reached.');
-
-    expect($checkIn->fresh())
-        ->status->toBe('pending')
-        ->patient_id->toBeNull()
-        ->queue_number->toBeNull();
-    $this->assertDatabaseCount('patients', 1);
-    $this->assertDatabaseCount('daily_patient_number_counters', 0);
-    $this->assertDatabaseCount('daily_queue_counters', 0);
 });
 
 it('uses the server allocator when clinic staff creates a patient record', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    Patient::factory()->create([
+        'patient_number' => 'PATQC-20261210-999',
+        'first_name' => 'Existing',
+        'last_name' => 'Patient',
+        'date_of_birth' => '1970-01-01',
+    ]);
 
     Livewire::actingAs($staff)->test(PatientsWorkspace::class)
         ->set('firstName', 'Jamie')
@@ -96,12 +63,18 @@ it('uses the server allocator when clinic staff creates a patient record', funct
 
     $patient = Patient::query()->where('first_name', 'Jamie')->firstOrFail();
 
-    expect($patient->patient_number)->toBe('PATQC-20261210-001');
+    expect($patient->patient_number)->toBe('PATQC-20261210-1000');
 });
 
 it('uses the server allocator when staff registers a new check-in patient', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-10T01:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    Patient::factory()->create([
+        'patient_number' => 'PATQC-20261210-999',
+        'first_name' => 'Existing',
+        'last_name' => 'Patient',
+        'date_of_birth' => '1970-01-01',
+    ]);
     $checkIn = CheckIn::factory()->create([
         'patient_id' => null,
         'first_name' => 'Taylor',
@@ -114,7 +87,10 @@ it('uses the server allocator when staff registers a new check-in patient', func
         ->call('registerAsNewPatient', $checkIn->id)
         ->assertHasNoErrors();
 
-    expect($checkIn->fresh()->patient->patient_number)->toBe('PATQC-20261210-001');
+    expect($checkIn->fresh())
+        ->status->toBe('registered')
+        ->queue_number->toBe(1)
+        ->and($checkIn->fresh()->patient->patient_number)->toBe('PATQC-20261210-1000');
 });
 
 it('preserves a returning patient number without allocating a replacement', function () {
