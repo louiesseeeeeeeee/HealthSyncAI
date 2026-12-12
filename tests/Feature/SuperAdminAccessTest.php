@@ -81,17 +81,22 @@ it('does not open super admin pages for an inactive super admin', function () {
         ->assertRedirect(route('dashboard'));
 });
 
-it('requires email verification for super admins without changing administrator access', function () {
+it('allows unverified super admins to log in and reach their workspace without verifying their email', function () {
     $superAdmin = User::factory()->unverified()->create(['role' => User::ROLE_SUPER_ADMIN]);
     $admin = User::factory()->unverified()->create(['role' => User::ROLE_ADMIN]);
 
-    $this->actingAs($superAdmin)
-        ->get(route('super-admin.dashboard'))
-        ->assertRedirect(route('verification.notice'));
+    $this->post(route('login'), [
+        'email' => $superAdmin->email,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
 
+    $this->get(route('dashboard'))->assertRedirect(route('super-admin.dashboard'));
+    $this->get(route('super-admin.dashboard'))->assertOk()->assertSee('Super Admin dashboard');
     $this->actingAs($admin)
         ->get(route('super-admin.accounts'))
         ->assertForbidden();
+
+    expect($superAdmin->fresh()->email_verified_at)->toBeNull();
 });
 
 it('sends email verification notifications only to super admins', function () {
@@ -119,7 +124,8 @@ it('records successful super admin email verification in the security log', func
 
     $this->actingAs($superAdmin)
         ->get($verificationUrl)
-        ->assertRedirect(route('dashboard', ['verified' => 1]));
+        ->assertRedirect(route('super-admin.dashboard'))
+        ->assertSessionHas('status', 'Email Verified Successfully.');
 
     expect($superAdmin->fresh()->hasVerifiedEmail())->toBeTrue();
     $this->assertDatabaseHas('security_events', [
@@ -220,39 +226,45 @@ it('lets only a super admin create accounts and leaves new accounts pending', fu
     ]);
 });
 
-it('creates student accounts with their linked identity profile and requires student details', function () {
+it('allows super admins to create additional super admin and dentist accounts but not student accounts', function () {
     $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
-    $component = Livewire::actingAs($superAdmin)->test(Accounts::class)
-        ->set('firstName', 'Jamie')
+    $component = Livewire::actingAs($superAdmin)->test(Accounts::class);
+    preg_match('/<select wire:model.live="role"[^>]*>.*?<\/select>/s', $component->html(), $roleSelect);
+    expect($roleSelect[0] ?? '')->toContain('value="super_admin"')
+        ->toContain('value="dentist"')
+        ->not->toContain('value="student"');
+
+    foreach ([
+        [User::ROLE_SUPER_ADMIN, 'additional.superadmin@example.test'],
+        [User::ROLE_DENTIST, 'additional.dentist@example.test'],
+    ] as [$role, $email]) {
+        $component->set('firstName', 'Additional')
+            ->set('lastName', 'Account')
+            ->set('email', $email)
+            ->set('role', $role)
+            ->set('password', 'Password123!')
+            ->set('passwordConfirmation', 'Password123!')
+            ->call('createAccount')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('users', [
+            'email' => $email,
+            'role' => $role,
+            'approval_status' => User::APPROVAL_PENDING,
+            'is_active' => false,
+        ]);
+    }
+
+    $component->set('firstName', 'Jamie')
         ->set('lastName', 'Rivera')
         ->set('email', 'jamie.student@example.test')
         ->set('role', User::ROLE_STUDENT)
         ->set('password', 'Password123!')
         ->set('passwordConfirmation', 'Password123!')
         ->call('createAccount')
-        ->assertHasErrors();
+        ->assertHasErrors('role');
 
     $this->assertDatabaseMissing('users', ['email' => 'jamie.student@example.test']);
-
-    $component->set('schoolId', 'QC-TEST-2026')
-        ->set('yearLevel', 'Third')
-        ->call('createAccount')
-        ->assertHasNoErrors();
-
-    $student = User::query()->where('email', 'jamie.student@example.test')->firstOrFail();
-    expect($student)
-        ->role->toBe(User::ROLE_STUDENT)
-        ->approval_status->toBe(User::APPROVAL_PENDING)
-        ->is_active->toBeFalse();
-    expect($student->studentProfile)
-        ->school_id->toBe('QC-TEST-2026')
-        ->year_level->toBe('Third')
-        ->verification_status->toBe(StudentProfile::VERIFICATION_PENDING);
-    $this->assertDatabaseHas('security_events', [
-        'event_type' => SecurityEvent::ACCOUNT_CREATED,
-        'actor_user_id' => $superAdmin->id,
-        'target_user_id' => $student->id,
-    ]);
 });
 
 it('lists and manages existing future-role accounts without allowing self role changes', function () {

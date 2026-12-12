@@ -47,7 +47,7 @@
         <div class="filter-bar"><input wire:model.live.debounce.300ms="search" type="search" class="filter-select" placeholder="Search medication or patient"></div>
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>Prescription records</strong><small>Access restricted to approved clinic staff.</small></div><span class="record-count">{{ $prescriptions->total() }} records</span></div>
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Scrollable prescriptions table" tabindex="0">
                 <table class="health-table">
                     <thead><tr><th>ISSUED</th><th>PATIENT</th><th>MEDICATION</th><th>ASSESSMENT / INTERVENTION</th><th>PRESCRIBED BY</th><th>ACTIONS</th></tr></thead>
                     <tbody>

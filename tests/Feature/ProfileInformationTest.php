@@ -23,6 +23,23 @@ test('current profile information is available', function () {
     expect($component->state['email'])->toEqual($user->email);
 });
 
+test('email verification remains optional for super admins and visible for other unverified roles', function () {
+    $superAdmin = User::factory()->unverified()->create([
+        'role' => User::ROLE_SUPER_ADMIN,
+    ]);
+    $staff = User::factory()->unverified()->create([
+        'role' => User::ROLE_CLINIC_STAFF,
+    ]);
+
+    Livewire::actingAs($superAdmin)->test(UpdateProfileInformationForm::class)
+        ->assertDontSee('Your email address is unverified.')
+        ->assertDontSee('Click here to re-send the verification email.');
+
+    Livewire::actingAs($staff)->test(UpdateProfileInformationForm::class)
+        ->assertSee('Your email address is unverified.')
+        ->assertSee('Click here to re-send the verification email.');
+});
+
 test('profile information can be updated', function () {
     $this->actingAs($user = User::factory()->create());
 

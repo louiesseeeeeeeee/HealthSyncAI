@@ -10,12 +10,14 @@ use App\Models\AppointmentRescheduleHistory;
 use App\Models\CheckIn;
 use App\Models\ClinicProvider;
 use App\Models\Patient;
+use App\Models\ProviderSchedule;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Notifications\AppointmentDuplicateDetected;
 use App\Notifications\PatientAppointmentConfirmedNotification;
 use App\Services\AppointmentAvailability;
 use App\Services\AppointmentDuplicateDetector;
+use App\Services\GeminiService;
 use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
@@ -51,9 +53,19 @@ class Appointments extends Component
 
     public ?int $availabilityProviderFilterId = null;
 
+    public ?int $scheduleProviderUserId = null;
+
+    public bool $showProviderScheduleForm = false;
+
+    public string $scheduleStartTime = '';
+
+    public string $scheduleEndTime = '';
+
     public ?int $physicianUserId = null;
 
     public string $scheduledAt = '';
+
+    public string $smartAdvice = '';
 
     public string $provider = '';
 
@@ -88,6 +100,180 @@ class Appointments extends Component
     public function updatedPatientFilter(): void
     {
         $this->resetPage();
+    }
+    public function generateSmartAppointmentAdvice(): void
+    {
+        $reason = trim($this->notes);
+
+        if ($reason === '') {
+            $this->smartAdvice = 'Please enter the patient\'s symptoms or reason for visit in the Notes field first.';
+
+            return;
+        }
+
+        $systemInstruction = "You are a Smart Appointment triage assistant for HealthSyncAI clinic. "
+            . "Our clinic has two types of providers: Physicians (medical) and Dentists (dental). "
+            . "Given the patient's notes, respond in 3 short bullet points: "
+            . "1) Recommended Provider Type (Physician or Dentist) & Appointment Type, "
+            . "2) Priority Level (Routine, Soon, or Urgent), and "
+            . "3) Quick preparation tip for the patient. Keep it concise.";
+
+        $prompt = "Selected Date: {$this->selectedDate}\n"
+            . "Current Appointment Type: " . ($this->appointmentType !== '' ? $this->appointmentType : 'Not selected yet') . "\n"
+            . "Patient Notes / Symptoms: {$reason}";
+
+        $this->smartAdvice = app(GeminiService::class)->ask($prompt, $systemInstruction);
+    }
+
+    public function activateSchedule(): void
+    {
+        $validated = $this->validate([
+            'scheduleProviderUserId' => [
+                'required',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($query) => $query
+                    ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                    ->where('approval_status', User::APPROVAL_APPROVED)
+                    ->where('is_active', true)),
+            ],
+        ]);
+        $providerUser = User::query()->findOrFail($validated['scheduleProviderUserId']);
+        $clinicProvider = $this->clinicProviderForUser($providerUser);
+
+        if (! $clinicProvider->is_active) {
+            $this->addError('scheduleProviderUserId', 'This provider is inactive and cannot receive appointments.');
+
+            return;
+        }
+
+        $this->availabilityProviderFilterId = $clinicProvider->id;
+        $this->showProviderScheduleForm = true;
+        $this->resetValidation(['scheduleStartTime', 'scheduleEndTime']);
+    }
+
+    public function saveProviderSchedule(): void
+    {
+        $validated = $this->validate([
+            'selectedDate' => ['required', 'date_format:Y-m-d'],
+            'scheduleProviderUserId' => [
+                'required',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($query) => $query
+                    ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                    ->where('approval_status', User::APPROVAL_APPROVED)
+                    ->where('is_active', true)),
+            ],
+            'scheduleStartTime' => ['required', 'date_format:H:i'],
+            'scheduleEndTime' => ['required', 'date_format:H:i', 'after:scheduleStartTime'],
+        ]);
+        $scheduleDate = ClinicTime::parseAppointment($validated['selectedDate']);
+
+        if ($scheduleDate->isWeekend()) {
+            $this->addError('selectedDate', 'Public appointment schedules can only be activated on weekdays.');
+
+            return;
+        }
+
+        $providerUser = User::query()->findOrFail($validated['scheduleProviderUserId']);
+        $clinicProvider = $this->clinicProviderForUser($providerUser);
+
+        if (! $clinicProvider->is_active) {
+            $this->addError('scheduleProviderUserId', 'This provider is inactive and cannot receive appointments.');
+
+            return;
+        }
+
+        $startTime = $validated['scheduleStartTime'].':00';
+        $endTime = $validated['scheduleEndTime'].':00';
+        $overlapsExistingSchedule = ProviderSchedule::query()
+            ->where('clinic_provider_id', $clinicProvider->id)
+            ->whereDate('scheduled_date', $scheduleDate->toDateString())
+            ->where('availability_status', 'available')
+            ->where('start_time', '<', $endTime)
+            ->where('end_time', '>', $startTime)
+            ->exists();
+
+        if ($overlapsExistingSchedule) {
+            $this->addError('scheduleStartTime', 'This time range overlaps an active schedule for the selected provider.');
+
+            return;
+        }
+
+        ProviderSchedule::query()->create([
+            'clinic_provider_id' => $clinicProvider->id,
+            'scheduled_date' => $scheduleDate->toDateString(),
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'availability_status' => 'available',
+            'created_by_user_id' => auth()->id(),
+            'updated_by_user_id' => auth()->id(),
+        ]);
+
+        $this->scheduleStartTime = '';
+        $this->scheduleEndTime = '';
+        $this->resetValidation(['scheduleStartTime', 'scheduleEndTime', 'selectedDate']);
+        session()->flash('status', 'Provider availability was activated for the selected date and time range.');
+    }
+
+    public function toggleProviderSchedule(int $scheduleId): void
+    {
+        $providerUser = User::query()
+            ->whereKey($this->scheduleProviderUserId)
+            ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+            ->where('approval_status', User::APPROVAL_APPROVED)
+            ->where('is_active', true)
+            ->firstOrFail();
+        $clinicProvider = ClinicProvider::query()
+            ->where('user_id', $providerUser->id)
+            ->firstOrFail();
+
+        $newStatus = DB::transaction(function () use ($scheduleId, $clinicProvider): string {
+            $schedule = ProviderSchedule::query()
+                ->whereKey($scheduleId)
+                ->where('clinic_provider_id', $clinicProvider->id)
+                ->whereDate('scheduled_date', $this->selectedDate)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $newStatus = $schedule->availability_status === 'available' ? 'unavailable' : 'available';
+
+            if ($newStatus === 'available') {
+                $overlapsExistingSchedule = ProviderSchedule::query()
+                    ->where('clinic_provider_id', $clinicProvider->id)
+                    ->whereDate('scheduled_date', $schedule->scheduled_date)
+                    ->where('availability_status', 'available')
+                    ->where('id', '!=', $schedule->id)
+                    ->where('start_time', '<', $schedule->end_time)
+                    ->where('end_time', '>', $schedule->start_time)
+                    ->exists();
+
+                if ($overlapsExistingSchedule) {
+                    throw ValidationException::withMessages([
+                        'scheduleStartTime' => 'This schedule overlaps another active time range and cannot be reactivated.',
+                    ]);
+                }
+            }
+
+            $schedule->forceFill([
+                'availability_status' => $newStatus,
+                'updated_by_user_id' => auth()->id(),
+            ])->save();
+
+            return $newStatus;
+        });
+
+        $this->resetValidation(['scheduleStartTime', 'scheduleEndTime']);
+        session()->flash(
+            'status',
+            $newStatus === 'available'
+                ? 'Provider availability was activated.'
+                : 'Provider availability was deactivated. Existing appointments were preserved.',
+        );
+    }
+
+    public function closeProviderSchedule(): void
+    {
+        $this->showProviderScheduleForm = false;
+        $this->resetValidation(['scheduleProviderUserId', 'scheduleStartTime', 'scheduleEndTime']);
     }
 
     public function previousDay(): void
@@ -127,10 +313,12 @@ class Appointments extends Component
             ['scheduledAt' => ['required', 'date']],
         )->validate();
         $scheduledAt = ClinicTime::parseAppointment($validated['scheduledAt']);
+        $availability = app(AppointmentAvailability::class);
+        $clinicProvider = $availability->providerForSlot($scheduledAt, $this->availabilityProviderFilterId);
 
-        if (! app(AppointmentAvailability::class)->isAvailable(
+        if ($clinicProvider === null || ! $availability->isAvailable(
             $scheduledAt,
-            clinicProviderId: $this->availabilityProviderFilterId,
+            clinicProviderId: $clinicProvider->id,
         )) {
             $this->addError('scheduledAt', 'That date and time is no longer available. Choose an open slot.');
 
@@ -139,7 +327,9 @@ class Appointments extends Component
 
         $this->resetForm();
         $this->patientId = $this->patientFilter;
-        $this->clinicProviderId = $this->availabilityProviderFilterId;
+        $this->clinicProviderId = $clinicProvider->id;
+        $this->physicianUserId = $clinicProvider->user_id;
+        $this->provider = $clinicProvider->name;
         $this->appointmentType = 'Walk-in Consultation';
         $this->scheduledAt = $scheduledAt->format('Y-m-d\TH:i');
         $this->showForm = true;
@@ -184,9 +374,10 @@ class Appointments extends Component
             'physicianUserId' => [
                 'nullable',
                 Rule::exists('users', 'id')
-                    ->where('role', User::ROLE_PHYSICIAN)
-                    ->where('approval_status', User::APPROVAL_APPROVED)
-                    ->where('is_active', true),
+                    ->where(fn ($query) => $query
+                        ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                        ->where('approval_status', User::APPROVAL_APPROVED)
+                        ->where('is_active', true)),
             ],
             'scheduledAt' => ['required', 'date'],
             'provider' => ['required', 'string', 'max:150'],
@@ -472,6 +663,9 @@ class Appointments extends Component
             ->whereIn('status', ['pending', 'in_progress'])
             ->count();
         $completedCount = (clone $appointmentsQuery)->where('status', 'completed')->count();
+        $scheduleClinicProviderId = $this->scheduleProviderUserId === null
+            ? null
+            : ClinicProvider::query()->where('user_id', $this->scheduleProviderUserId)->value('id');
 
         return view('livewire.appointments', [
             'appointments' => (clone $appointmentsQuery)
@@ -495,11 +689,18 @@ class Appointments extends Component
                 ->orderBy('name')
                 ->get(['id', 'name', 'provider_type']),
             'physicians' => User::query()
-                ->where('role', User::ROLE_PHYSICIAN)
+                ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
                 ->where('approval_status', User::APPROVAL_APPROVED)
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name']),
+            'providerSchedules' => $scheduleClinicProviderId === null
+                ? collect()
+                : ProviderSchedule::query()
+                    ->where('clinic_provider_id', $scheduleClinicProviderId)
+                    ->whereDate('scheduled_date', $this->selectedDate)
+                    ->orderBy('start_time')
+                    ->get(),
             'totalCount' => $totalCount,
             'pendingCount' => $pendingCount,
             'completedCount' => $completedCount,
@@ -513,6 +714,44 @@ class Appointments extends Component
         $this->scheduledAt = '';
         $this->showForm = false;
         $this->resetValidation();
+    }
+
+    private function clinicProviderForUser(User $user): ClinicProvider
+    {
+        return DB::transaction(function () use ($user): ClinicProvider {
+            $existingProvider = ClinicProvider::query()
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingProvider !== null) {
+                return $existingProvider;
+            }
+
+            $matchingProviders = ClinicProvider::query()
+                ->whereNull('user_id')
+                ->where('name', $user->name)
+                ->where('provider_type', $user->role)
+                ->orderBy('id')
+                ->limit(2)
+                ->lockForUpdate()
+                ->get();
+
+            if ($matchingProviders->count() === 1) {
+                $matchingProvider = $matchingProviders->sole();
+                $matchingProvider->forceFill(['user_id' => $user->id])->save();
+
+                return $matchingProvider->fresh();
+            }
+
+            return ClinicProvider::query()->create([
+                'name' => $user->name,
+                'provider_type' => $user->role,
+                'is_active' => true,
+                'created_by_user_id' => auth()->id(),
+                'user_id' => $user->id,
+            ]);
+        });
     }
 
     private function recordCancellation(Appointment $appointment, ?string $reason): void

@@ -47,6 +47,40 @@ class WorkflowIntentClassifier
             'show dashboard totals',
             'view clinic summary',
         ],
+        'workspace_navigation' => [
+            'help me navigate the workspace',
+            'where can i find the workspace navigation',
+            'show me the workspace menu',
+            'where are the sidebar links',
+            'how do i get around this workspace',
+            'what sections are in my workspace',
+        ],
+        'identity_management' => [
+            'open student and employee identities',
+            'manage student identity records',
+            'review employee identities',
+            'where can i verify a student id',
+        ],
+        'system_monitoring' => [
+            'open system monitoring',
+            'view system health and activity',
+            'where can i monitor the system',
+        ],
+        'security_center' => [
+            'open the security center',
+            'review security events',
+            'where are security controls',
+        ],
+        'profile' => [
+            'open my profile',
+            'where can i edit my account profile',
+            'change my profile information',
+        ],
+        'assigned_consultations' => [
+            'open assigned consultations',
+            'where are my consultations',
+            'view my assigned patient consultations',
+        ],
         'admin_accounts' => [
             'approve a staff application',
             'manage user accounts',
@@ -66,6 +100,10 @@ class WorkflowIntentClassifier
 
     public function classify(string $question): ?string
     {
+        if (preg_match('/\b(workspace navigation|workspace menu|sidebar links|navigate (?:my|the|this) workspace|navigate around (?:my|the|this) workspace)\b/i', $question)) {
+            return 'workspace_navigation';
+        }
+
         $tokens = $this->tokens($question);
 
         if ($tokens === []) {

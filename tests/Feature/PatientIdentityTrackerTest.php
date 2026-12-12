@@ -3,6 +3,8 @@
 use App\Livewire\PatientIdentityTracker;
 use App\Models\Patient;
 use App\Models\PatientIdentity;
+use App\Models\SecurityEvent;
+use App\Models\StudentRequirement;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -149,4 +151,134 @@ it('serves the identity tracker to an approved clinic user', function () {
         ->get('/patient-identities')
         ->assertOk()
         ->assertSee('Identity directory');
+});
+
+it('lets administrators review and permanently remove selected normalized student and employee duplicates', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $studentToKeep = PatientIdentity::factory()->create([
+        'school_id' => 'STU-100',
+        'first_name' => 'Jordan',
+        'last_name' => 'Cruz',
+        'program' => 'Nursing',
+        'year_level' => 'Second',
+    ]);
+    $studentToRemove = PatientIdentity::factory()->create([
+        'school_id' => ' stu-100 ',
+        'first_name' => 'Jordyn',
+        'last_name' => 'Cruz',
+    ]);
+    $employeeToKeep = PatientIdentity::factory()->employee()->create([
+        'employee_id' => 'EMP-100',
+        'first_name' => 'Alex',
+        'last_name' => 'Reyes',
+    ]);
+    $employeeToRemove = PatientIdentity::factory()->employee()->create([
+        'employee_id' => ' emp-100 ',
+        'first_name' => 'Alec',
+        'last_name' => 'Reyes',
+    ]);
+    $studentGroupKey = 'student-'.hash('sha256', 'STU-100');
+    $employeeGroupKey = 'employee-'.hash('sha256', 'EMP-100');
+
+    Livewire::actingAs($admin)->test(PatientIdentityTracker::class)
+        ->assertSee('Resolve duplicates')
+        ->call('openDuplicateResolver')
+        ->assertSee('Student Number: STU-100')
+        ->assertSee('Employee Number: EMP-100')
+        ->set("duplicateKeepIds.{$studentGroupKey}", (string) $studentToKeep->id)
+        ->set("duplicateKeepIds.{$employeeGroupKey}", (string) $employeeToKeep->id)
+        ->call('reviewDuplicateResolution')
+        ->assertSee('Confirm deletion')
+        ->call('resolveDuplicates')
+        ->assertHasNoErrors()
+        ->assertDontSee('Jordyn')
+        ->assertDontSee('Alec');
+
+    $this->assertDatabaseHas('patient_identities', ['id' => $studentToKeep->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $employeeToKeep->id]);
+    $this->assertDatabaseMissing('patient_identities', ['id' => $studentToRemove->id]);
+    $this->assertDatabaseMissing('patient_identities', ['id' => $employeeToRemove->id]);
+
+    $event = SecurityEvent::query()
+        ->where('event_type', SecurityEvent::DUPLICATE_IDENTITIES_RESOLVED)
+        ->sole();
+    expect($event->actor_user_id)->toBe($admin->id)
+        ->and($event->metadata)->toMatchArray([
+            'source' => 'duplicate_resolution',
+            'records_removed' => 2,
+            'records_blocked' => 0,
+            'student_records_removed' => 1,
+            'employee_records_removed' => 1,
+        ])
+        ->and($event->metadata)->not->toHaveKey('deleted_name');
+});
+
+it('retains duplicate identities linked to patient records and protects the patient data', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $patient = Patient::factory()->create();
+    $linkedIdentity = PatientIdentity::factory()->create([
+        'school_id' => 'LINK-500',
+        'patient_id' => $patient->id,
+    ]);
+    $unlinkedIdentity = PatientIdentity::factory()->create([
+        'school_id' => ' link-500 ',
+        'patient_id' => null,
+    ]);
+    $requirementLinkedIdentity = PatientIdentity::factory()->create([
+        'school_id' => 'REQ-500',
+    ]);
+    $requirementUnlinkedIdentity = PatientIdentity::factory()->create([
+        'school_id' => ' req-500 ',
+    ]);
+    StudentRequirement::factory()->create([
+        'patient_identity_id' => $requirementLinkedIdentity->id,
+    ]);
+    $groupKey = 'student-'.hash('sha256', 'LINK-500');
+    $requirementGroupKey = 'student-'.hash('sha256', 'REQ-500');
+
+    Livewire::actingAs($admin)->test(PatientIdentityTracker::class)
+        ->call('openDuplicateResolver')
+        ->assertSee('Linked to patient')
+        ->assertSee('Has student requirement records or history.')
+        ->set("duplicateKeepIds.{$groupKey}", (string) $unlinkedIdentity->id)
+        ->set("duplicateKeepIds.{$requirementGroupKey}", (string) $requirementUnlinkedIdentity->id)
+        ->call('reviewDuplicateResolution')
+        ->call('resolveDuplicates')
+        ->assertHasNoErrors()
+        ->assertSee('2 linked duplicate(s) retained');
+
+    $this->assertDatabaseHas('patients', ['id' => $patient->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $linkedIdentity->id, 'patient_id' => $patient->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $unlinkedIdentity->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $requirementLinkedIdentity->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $requirementUnlinkedIdentity->id]);
+    expect(SecurityEvent::query()
+        ->where('event_type', SecurityEvent::DUPLICATE_IDENTITIES_RESOLVED)
+        ->sole()
+        ->metadata)->toMatchArray([
+            'records_removed' => 0,
+            'records_blocked' => 2,
+        ]);
+});
+
+it('restricts duplicate resolution to administrators and requires selection review before deletion', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+    $first = PatientIdentity::factory()->create(['school_id' => 'DUP-700']);
+    $second = PatientIdentity::factory()->create(['school_id' => ' dup-700 ']);
+    $groupKey = 'student-'.hash('sha256', 'DUP-700');
+
+    Livewire::actingAs($staff)->test(PatientIdentityTracker::class)
+        ->call('openDuplicateResolver')
+        ->assertForbidden();
+
+    Livewire::actingAs($admin)->test(PatientIdentityTracker::class)
+        ->call('openDuplicateResolver')
+        ->set("duplicateKeepIds.{$groupKey}", (string) $first->id)
+        ->call('resolveDuplicates')
+        ->assertHasErrors('duplicateResolution');
+
+    $this->assertDatabaseHas('patient_identities', ['id' => $first->id]);
+    $this->assertDatabaseHas('patient_identities', ['id' => $second->id]);
+    $this->assertDatabaseCount('security_events', 0);
 });

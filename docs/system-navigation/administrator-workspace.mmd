@@ -1,0 +1,39 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075985","primaryTextColor":"#f8fafc","primaryBorderColor":"#7dd3fc","lineColor":"#7dd3fc","clusterBkg":"#101b2d","clusterBorder":"#0e7490","fontFamily":"Arial, sans-serif","fontSize":"18px"}}}%%
+flowchart TD
+    START([START: Administrator]):::start --> LOGIN[Sign in]:::process
+    LOGIN --> AUTH{Authenticated,<br/>active and approved?}:::decision
+    AUTH -->|No| DENY[Application status or<br/>workspace access denied]:::restricted
+    AUTH -->|Yes, role=admin| DASH[Clinic Overview<br/>aggregate counts, activity,<br/>notifications and queue summaries]:::process
+    AUTH -->|Wrong role| DENY
+
+    DASH --> ID[Student & Employee Identities]:::process
+    ID --> VERIFY[Review, verify, resolve duplicates<br/>or import identity records]:::partial
+    VERIFY --> IDBOUNDARY[Identity import does not create<br/>patient, appointment, queue,<br/>clinical record or student workspace]:::restricted
+    DASH --> CLINIC[Clinic Operations]:::process
+    CLINIC --> CHECKIN[Patient check-in review<br/>and queue]:::verified
+    CLINIC --> APPT[Appointments, schedules,<br/>walk-in and availability controls]:::partial
+    DASH --> CARE[Patient Care and staff activity]:::process
+    CARE --> PATIENTS[Patients, charts,<br/>medical records]:::verified
+    CARE --> RX[Prescriptions and supplies]:::partial
+    CARE --> ATTEND[Student clinic records:<br/>actual attendance and corrections]:::verified
+    DASH --> PROFILE[Profile and logout]:::process
+
+    CHECKIN --> FLOW[See Patient-to-Clinic<br/>Workflow diagram]:::verified
+    APPT --> PROVIDER[Provider schedule/duty<br/>conflicts are preserved<br/>and flagged for review]:::verified
+
+    REALAUTH[Server authorization fact:<br/>role:clinic_staff,admin permits this shared clinic route group.<br/>Administrator visibly sees these clinic navigation items in source.]:::restricted
+    MISMATCH[Workflow Assistant copy says some patient routes are staff-only;<br/>that help text conflicts with the actual route gate.<br/>This diagram follows the route middleware.]:::partial
+    DASH -.-> REALAUTH
+    REALAUTH -.-> MISMATCH
+    SA[Super Admin account, role and system-security pages<br/>are a separate role=super_admin route group.]:::restricted
+    DASH -. Cannot access .-> SA
+    NOUSER[Administrator account-management page for Clinic Staff<br/>is not registered; account management is under Super Admin.]:::restricted
+    DASH -.-> NOUSER
+    LEGEND["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef process fill:#075985,stroke:#7dd3fc,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

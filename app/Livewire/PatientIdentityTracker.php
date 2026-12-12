@@ -10,11 +10,14 @@ use App\Services\SecurityEventRecorder;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
+use RuntimeException;
 
 class PatientIdentityTracker extends Component
 {
@@ -26,6 +29,18 @@ class PatientIdentityTracker extends Component
     public string $typeFilter = 'all';
 
     public bool $showForm = false;
+
+    public bool $showDuplicateResolver = false;
+
+    public bool $showDuplicateReview = false;
+
+    /**
+     * @var array<string, string>
+     */
+    public array $duplicateKeepIds = [];
+
+    #[Locked]
+    public ?string $reviewedDuplicateSelectionSignature = null;
 
     #[Locked]
     public ?int $editingIdentityId = null;
@@ -62,6 +77,12 @@ class PatientIdentityTracker extends Component
     public function updatedTypeFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedDuplicateKeepIds(): void
+    {
+        $this->showDuplicateReview = false;
+        $this->reviewedDuplicateSelectionSignature = null;
     }
 
     public function updatedIdentityType(): void
@@ -238,12 +259,347 @@ class PatientIdentityTracker extends Component
         $this->resetForm();
     }
 
+    public function openDuplicateResolver(): void
+    {
+        $this->authorizeDuplicateManagement();
+        $groups = $this->findDuplicateGroups();
+
+        if ($groups === []) {
+            session()->flash('status', 'No possible duplicate student or employee identifiers were found.');
+
+            return;
+        }
+
+        $this->showDuplicateResolver = true;
+        $this->showDuplicateReview = false;
+        $this->duplicateKeepIds = array_fill_keys(array_keys($groups), '');
+        $this->reviewedDuplicateSelectionSignature = null;
+        $this->resetValidation();
+    }
+
+    public function reviewDuplicateResolution(): void
+    {
+        $this->authorizeDuplicateManagement();
+        $groups = $this->findDuplicateGroups();
+        $keepIds = $this->selectedDuplicateKeepIds($groups);
+
+        if ($keepIds === null) {
+            return;
+        }
+
+        $this->reviewedDuplicateSelectionSignature = $this->duplicateSelectionSignature($groups, $keepIds);
+        $this->showDuplicateReview = true;
+    }
+
+    public function resolveDuplicates(SecurityEventRecorder $events): void
+    {
+        $actor = $this->authorizeDuplicateManagement();
+
+        if (! $this->showDuplicateReview || $this->reviewedDuplicateSelectionSignature === null) {
+            $this->addError('duplicateResolution', 'Review the records to keep and remove before confirming deletion.');
+
+            return;
+        }
+
+        try {
+            $result = DB::transaction(function () use ($actor, $events): array {
+                $groups = $this->findDuplicateGroups();
+                $keepIds = $this->selectedDuplicateKeepIds($groups);
+
+                if ($keepIds === null
+                    || ! hash_equals(
+                        $this->reviewedDuplicateSelectionSignature,
+                        $this->duplicateSelectionSignature($groups, $keepIds),
+                    )) {
+                    return ['stale' => true];
+                }
+
+                $recordIds = array_values(array_unique(array_merge(
+                    ...array_column($groups, 'record_ids'),
+                )));
+                $identities = Identity::query()
+                    ->whereIn('id', $recordIds)
+                    ->withCount(['requirements', 'requirementHistories'])
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+                $lockedGroups = $this->findDuplicateGroups();
+                $lockedKeepIds = $this->selectedDuplicateKeepIds($lockedGroups);
+
+                if ($lockedKeepIds === null
+                    || ! hash_equals(
+                        $this->reviewedDuplicateSelectionSignature,
+                        $this->duplicateSelectionSignature($lockedGroups, $lockedKeepIds),
+                    )
+                    || $identities->count() !== count($recordIds)) {
+                    return ['stale' => true];
+                }
+
+                $deletionTargets = [];
+                $recordsBlocked = 0;
+                foreach ($lockedGroups as $groupKey => $group) {
+                    foreach ($group['record_ids'] as $recordId) {
+                        if ($recordId === $lockedKeepIds[$groupKey]) {
+                            continue;
+                        }
+
+                        $identity = $identities->get($recordId);
+
+                        if ($identity === null || $this->hasProtectedRecords($identity)) {
+                            $recordsBlocked++;
+
+                            continue;
+                        }
+
+                        $deletionTargets[] = $identity;
+                    }
+                }
+
+                $removedByType = ['student' => 0, 'employee' => 0];
+                foreach ($deletionTargets as $identity) {
+                    if (! $identity->delete()) {
+                        throw new RuntimeException('An identity record could not be deleted.');
+                    }
+
+                    $removedByType[$identity->identity_type]++;
+                }
+
+                $recordsRemoved = array_sum($removedByType);
+                $events->record(
+                    SecurityEvent::DUPLICATE_IDENTITIES_RESOLVED,
+                    actor: $actor,
+                    subject: 'duplicate-identity-resolution',
+                    metadata: [
+                        'source' => 'duplicate_resolution',
+                        'records_removed' => $recordsRemoved,
+                        'records_blocked' => $recordsBlocked,
+                        'student_records_removed' => $removedByType['student'],
+                        'employee_records_removed' => $removedByType['employee'],
+                    ],
+                );
+
+                return [
+                    'stale' => false,
+                    'records_removed' => $recordsRemoved,
+                    'records_blocked' => $recordsBlocked,
+                    'student_records_removed' => $removedByType['student'],
+                    'employee_records_removed' => $removedByType['employee'],
+                ];
+            });
+        } catch (QueryException|RuntimeException $exception) {
+            report($exception);
+            $this->addError(
+                'duplicateResolution',
+                'No duplicate records were removed because a database or linked-record constraint prevented safe deletion. Refresh and review the groups again.',
+            );
+
+            return;
+        }
+
+        if ($result['stale']) {
+            $this->showDuplicateReview = false;
+            $this->reviewedDuplicateSelectionSignature = null;
+            session()->flash('status', 'Duplicate records changed during review. No records were removed; review the current groups again.');
+
+            return;
+        }
+
+        $this->closeDuplicateResolver();
+        $this->resetPage();
+        session()->flash(
+            'status',
+            "{$result['records_removed']} duplicate identity record(s) permanently removed; {$result['records_blocked']} linked duplicate(s) retained. This included {$result['student_records_removed']} student and {$result['employee_records_removed']} employee record(s).",
+        );
+    }
+
+    public function closeDuplicateResolver(): void
+    {
+        $this->showDuplicateResolver = false;
+        $this->showDuplicateReview = false;
+        $this->duplicateKeepIds = [];
+        $this->reviewedDuplicateSelectionSignature = null;
+        $this->resetValidation();
+    }
+
     public function render(): View
     {
+        $canResolveDuplicates = auth()->user()?->isAdmin() ?? false;
+
         return view('livewire.patient-identity-tracker', [
             'identities' => $this->identityQuery()->paginate(10),
             'yearLevels' => User::STUDENT_YEAR_LEVELS,
+            'canResolveDuplicates' => $canResolveDuplicates,
+            'duplicateGroups' => $canResolveDuplicates && $this->showDuplicateResolver
+                ? $this->findDuplicateGroups()
+                : [],
         ]);
+    }
+
+    /**
+     * @return array<string, array{
+     *     type: string,
+     *     label: string,
+     *     identifier: string,
+     *     records: Collection<int, Identity>,
+     *     record_ids: list<int>
+     * }>
+     */
+    private function findDuplicateGroups(): array
+    {
+        $definitions = [
+            'student' => ['column' => 'school_id', 'label' => 'Student Number'],
+            'employee' => ['column' => 'employee_id', 'label' => 'Employee Number'],
+        ];
+        $groups = [];
+
+        foreach ($definitions as $identityType => $definition) {
+            $identifierColumn = $definition['column'];
+            $duplicateIdentifiers = Identity::query()
+                ->where('identity_type', $identityType)
+                ->whereNotNull($identifierColumn)
+                ->whereRaw("TRIM({$identifierColumn}) <> ''")
+                ->selectRaw("UPPER(TRIM({$identifierColumn}))")
+                ->groupByRaw("UPPER(TRIM({$identifierColumn}))")
+                ->havingRaw('COUNT(*) > 1');
+            $records = Identity::query()
+                ->where('identity_type', $identityType)
+                ->whereNotNull($identifierColumn)
+                ->whereRaw("TRIM({$identifierColumn}) <> ''")
+                ->whereIn(DB::raw("UPPER(TRIM({$identifierColumn}))"), $duplicateIdentifiers)
+                ->with(['patient:id,patient_number'])
+                ->withCount(['requirements', 'requirementHistories'])
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->orderBy('id')
+                ->get([
+                    'id',
+                    'identity_type',
+                    'school_id',
+                    'employee_id',
+                    'first_name',
+                    'middle_name',
+                    'last_name',
+                    'date_of_birth',
+                    'program',
+                    'year_level',
+                    'department',
+                    'position',
+                    'patient_id',
+                ]);
+
+            foreach ($records->groupBy(
+                fn (Identity $identity): string => mb_strtoupper(trim((string) $identity->{$identifierColumn})),
+            ) as $normalizedIdentifier => $identityRecords) {
+                if ($identityRecords->count() < 2) {
+                    continue;
+                }
+
+                foreach ($identityRecords as $identity) {
+                    $warnings = [];
+
+                    if ($identity->patient_id !== null) {
+                        $patientNumber = $identity->patient?->patient_number;
+                        $warnings[] = $patientNumber === null
+                            ? 'Linked to a patient record; clinical and operational history must remain attached.'
+                            : "Linked to patient {$patientNumber}; clinical and operational history must remain attached.";
+                    }
+
+                    if ($identity->requirements_count > 0 || $identity->requirement_histories_count > 0) {
+                        $warnings[] = 'Has student requirement records or history.';
+                    }
+
+                    $identity->setAttribute('duplicate_protection_warnings', $warnings);
+                }
+
+                $groupKey = $identityType.'-'.hash('sha256', $normalizedIdentifier);
+                $groups[$groupKey] = [
+                    'type' => $identityType,
+                    'label' => $definition['label'],
+                    'identifier' => $normalizedIdentifier,
+                    'records' => $identityRecords,
+                    'record_ids' => array_map('intval', $identityRecords->modelKeys()),
+                ];
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @param  array<string, array{type: string, label: string, identifier: string, records: Collection<int, Identity>, record_ids: list<int>}>  $groups
+     * @return array<string, int>|null
+     */
+    private function selectedDuplicateKeepIds(array $groups): ?array
+    {
+        $validated = $this->validate([
+            'duplicateKeepIds' => ['required', 'array'],
+            'duplicateKeepIds.*' => ['required', 'integer', 'distinct', 'min:1'],
+        ]);
+        $selectedKeepIds = $validated['duplicateKeepIds'];
+
+        if (array_diff_key($groups, $selectedKeepIds) !== []
+            || array_diff_key($selectedKeepIds, $groups) !== []) {
+            $this->addError('duplicateKeepIds', 'Select exactly one record to keep in every duplicate group.');
+
+            return null;
+        }
+
+        $keepIds = [];
+        foreach ($groups as $groupKey => $group) {
+            $keepId = (int) $selectedKeepIds[$groupKey];
+
+            if (! in_array($keepId, $group['record_ids'], true)) {
+                $this->addError("duplicateKeepIds.{$groupKey}", 'Select a record from this duplicate group to keep.');
+
+                return null;
+            }
+
+            $keepIds[$groupKey] = $keepId;
+        }
+
+        return $keepIds;
+    }
+
+    /**
+     * @param  array<string, array{type: string, label: string, identifier: string, records: Collection<int, Identity>, record_ids: list<int>}>  $groups
+     * @param  array<string, int>  $keepIds
+     */
+    private function duplicateSelectionSignature(array $groups, array $keepIds): string
+    {
+        $selection = [];
+
+        foreach ($groups as $groupKey => $group) {
+            $recordIds = $group['record_ids'];
+            sort($recordIds, SORT_NUMERIC);
+            $selection[$groupKey] = [
+                'record_ids' => $recordIds,
+                'keep_id' => $keepIds[$groupKey],
+            ];
+        }
+
+        ksort($selection);
+
+        return hash('sha256', json_encode($selection, JSON_THROW_ON_ERROR));
+    }
+
+    private function hasProtectedRecords(Identity $identity): bool
+    {
+        return $identity->patient_id !== null
+            || $identity->requirements_count > 0
+            || $identity->requirement_histories_count > 0;
+    }
+
+    private function authorizeDuplicateManagement(): User
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user instanceof User && $user->hasWorkspaceAccess() && $user->isAdmin(),
+            403,
+        );
+
+        return $user;
     }
 
     private function identityQuery(): Builder

@@ -1,0 +1,27 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075e54","primaryTextColor":"#f8fafc","primaryBorderColor":"#5eead4","lineColor":"#5eead4","fontFamily":"Arial, sans-serif","fontSize":"17px"}}}%%
+flowchart TD
+    START([START: registered queue entry]):::start --> CALL[Clinic Staff calls next patient]:::verified
+    CALL --> ASSIGNED[Assigned Physician/Dentist opens<br/>their own assigned appointment]:::verified
+    ASSIGNED --> SOAP[Enter required SOAP:<br/>Subjective, Objective,<br/>Assessment, Plan]:::verified
+    SOAP --> VALID{Valid note, assigned provider,<br/>appointment not cancelled<br/>or already completed?}:::decision
+    VALID -->|No| ERROR[Reject save; show validation/<br/>authorization error]:::verified
+    ERROR --> SOAP
+    VALID -->|Yes| SAVE[Create medical record linked<br/>to patient/appointment;<br/>mark appointment complete]:::verified
+    SAVE --> FOLLOWUP{Prescription or laboratory<br/>workflow needed?}:::decision
+    FOLLOWUP -->|Prescription| RX[Prescription records page;<br/>Clinic Staff/Admin route]:::partial
+    FOLLOWUP -->|Laboratory| LAB[Laboratory UI route is not registered;<br/>workflow unavailable]:::restricted
+    FOLLOWUP -->|Neither| CHART[Review completed visit<br/>in patient chart/history]:::verified
+    RX --> CHART
+    LAB --> CHART
+    CHART --> STATUS[Clinic Staff/Admin can review<br/>completed visit and status]:::verified
+    STATUS --> END([END: visit recorded]):::finish
+    DUTY[Provider duty changes preserve existing bookings<br/>and flag affected future appointments for staff review;<br/>no silent deletion or reassignment.]:::partial
+    STATUS -.-> DUTY
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef finish fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

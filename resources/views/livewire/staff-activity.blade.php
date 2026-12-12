@@ -59,7 +59,7 @@
                     <h2 class="font-semibold text-slate-900">Audited workflow activity</h2>
                     <p class="mt-1 text-sm text-slate-500">{{ $events->total() }} matching event(s)</p>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="table-scroll" role="region" aria-label="Scrollable staff activity table" tabindex="0">
                     <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>

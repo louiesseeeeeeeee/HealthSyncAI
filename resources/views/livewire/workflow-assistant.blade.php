@@ -69,6 +69,17 @@
                                             Open {{ $destinations[$message['destination_route']]['label'] }} <span aria-hidden="true">→</span>
                                         </a>
                                     @endif
+                                    @if (($message['navigation_routes'] ?? []) !== [])
+                                        <ul class="workflow-assistant-appointments" aria-label="Workspace navigation links">
+                                            @foreach ($message['navigation_routes'] ?? [] as $navigationRoute)
+                                                @if (isset($destinations[$navigationRoute]))
+                                                    <li wire:key="assistant-navigation-{{ $loop->parent->index }}-{{ $loop->index }}">
+                                                        <a href="{{ $destinations[$navigationRoute]['url'] }}">{{ $destinations[$navigationRoute]['label'] }}</a>
+                                                    </li>
+                                                @endif
+                                            @endforeach
+                                        </ul>
+                                    @endif
                                 </div>
                             </div>
                         </article>
@@ -92,7 +103,7 @@
                 <p class="workflow-assistant-error" role="alert">{{ $message }}</p>
             @enderror
 
-            <p class="workflow-assistant-note">Workflow guidance only; this assistant does not provide medical advice.</p>
+            <p class="workflow-assistant-note">Navigation guidance only; this assistant does not provide medical advice.</p>
         </section>
     @endif
 

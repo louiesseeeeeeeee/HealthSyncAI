@@ -5,6 +5,10 @@
         @include('livewire.partials.workspace-topbar', ['section' => 'Super Admin / System overview'])
 
         <div class="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+            @if (session('status'))
+                <p class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{{ session('status') }}</p>
+            @endif
+
             <header>
                 <p class="text-sm font-semibold uppercase tracking-wide text-blue-700">SYSTEM OVERSIGHT</p>
                 <h1 class="mt-1 text-3xl font-semibold tracking-tight text-slate-900">Super Admin dashboard</h1>

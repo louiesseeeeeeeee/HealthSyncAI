@@ -184,7 +184,7 @@
                         </div>
                     </div>
                     <p class="mt-6 text-sm text-slate-600">This overview shows aggregate clinic activity only. Patient records and queue details remain restricted to authorized clinic staff.</p>
-                    <div class="mt-6 flex gap-2 border-b border-slate-200" role="tablist" aria-label="Administrator overview">
+                    <div class="admin-overview-tabs mt-6 flex gap-2 border-b border-slate-200" role="tablist" aria-label="Administrator overview">
                         <button type="button" role="tab" :aria-selected="adminTab === 'summary'" @click="adminTab = 'summary'" class="border-b-2 px-3 py-2 text-sm font-semibold" :class="adminTab === 'summary' ? 'border-blue-700 text-blue-800' : 'border-transparent text-slate-500'">Summary</button>
                         <button type="button" role="tab" :aria-selected="adminTab === 'activity'" @click="adminTab = 'activity'" class="border-b-2 px-3 py-2 text-sm font-semibold" :class="adminTab === 'activity' ? 'border-blue-700 text-blue-800' : 'border-transparent text-slate-500'">Recent activity</button>
                     </div>
@@ -214,13 +214,6 @@
                         </div>
                         <a href="{{ route('activity') }}" class="mt-4 inline-block text-sm font-semibold text-blue-700">View and export activity →</a>
                     </div>
-                </section>
-            @elseif (auth()->user()->isStudent())
-                <section class="rounded-3xl border border-cyan-100 bg-white p-6 shadow-sm sm:p-8">
-                    <p class="text-sm font-semibold text-cyan-800">STUDENT PRACTICE</p>
-                    <h2 class="mt-2 text-2xl font-semibold text-slate-900">Welcome, {{ auth()->user()->first_name ?: auth()->user()->name }}</h2>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Practice allied-health workflows using fictional cases only. This workspace has no access to real clinic patients, appointments, prescriptions, or queues.</p>
-                    <a href="{{ route('student.practice') }}" class="mt-6 inline-flex rounded-lg bg-[#192f52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#29456c]">Open practice cases</a>
                 </section>
             @endif
 

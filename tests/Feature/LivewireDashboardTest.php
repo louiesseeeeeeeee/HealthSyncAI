@@ -230,9 +230,9 @@ it('shows administrators aggregate student, employee, and queue summaries with r
             && $stats['Active queue entries'] === 1);
 });
 
-it('shows students only their separate fictional practice workspace', function () {
+it('keeps student profiles but sends student accounts away from internal workspaces', function () {
     $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
-    StudentProfile::query()->create([
+    $profile = StudentProfile::query()->create([
         'user_id' => $student->id,
         'school_id' => 'QC-2026-003',
         'first_name' => $student->first_name,
@@ -242,9 +242,12 @@ it('shows students only their separate fictional practice workspace', function (
 
     $this->actingAs($student)
         ->get(route('dashboard'))
-        ->assertOk()
-        ->assertSee('STUDENT PRACTICE')
-        ->assertSee(route('student.practice'))
-        ->assertDontSee(route('patients'))
-        ->assertDontSee(route('appointments'));
+        ->assertRedirect(route('patient-check-in'))
+        ->assertSessionHas('status', 'Student accounts do not have an internal workspace. The public patient check-in form remains available without signing in.');
+
+    $this->actingAs($student)
+        ->get('/practice')
+        ->assertNotFound();
+
+    expect($profile->fresh()->school_id)->toBe('QC-2026-003');
 });

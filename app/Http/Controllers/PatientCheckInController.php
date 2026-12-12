@@ -28,6 +28,7 @@ class PatientCheckInController extends Controller
     private const SYMPTOM_INTAKE_FIELDS = [
         'symptom_main_complaint',
         'symptom_symptoms',
+        'symptom_started_when',
         'symptom_duration_days',
         'symptom_severity',
         'symptom_frequency',
@@ -37,6 +38,7 @@ class PatientCheckInController extends Controller
     private const REQUIRED_SYMPTOM_INTAKE_FIELDS = [
         'symptom_main_complaint',
         'symptom_symptoms',
+        'symptom_started_when',
         'symptom_duration_days',
         'symptom_severity',
         'symptom_frequency',
@@ -151,6 +153,7 @@ class PatientCheckInController extends Controller
             'reason_for_visit' => ['nullable', 'string', 'max:2000'],
             'symptom_main_complaint' => ['nullable', 'string', 'max:500'],
             'symptom_symptoms' => ['nullable', 'string', 'max:1000'],
+            'symptom_started_when' => ['nullable', 'string', 'max:200'],
             'symptom_duration_days' => ['nullable', 'integer', 'min:0', 'max:3650'],
             'symptom_severity' => ['nullable', 'integer', 'min:0', 'max:10'],
             'symptom_frequency' => ['nullable', 'string', 'max:200'],
@@ -351,6 +354,7 @@ class PatientCheckInController extends Controller
         return [
             'main_complaint' => $validated['symptom_main_complaint'],
             'symptoms' => $validated['symptom_symptoms'],
+            'started_when' => $validated['symptom_started_when'],
             'duration_days' => (int) $validated['symptom_duration_days'],
             'severity' => (int) $validated['symptom_severity'],
             'frequency' => $validated['symptom_frequency'],

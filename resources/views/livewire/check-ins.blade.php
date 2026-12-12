@@ -56,7 +56,7 @@
         @endif
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>{{ match ($statusFilter) { 'queue' => 'Live queue', 'scheduled' => 'Scheduled appointments', 'cancelled' => 'Cancelled appointments', default => 'Check-in submissions' } }}</strong><small>{{ $statusFilter === 'scheduled' ? 'Appointments stay scheduled until the patient arrives. Register arrival only after the patient checks in at the clinic.' : ($statusFilter === 'cancelled' ? 'Cancelled appointments remain visible for staff reference.' : 'Review submitted information against the patient’s record before registering in queue.') }}</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
                 <table class="health-table">
                     <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
@@ -119,6 +119,7 @@
                                             @foreach ([
                                                 'Main complaint' => 'main_complaint',
                                                 'Symptoms' => 'symptoms',
+                                                'When it started' => 'started_when',
                                                 'Duration (days)' => 'duration_days',
                                                 'Severity (patient-reported)' => 'severity',
                                                 'Frequency' => 'frequency',

@@ -120,7 +120,7 @@
                 </div>
                 <span class="record-count">{{ $supplies->total() }} supplies</span>
             </div>
-            <div class="overflow-x-auto">
+            <div class="table-scroll" role="region" aria-label="Scrollable medical supplies table" tabindex="0">
                 <table class="w-full min-w-[760px] text-left text-sm">
                     <thead>
                         <tr>

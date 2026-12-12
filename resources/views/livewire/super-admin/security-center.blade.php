@@ -36,7 +36,7 @@
                     <h2 class="font-semibold text-slate-900">Recent security events</h2>
                     <p class="mt-1 text-sm text-slate-500">Latest 100 events. Login identifiers are stored only as keyed fingerprints and are not displayed.</p>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="table-scroll" role="region" aria-label="Scrollable security events table" tabindex="0">
                     <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr><th class="px-5 py-3">Time</th><th class="px-5 py-3">Event</th><th class="px-5 py-3">Actor</th><th class="px-5 py-3">Target</th><th class="px-5 py-3">Details</th></tr>
@@ -59,6 +59,9 @@
                                             {{ $event->metadata['from_role'] }} → {{ $event->metadata['to_role'] }}
                                         @elseif (isset($event->metadata['is_active']))
                                             {{ $event->metadata['is_active'] ? 'Account enabled' : 'Account disabled' }}
+                                        @elseif (isset($event->metadata['records_removed']))
+                                            {{ $event->metadata['records_removed'] }} identities removed;
+                                            {{ $event->metadata['records_blocked'] ?? 0 }} linked duplicates retained
                                         @elseif (isset($event->metadata['source']))
                                             {{ str($event->metadata['source'])->replace('_', ' ')->title() }}
                                         @else

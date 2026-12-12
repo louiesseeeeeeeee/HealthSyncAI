@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Services\GeminiService;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\WorkflowIntentClassifier;
@@ -26,6 +27,7 @@ class WorkflowAssistant extends Component
      *     question: string,
      *     answer: string,
      *     destination_route: ?string,
+     *     navigation_routes: list<string>,
      *     scheduled_appointments: list<array{name: string, time: string, appointment_type: string}>
      * }>
      */
@@ -41,6 +43,7 @@ class WorkflowAssistant extends Component
         $this->authorizeWorkspace();
     }
 
+  
     public function ask(): void
     {
         $this->authorizeWorkspace();
@@ -55,6 +58,7 @@ class WorkflowAssistant extends Component
         $destination = $this->destinationFor($intent);
         $this->scheduledAppointments = [];
 
+        // 1. Keep your exact database lookup for Smart Appointment schedules
         if (auth()->user()->isClinicStaff()
             && $intent === 'appointments_queue'
             && ($scheduleWindow = $this->scheduleWindow($question)) !== null) {
@@ -78,31 +82,60 @@ class WorkflowAssistant extends Component
                 ? "There are no scheduled appointments {$scheduleWindow['date_label']} from {$scheduleWindow['start']->format('g:i A')} to {$scheduleWindow['end']->format('g:i A')}."
                 : "Appointments scheduled {$scheduleWindow['date_label']} from {$scheduleWindow['start']->format('g:i A')} to {$scheduleWindow['end']->format('g:i A')}:";
             $this->destinationRoute = 'appointments';
-            $this->appendConversation($question);
+            $this->appendConversation($question, $intent);
             $this->question = '';
 
             return;
         }
 
+        // 2. Keep strict role-boundary blocks, but use Gemini for open-ended questions
         if ($destination === null) {
-            $this->answer = match (true) {
-                auth()->user()->isAdmin() && in_array($intent, ['check_ins', 'appointments_queue', 'patient_records', 'prescriptions'], true) => 'This clinic workflow is managed by clinic staff. Please contact clinic staff for patient records, appointments, check-ins, or prescriptions.',
-                $intent === 'admin_accounts' => 'System accounts can only be created and managed by a Super Admin. Please contact your Super Admin.',
-                auth()->user()->isAdmin() => 'Try asking about the clinic overview or patient identity tracking.',
-                default => 'Try asking about patient check-in, patient records, appointments and queue, or prescription records.',
+            if (auth()->user()->isAdmin() && in_array($intent, ['check_ins', 'appointments_queue', 'patient_records', 'prescriptions'], true)) {
+                $this->answer = 'This clinic workflow is managed by clinic staff. Please contact clinic staff for patient records, appointments, check-ins, or prescriptions.';
+                $this->destinationRoute = null;
+                $this->appendConversation($question, $intent);
+                $this->question = '';
+
+                return;
+            }
+
+            if ($intent === 'admin_accounts') {
+                $this->answer = 'System accounts can only be created and managed by a Super Admin. Please contact your Super Admin.';
+                $this->destinationRoute = null;
+                $this->appendConversation($question, $intent);
+                $this->question = '';
+
+                return;
+            }
+
+            // Call Gemini AI for general clinic, triage, or workflow questions
+            $roleName = match (true) {
+                auth()->user()->isSuperAdmin() => 'Super Admin',
+                auth()->user()->isAdmin() => 'Clinic Admin',
+                auth()->user()->isPhysician() => 'Physician or Dentist',
+                default => 'Clinic Staff',
             };
+
+            $systemInstruction = "You are HealthSyncAI, an internal clinic workflow and smart appointment assistant. "
+                . "The current user's role is {$roleName}. "
+                . "Help them with clinic workflows, appointment preparation, triage guidance, or system usage. "
+                . "Keep answers concise (2 to 4 sentences) and professional.";
+
+            $this->answer = app(GeminiService::class)->ask($question, $systemInstruction);
             $this->destinationRoute = null;
-            $this->appendConversation($question);
+            $this->appendConversation($question, $intent);
             $this->question = '';
 
             return;
         }
 
+        // 3. Keep exact route navigation matches
         $this->answer = $destination['answer'];
         $this->destinationRoute = $destination['route'];
-        $this->appendConversation($question);
+        $this->appendConversation($question, $intent);
         $this->question = '';
     }
+
 
     public function toggle(): void
     {
@@ -136,18 +169,92 @@ class WorkflowAssistant extends Component
     {
         $user = auth()->user();
 
+        if ($user->isSuperAdmin()) {
+            return match ($intent) {
+                'workspace_navigation' => [
+                    'answer' => 'Your Super Admin Workspace includes System Overview, Accounts & Roles, System Monitoring, and Security Center. Use the links below to open each section.',
+                    'route' => 'super-admin.dashboard',
+                    'label' => 'System overview',
+                ],
+                'clinic_overview' => [
+                    'answer' => 'Open the Super Admin system overview for account and system activity.',
+                    'route' => 'super-admin.dashboard',
+                    'label' => 'System overview',
+                ],
+                'admin_accounts' => [
+                    'answer' => 'Create and manage internal accounts from Accounts & Roles.',
+                    'route' => 'super-admin.accounts',
+                    'label' => 'Accounts & roles',
+                ],
+                'system_monitoring' => [
+                    'answer' => 'Review system activity and service health in System Monitoring.',
+                    'route' => 'super-admin.monitoring',
+                    'label' => 'System monitoring',
+                ],
+                'security_center' => [
+                    'answer' => 'Review account security controls and events in the Security Center.',
+                    'route' => 'super-admin.security',
+                    'label' => 'Security center',
+                ],
+                'profile' => [
+                    'answer' => 'Open your profile from the account section of the workspace.',
+                    'route' => 'profile.show',
+                    'label' => 'My profile',
+                ],
+                default => null,
+            };
+        }
+
+        if ($user->isPhysician()) {
+            return match ($intent) {
+                'workspace_navigation', 'assigned_consultations' => [
+                    'answer' => $intent === 'workspace_navigation'
+                        ? 'Your Physician/Dentist Workspace is centered on Assigned Consultations. Profile controls are at the bottom of the sidebar.'
+                        : 'Open Assigned Consultations to review your patient visits.',
+                    'route' => 'physician.consultations',
+                    'label' => 'Assigned consultations',
+                ],
+                'profile' => [
+                    'answer' => 'Open your profile from the account section of the workspace.',
+                    'route' => 'profile.show',
+                    'label' => 'My profile',
+                ],
+                default => null,
+            };
+        }
+
         if ($user->isAdmin()) {
             return match ($intent) {
+                'workspace_navigation' => [
+                    'answer' => 'Your Admin Workspace includes Clinic Overview and Student & Employee Identities. Patient clinical workflows remain restricted to authorized clinic staff.',
+                    'route' => 'dashboard',
+                    'label' => 'Clinic overview',
+                ],
                 'clinic_overview' => [
                     'answer' => 'The Clinic overview shows aggregate activity and account shortcuts.',
                     'route' => 'dashboard',
                     'label' => 'Clinic overview',
+                ],
+                'identity_management' => [
+                    'answer' => 'Review student and employee identity records in Student & Employee Identities.',
+                    'route' => 'patient-identities',
+                    'label' => 'Student & employee identities',
+                ],
+                'profile' => [
+                    'answer' => 'Open your profile from the account section of the workspace.',
+                    'route' => 'profile.show',
+                    'label' => 'My profile',
                 ],
                 default => null,
             };
         }
 
         return match ($intent) {
+            'workspace_navigation' => [
+                'answer' => 'Your Clinic Staff Workspace groups Patient Check-in, Appointments & Queue, Patient Records, Prescription Records, Identity tracking, and Staff Activity.',
+                'route' => 'dashboard',
+                'label' => 'Clinic overview',
+            ],
             'check_ins' => [
                 'answer' => 'Review submitted patient details before registering a patient in the queue.',
                 'route' => 'check-ins.index',
@@ -172,6 +279,16 @@ class WorkflowAssistant extends Component
                 'answer' => 'The clinic overview shows check-ins, queue activity, and workflow shortcuts.',
                 'route' => 'dashboard',
                 'label' => 'Clinic overview',
+            ],
+            'identity_management' => [
+                'answer' => 'Review student and employee identity records in Student & Employee Identities.',
+                'route' => 'patient-identities',
+                'label' => 'Student & employee identities',
+            ],
+            'profile' => [
+                'answer' => 'Open your profile from the account section of the workspace.',
+                'route' => 'profile.show',
+                'label' => 'My profile',
             ],
             default => null,
         };
@@ -222,17 +339,33 @@ class WorkflowAssistant extends Component
         abort_unless(
             $user instanceof User
                 && $user->hasWorkspaceAccess()
-                && ($user->isClinicStaff() || $user->isAdmin()),
+                && ($user->isClinicStaff() || $user->isAdmin() || $user->isSuperAdmin() || $user->isPhysician()),
             403,
         );
     }
 
-    private function appendConversation(string $question): void
+    /**
+     * @return list<string>
+     */
+    private function navigationRoutesFor(User $user): array
+    {
+        return match (true) {
+            $user->isSuperAdmin() => ['super-admin.dashboard', 'super-admin.accounts', 'super-admin.monitoring', 'super-admin.security', 'profile.show'],
+            $user->isPhysician() => ['physician.consultations', 'profile.show'],
+            $user->isAdmin() => ['dashboard', 'patient-identities', 'profile.show'],
+            default => ['dashboard', 'check-ins.index', 'appointments', 'patients', 'prescriptions', 'patient-identities', 'activity', 'profile.show'],
+        };
+    }
+
+    private function appendConversation(string $question, ?string $intent): void
     {
         $this->conversation[] = [
             'question' => $question,
             'answer' => $this->answer,
             'destination_route' => $this->destinationRoute,
+            'navigation_routes' => $intent === 'workspace_navigation'
+                ? $this->navigationRoutesFor(auth()->user())
+                : [],
             'scheduled_appointments' => $this->scheduledAppointments,
         ];
         $this->conversation = array_slice($this->conversation, -10);
@@ -242,30 +375,61 @@ class WorkflowAssistant extends Component
     {
         $this->authorizeWorkspace();
 
-        $destinations = auth()->user()->isAdmin()
-            ? [
+        $user = auth()->user();
+        $destinations = match (true) {
+            $user->isSuperAdmin() => [
+                'super-admin.dashboard' => ['url' => route('super-admin.dashboard'), 'label' => 'System overview'],
+                'super-admin.accounts' => ['url' => route('super-admin.accounts'), 'label' => 'Accounts & roles'],
+                'super-admin.monitoring' => ['url' => route('super-admin.monitoring'), 'label' => 'System monitoring'],
+                'super-admin.security' => ['url' => route('super-admin.security'), 'label' => 'Security center'],
+                'profile.show' => ['url' => route('profile.show'), 'label' => 'My profile'],
+            ],
+            $user->isPhysician() => [
+                'physician.consultations' => ['url' => route('physician.consultations'), 'label' => 'Assigned consultations'],
+                'profile.show' => ['url' => route('profile.show'), 'label' => 'My profile'],
+            ],
+            $user->isAdmin() => [
                 'dashboard' => ['url' => route('dashboard'), 'label' => 'Clinic overview'],
-            ]
-            : [
+                'patient-identities' => ['url' => route('patient-identities'), 'label' => 'Student & employee identities'],
+                'profile.show' => ['url' => route('profile.show'), 'label' => 'My profile'],
+            ],
+            default => [
                 'check-ins.index' => ['url' => route('check-ins.index'), 'label' => 'Patient check-in'],
                 'appointments' => ['url' => route('appointments'), 'label' => 'Appointments and queue'],
                 'prescriptions' => ['url' => route('prescriptions'), 'label' => 'Prescription records'],
                 'patients' => ['url' => route('patients'), 'label' => 'Patient records'],
                 'dashboard' => ['url' => route('dashboard'), 'label' => 'Clinic overview'],
-            ];
+                'patient-identities' => ['url' => route('patient-identities'), 'label' => 'Student & employee identities'],
+                'activity' => ['url' => route('activity'), 'label' => 'Staff activity'],
+                'profile.show' => ['url' => route('profile.show'), 'label' => 'My profile'],
+            ],
+        };
 
-        $suggestions = auth()->user()->isAdmin()
-            ? [
+        $suggestions = match (true) {
+            $user->isSuperAdmin() => [
+                ['icon' => '▦', 'title' => 'System overview', 'detail' => 'Open your Super Admin workspace', 'question' => 'How do I navigate my workspace?'],
+                ['icon' => '▤', 'title' => 'Accounts & roles', 'detail' => 'Create and manage internal accounts', 'question' => 'Where do I manage accounts and roles?'],
+                ['icon' => '▧', 'title' => 'System monitoring', 'detail' => 'Review system activity', 'question' => 'Where is system monitoring?'],
+                ['icon' => '◆', 'title' => 'Security center', 'detail' => 'Review account security', 'question' => 'Where is the security center?'],
+            ],
+            $user->isPhysician() => [
+                ['icon' => '▣', 'title' => 'Assigned consultations', 'detail' => 'Open your clinical work queue', 'question' => 'Where are my assigned consultations?'],
+                ['icon' => '♙', 'title' => 'Workspace navigation', 'detail' => 'See your available sections', 'question' => 'How do I navigate my workspace?'],
+            ],
+            $user->isAdmin() => [
                 ['icon' => '♙', 'title' => 'User accounts', 'detail' => 'Review staff access', 'question' => 'How do I approve an account?'],
                 ['icon' => '▦', 'title' => 'Clinic overview', 'detail' => 'View clinic activity', 'question' => 'Where is the clinic overview?'],
-            ]
-            : [
+                ['icon' => '♙', 'title' => 'Student & employee identities', 'detail' => 'Review identity records', 'question' => 'Where can I manage student and employee identities?'],
+            ],
+            default => [
                 ['icon' => '↪', 'title' => 'Patient check-in', 'detail' => 'Review and register check-ins', 'question' => 'Where do I review patient check-ins?'],
                 ['icon' => '♙', 'title' => 'Patient records', 'detail' => 'Find and update records', 'question' => 'Where can I search patient records?'],
                 ['icon' => '▣', 'title' => 'Appointments & queue', 'detail' => 'Schedule and monitor visits', 'question' => 'Where do I find appointments and queue?'],
                 ['icon' => 'Rx', 'title' => 'Prescription records', 'detail' => 'Open patient prescriptions', 'question' => 'Where can I find prescriptions?'],
                 ['icon' => '◷', 'title' => 'Today’s appointments', 'detail' => 'Check a time window', 'question' => 'Who is scheduled between 12 PM and 1 PM today?'],
-            ];
+                ['icon' => '♙', 'title' => 'Workspace navigation', 'detail' => 'See your available sections', 'question' => 'How do I navigate my workspace?'],
+            ],
+        };
 
         return view('livewire.workflow-assistant', [
             'destinations' => $destinations,

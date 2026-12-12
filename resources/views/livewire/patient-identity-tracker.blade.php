@@ -11,6 +11,9 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('patient-identities.import') }}" class="small-outline-button">Import student CSV / XLSX</a>
+                @if ($canResolveDuplicates)
+                    <button type="button" wire:click="openDuplicateResolver" class="small-outline-button">Resolve duplicates</button>
+                @endif
                 <button type="button" wire:click="openForm" class="primary-button">+ Add identity</button>
             </div>
         </div>
@@ -22,6 +25,97 @@
         <p class="clinical-notice" role="note">
             Identifiers are stored as text so leading zeroes are preserved. This tracker does not verify IDs against school or HR records; staff must verify them before linking. Patient links use exact identifiers only, never names.
         </p>
+
+        @if ($showDuplicateResolver)
+            <section class="directory-panel space-y-4" aria-labelledby="duplicate-resolver-heading">
+                <div class="panel-heading">
+                    <div>
+                        <strong id="duplicate-resolver-heading">Resolve possible duplicate identities</strong>
+                        <small>Student numbers and employee numbers are matched separately after trimming spaces and ignoring letter case. No records are merged automatically.</small>
+                    </div>
+                    <button type="button" wire:click="closeDuplicateResolver" class="small-outline-button">Close</button>
+                </div>
+
+                @error('duplicateKeepIds') <p class="clinical-error" role="alert">{{ $message }}</p> @enderror
+                @error('duplicateResolution') <p class="clinical-error" role="alert">{{ $message }}</p> @enderror
+
+                @forelse ($duplicateGroups as $groupKey => $group)
+                    <article wire:key="duplicate-group-{{ $groupKey }}" class="rounded-xl border border-slate-200 p-4">
+                        <div class="mb-3">
+                            <h3 class="font-semibold text-slate-900">{{ $group['label'] }}: {{ $group['identifier'] }}</h3>
+                            <p class="text-sm text-slate-600">{{ str($group['type'])->title() }} duplicate group · {{ count($group['record_ids']) }} records</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            @foreach ($group['records'] as $identity)
+                                <label
+                                    wire:key="duplicate-identity-{{ $identity->id }}"
+                                    class="block cursor-pointer rounded-lg border border-slate-200 p-3 {{ $duplicateKeepIds[$groupKey] === (string) $identity->id ? 'border-blue-600 bg-blue-50' : 'border-slate-200' }}"
+                                >
+                                    <span class="flex items-start gap-3">
+                                        <input
+                                            type="radio"
+                                            name="duplicate-keep-{{ $groupKey }}"
+                                            value="{{ $identity->id }}"
+                                            wire:model.live="duplicateKeepIds.{{ $groupKey }}"
+                                            class="mt-1"
+                                            @disabled($showDuplicateReview)
+                                        >
+                                        <span class="min-w-0">
+                                            <span class="block font-semibold text-slate-900">{{ $identity->last_name }}, {{ $identity->first_name }} {{ $identity->middle_name }}</span>
+                                            <span class="mt-1 block text-sm text-slate-600">
+                                                @if ($identity->identity_type === 'student')
+                                                    {{ $identity->program ?: 'Program not recorded' }} · {{ $identity->year_level ?: 'Year level not recorded' }}
+                                                @else
+                                                    {{ $identity->department ?: 'Department not recorded' }} · {{ $identity->position ?: 'Position not recorded' }}
+                                                @endif
+                                            </span>
+                                            <span class="block text-sm text-slate-600">DOB: {{ $identity->date_of_birth?->format('M d, Y') ?: 'Not recorded' }}</span>
+                                            @if ($identity->patient_id !== null)
+                                                <span class="mt-1 block text-sm font-medium text-amber-800">Patient link: {{ $identity->patient?->patient_number ?: 'linked patient record' }}</span>
+                                            @else
+                                                <span class="mt-1 block text-sm text-slate-600">No patient record linked</span>
+                                            @endif
+                                            @foreach ($identity->duplicate_protection_warnings as $warning)
+                                                <span class="mt-1 block text-sm font-medium text-rose-700">{{ $warning }}</span>
+                                            @endforeach
+                                            @if ($duplicateKeepIds[$groupKey] === (string) $identity->id)
+                                                <span class="mt-2 inline-flex rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800">Record to keep</span>
+                                            @endif
+                                        </span>
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        @error("duplicateKeepIds.$groupKey") <p class="clinical-error mt-2" role="alert">{{ $message }}</p> @enderror
+                        @if ($showDuplicateReview)
+                            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                                Review: keep identity #{{ $duplicateKeepIds[$groupKey] }}. Other unlinked identities in this group will be permanently deleted. Linked records will be retained and reported.
+                            </p>
+                        @endif
+                    </article>
+                @empty
+                    <p class="clinical-notice" role="status">No possible duplicate student or employee identifiers remain.</p>
+                @endforelse
+
+                @if ($duplicateGroups !== [])
+                    <div class="flex flex-wrap gap-2">
+                        @if (! $showDuplicateReview)
+                            <button type="button" wire:click="reviewDuplicateResolution" class="primary-button">Review selection</button>
+                        @else
+                            <button
+                                type="button"
+                                wire:click="resolveDuplicates"
+                                wire:confirm="Permanently delete only eligible unlinked duplicate identity records? Linked identities and all clinical records will be preserved."
+                                class="small-outline-button destructive-action"
+                            >Confirm deletion</button>
+                            <button type="button" wire:click="$set('showDuplicateReview', false)" class="small-outline-button">Change selection</button>
+                        @endif
+                    </div>
+                @endif
+            </section>
+        @endif
 
         @if ($showForm)
             <section class="directory-panel clinical-form-panel">
@@ -131,7 +225,7 @@
                 <span class="record-count">{{ $identities->total() }} identities</span>
             </div>
 
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Scrollable student and employee identities table" tabindex="0">
                 <table class="health-table">
                     <thead>
                         <tr>

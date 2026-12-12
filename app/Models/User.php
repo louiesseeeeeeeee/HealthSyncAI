@@ -30,13 +30,16 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public const ROLE_PHYSICIAN = 'physician';
 
+    public const ROLE_DENTIST = 'dentist';
+
     public const ROLE_DISABLED = 'disabled';
 
     public const CREATABLE_ROLES = [
+        self::ROLE_SUPER_ADMIN,
         self::ROLE_ADMIN,
-        self::ROLE_CLINIC_STAFF,
         self::ROLE_PHYSICIAN,
-        self::ROLE_STUDENT,
+        self::ROLE_DENTIST,
+        self::ROLE_CLINIC_STAFF,
     ];
 
     public const STUDENT_YEAR_LEVELS = [
@@ -154,7 +157,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public function isPhysician(): bool
     {
-        return $this->role === self::ROLE_PHYSICIAN;
+        return in_array($this->role, [self::ROLE_PHYSICIAN, self::ROLE_DENTIST], true);
     }
 
     public function hasWorkspaceAccess(): bool
@@ -170,6 +173,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
             self::ROLE_STUDENT => 'Student',
             self::ROLE_SUPER_ADMIN => 'Super Admin',
             self::ROLE_PHYSICIAN => 'Physician',
+            self::ROLE_DENTIST => 'Dentist',
             self::ROLE_DISABLED => 'Deactivated',
             default => 'Unassigned',
         };
@@ -187,7 +191,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
 
     public function sendPasswordResetNotification($token): void
     {
-        if (! $this->isClinicStaff() && ! $this->isAdmin() && ! $this->isStudent() && ! $this->isSuperAdmin()) {
+        if (! $this->isClinicStaff() && ! $this->isAdmin() && ! $this->isStudent() && ! $this->isSuperAdmin() && ! $this->isPhysician()) {
             return;
         }
 

@@ -86,6 +86,87 @@ it('does not assign an appointment to a clinic provider without an active schedu
     $this->assertDatabaseCount('appointments', 0);
 });
 
+it('lets clinic staff activate configured provider hours and publishes those real slots', function () {
+    $this->travelTo(new DateTimeImmutable('2026-12-13T23:00:00+00:00'));
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $physician = User::factory()->create([
+        'name' => 'Dr. Scheduled Provider',
+        'role' => User::ROLE_PHYSICIAN,
+    ]);
+
+    expect(app(AppointmentAvailability::class)->availableSlots('2026-12-14'))->toBeEmpty();
+
+    $component = Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('selectedDate', '2026-12-14')
+        ->set('scheduleProviderUserId', $physician->id)
+        ->call('activateSchedule')
+        ->assertSet('showProviderScheduleForm', true)
+        ->assertHasNoErrors();
+
+    $clinicProvider = ClinicProvider::query()->where('user_id', $physician->id)->firstOrFail();
+    expect($clinicProvider->name)->toBe($physician->name)
+        ->and($clinicProvider->provider_type)->toBe(User::ROLE_PHYSICIAN);
+
+    $component
+        ->set('scheduleStartTime', '17:00')
+        ->set('scheduleEndTime', '18:00')
+        ->call('saveProviderSchedule')
+        ->assertHasNoErrors()
+        ->assertSee('Provider availability was activated');
+
+    $schedule = ProviderSchedule::query()->where('clinic_provider_id', $clinicProvider->id)->sole();
+    expect($schedule->availability_status)->toBe('available')
+        ->and($schedule->created_by_user_id)->toBe($staff->id);
+
+    $response = $this->get(route('patient-appointments.availability', ['date' => '2026-12-14']));
+    $response->assertOk();
+    expect(collect($response->json('slots'))->pluck('time')->all())->toBe(['17:00', '17:30']);
+
+    Notification::fake();
+    $this->post(route('patient-check-in.store'), [
+        'visit_type' => 'online_appointment',
+        'requested_date' => '2026-12-14',
+        'requested_time' => '17:00',
+        'first_name' => 'Taylor',
+        'last_name' => 'Patient',
+        'email' => 'taylor@example.com',
+        'consent_given' => '1',
+    ])->assertRedirect();
+    $this->assertDatabaseHas('check_ins', [
+        'email' => 'taylor@example.com',
+        'requested_at' => '2026-12-14 17:00:00',
+        'visit_type' => 'online_appointment',
+        'status' => 'pending',
+    ]);
+
+    $component->call('saveProviderSchedule')
+        ->assertHasErrors('scheduleStartTime');
+    expect(ProviderSchedule::query()->where('clinic_provider_id', $clinicProvider->id)->count())->toBe(1);
+
+    $component->call('toggleProviderSchedule', $schedule->id)
+        ->assertHasNoErrors();
+    expect($schedule->fresh()->availability_status)->toBe('unavailable')
+        ->and($this->get(route('patient-appointments.availability', ['date' => '2026-12-14']))
+            ->assertOk()
+            ->json('slots'))->toBeEmpty();
+
+    $component->call('toggleProviderSchedule', $schedule->id)
+        ->assertHasNoErrors();
+    expect($schedule->fresh()->availability_status)->toBe('available');
+});
+
+it('does not allow a student account to be activated as an appointment provider', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $student = User::factory()->create(['role' => User::ROLE_STUDENT]);
+
+    Livewire::actingAs($staff)->test(Appointments::class)
+        ->set('scheduleProviderUserId', $student->id)
+        ->call('activateSchedule')
+        ->assertHasErrors('scheduleProviderUserId');
+
+    $this->assertDatabaseCount('clinic_providers', 1);
+});
+
 it('uses Manila dates for the public appointment date picker across UTC midnight', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T16:30:00+00:00'));
 
@@ -1165,18 +1246,20 @@ it('marks appointment slots as past according to Manila time', function () {
         ->and($nineAm)->toMatchArray(['past' => false, 'available' => true]);
 });
 
-it('opens a walk-in appointment form from an available staff slot', function () {
+it('creates a walk-in appointment from an available staff slot with its provider assigned', function () {
     $this->travelTo(new DateTimeImmutable('2026-12-06T23:00:00+00:00'));
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
     $patient = Patient::factory()->create();
+    $provider = ClinicProvider::query()->where('name', 'Synthetic scheduled provider')->firstOrFail();
 
     Livewire::actingAs($staff)->test(Appointments::class)
         ->call('scheduleWalkInAt', '2026-12-07 10:00:00')
         ->assertSet('showForm', true)
         ->assertSet('scheduledAt', '2026-12-07T10:00')
         ->assertSet('appointmentType', 'Walk-in Consultation')
+        ->assertSet('clinicProviderId', $provider->id)
+        ->assertSet('provider', $provider->name)
         ->set('patientId', $patient->id)
-        ->set('provider', 'Clinic Staff')
         ->call('saveAppointment')
         ->assertHasNoErrors()
         ->assertSee('was created');
@@ -1184,6 +1267,8 @@ it('opens a walk-in appointment form from an available staff slot', function () 
     $this->assertDatabaseHas('appointments', [
         'patient_id' => $patient->id,
         'scheduled_at' => '2026-12-07 10:00:00',
+        'clinic_provider_id' => $provider->id,
+        'provider' => $provider->name,
         'appointment_type' => 'Walk-in Consultation',
         'status' => 'scheduled',
     ]);

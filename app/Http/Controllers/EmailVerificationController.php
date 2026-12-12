@@ -15,6 +15,15 @@ class EmailVerificationController extends Controller
         if (! $user
             || ! hash_equals((string) $user->getKey(), $id)
             || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            if ($user?->isSuperAdmin()) {
+                return redirect()
+                    ->route('super-admin.dashboard')
+                    ->with(
+                        'status',
+                        'This verification link is invalid, expired, or belongs to another account. Super Admin access does not require email verification; no account changes were made.',
+                    );
+            }
+
             return redirect()
                 ->route('verification.notice')
                 ->with('status', 'This verification link is invalid, expired, or belongs to another account. Request a new verification email.');
@@ -25,7 +34,15 @@ class EmailVerificationController extends Controller
             event(new Verified($user));
         }
 
+        $destination = match (true) {
+            $user->hasWorkspaceAccess() && $user->isSuperAdmin() => route('super-admin.dashboard'),
+            $user->hasWorkspaceAccess() && $user->isPhysician() => route('physician.consultations'),
+            $user->isStudent() => route('patient-check-in'),
+            default => route('dashboard'),
+        };
+
         return redirect()
-            ->to(route('dashboard').'?verified=1');
+            ->to($destination)
+            ->with('status', 'Email Verified Successfully.');
     }
 }

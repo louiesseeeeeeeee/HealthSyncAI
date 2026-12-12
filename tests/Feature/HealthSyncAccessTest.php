@@ -819,11 +819,11 @@ it('preserves legacy prescription fields and status when editing a record', func
         ->intervention->toBe('Updated intervention.');
 });
 
-it('allows approved students into fictional practice cases but blocks clinic records', function () {
+it('denies student accounts all internal workspaces while retaining their identity profile', function () {
     $student = User::factory()->create([
         'role' => User::ROLE_STUDENT,
     ]);
-    StudentProfile::query()->create([
+    $profile = StudentProfile::query()->create([
         'user_id' => $student->id,
         'school_id' => 'QC-2026-002',
         'first_name' => $student->first_name,
@@ -836,17 +836,18 @@ it('allows approved students into fictional practice cases but blocks clinic rec
     ]);
 
     $this->actingAs($student)
-        ->get(route('student.practice'))
-        ->assertOk()
-        ->assertSee('fictional')
-        ->assertSee('Sample Patient A')
-        ->assertDontSee($clinicPatient->full_name);
+        ->get('/practice')
+        ->assertNotFound();
 
-    $this->get(route('patients'))->assertForbidden();
-    $this->get(route('appointments'))->assertForbidden();
-    $this->get(route('prescriptions'))->assertForbidden();
-    $this->get(route('super-admin.accounts'))->assertForbidden();
-    $this->get(route('check-ins.index'))->assertForbidden();
+    $this->actingAs($student)->get(route('patients'))->assertForbidden();
+    $this->actingAs($student)->get(route('appointments'))->assertForbidden();
+    $this->actingAs($student)->get(route('prescriptions'))->assertForbidden();
+    $this->actingAs($student)->get(route('super-admin.accounts'))->assertForbidden();
+    $this->actingAs($student)->get(route('check-ins.index'))->assertForbidden();
+    $this->actingAs($student)->get(route('physician.consultations'))->assertForbidden();
+
+    expect($profile->fresh()->school_id)->toBe('QC-2026-002')
+        ->and($clinicPatient->fresh())->not->toBeNull();
 });
 
 it('keeps deactivated legacy accounts out of all workspaces', function () {

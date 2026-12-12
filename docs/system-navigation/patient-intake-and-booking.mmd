@@ -1,0 +1,38 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075985","primaryTextColor":"#f8fafc","primaryBorderColor":"#7dd3fc","lineColor":"#7dd3fc","fontFamily":"Arial, sans-serif","fontSize":"17px"}}}%%
+flowchart TD
+    START([START]):::start --> ENTRY{QR or public<br/>check-in link?}:::decision
+    ENTRY -->|Either| FORM[Public check-in form;<br/>no account required]:::verified
+    FORM --> ID{Returning or<br/>new patient?}:::decision
+    ID -->|Returning| IDENT[Provide patient number/details;<br/>staff verifies match]:::verified
+    ID -->|New| NEW[Submit basic details,<br/>contact and visit concern]:::verified
+    IDENT --> TYPE{Walk-in or appointment<br/>request?}:::decision
+    NEW --> TYPE
+    TYPE -->|Walk-in| WALKIN[Submit walk-in request;<br/>not auto-queued]:::verified
+    TYPE -->|Appointment| DATE[Choose date and provider]:::partial
+    DATE --> DUTY{Provider On Duty?}:::decision
+    DUTY -->|No| UNAVAILABLE[No new booking;<br/>choose another provider/date]:::partial
+    DUTY -->|Yes| SCHED{Active schedule<br/>and selected time?}:::decision
+    SCHED -->|No| UNAVAILABLE
+    SCHED -->|Yes| LUNCH{Lunch Break<br/>12:00-13:00?}:::decision
+    LUNCH -->|Yes| UNAVAILABLE
+    LUNCH -->|No| CAP{Capacity available?}:::decision
+    CAP -->|No| UNAVAILABLE
+    CAP -->|Yes| SUBMIT[Submit request;<br/>server rechecks availability]:::partial
+    SUBMIT --> VALID{Slot still valid<br/>at submission?}:::decision
+    VALID -->|No| RETRY[Reject with feedback;<br/>choose another slot]:::partial
+    RETRY --> DATE
+    VALID -->|Yes| PENDING[Appointment request pending;<br/>not yet confirmed]:::verified
+    WALKIN --> NEXT([Continue to staff review]):::finish
+    PENDING --> NEXT
+    PRIVATE[Patient status/manage links are signed.<br/>Rescheduling requires an email one-time code;<br/>delivery and full flow not verified.]:::partial
+    PENDING -.-> PRIVATE
+    NOAI[N: Concern fields are patient-reported;<br/>patient-facing symptom AI / medical advice<br/>is not implemented.]:::restricted
+    FORM -.-> NOAI
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef finish fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

@@ -34,6 +34,8 @@ class SecurityCenter extends Component
                     User::ROLE_SUPER_ADMIN,
                     User::ROLE_ADMIN,
                     User::ROLE_CLINIC_STAFF,
+                    User::ROLE_PHYSICIAN,
+                    User::ROLE_DENTIST,
                     User::ROLE_STUDENT,
                 ])
                 ->whereNotNull('two_factor_secret')

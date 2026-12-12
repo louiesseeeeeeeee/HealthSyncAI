@@ -30,6 +30,8 @@ use App\Models\Prescription;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Services\WaitingTimePredictor;
+use App\Services\GeminiService;
+use Illuminate\Http\Request;
 use App\Support\ClinicTime;
 use Illuminate\Support\Facades\Route;
 
@@ -47,6 +49,42 @@ Route::get('/patient-check-in', [PatientCheckInController::class, 'showPublic'])
 Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'])
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
+ Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini) {
+    $data = $request->validate([
+        'action' => ['required', 'in:chat,summarize'],
+        'messages' => ['required', 'array', 'min:1'],
+        'messages.*.speaker' => ['required', 'string'],
+        'messages.*.text' => ['required', 'string', 'max:1000'],
+    ]);
+
+    $transcript = collect($data['messages'])
+        ->map(fn (array $m): string => ($m['speaker'] === 'patient' ? 'Visitor: ' : 'Assistant: ') . $m['text'])
+        ->implode("\n");
+
+    if ($data['action'] === 'chat') {
+        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant. "
+            . "Ask 1 brief follow-up question to understand the visitor's symptoms (what hurts, how long, severity). "
+            . "STRICT RULES: NEVER diagnose any medical condition and NEVER prescribe or recommend any medications, drugs, or dosages. "
+            . "Keep replies concise (2 to 3 sentences).";
+
+        return response()->json([
+            'reply' => $gemini->ask($transcript, $instruction),
+        ]);
+    }
+
+    // Action === 'summarize' (When visitor ends conversation)
+    $summaryInstruction = "You are HealthSyncAI summarizing a visitor's symptom conversation for clinic staff and the visitor. "
+        . "STRICT RULES: NEVER diagnose and NEVER prescribe or recommend any medications. "
+        . "Return a concise summary with:\n"
+        . "• Main Concern & Symptoms:\n"
+        . "• Clinic Visit Recommendation: Clearly state whether they SHOULD visit the clinic (e.g., 'Recommended to visit the clinic for evaluation' or 'Urgent clinic visit recommended') or if it appears mild and does not urgently require a clinic visit.\n"
+        . "• Suggested Provider: Physician or Dentist.";
+
+    return response()->json([
+        'summary' => $gemini->ask($transcript, $summaryInstruction),
+    ]);
+})->middleware('throttle:30,1')->name('patient-check-in.ai-intake');
+
 Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
     ->middleware('throttle:30,1')
     ->name('patient-appointments.availability');
@@ -73,6 +111,13 @@ Route::middleware([
     Route::get('/dashboard', function () {
         $user = request()->user();
         $recentActivity = collect();
+
+        if ($user->isStudent()) {
+            return redirect()->route('patient-check-in')->with(
+                'status',
+                'Student accounts do not have an internal workspace. The public patient check-in form remains available without signing in.',
+            );
+        }
 
         if ($user->hasWorkspaceAccess() && $user->isSuperAdmin()) {
             return redirect()->route('super-admin.dashboard');
@@ -208,10 +253,10 @@ Route::middleware([
     });
 
     Route::get('/physician/consultations', PhysicianConsultations::class)
-        ->middleware('role:physician')
+        ->middleware('role:physician,dentist')
         ->name('physician.consultations');
 
-    Route::middleware(['role:super_admin', 'verified'])
+    Route::middleware('role:super_admin')
         ->prefix('super-admin')
         ->name('super-admin.')
         ->group(function (): void {
@@ -222,7 +267,4 @@ Route::middleware([
             Route::get('/security', SecurityCenter::class)->name('security');
         });
 
-    Route::view('/practice', 'student.practice')
-        ->middleware('role:student')
-        ->name('student.practice');
 });

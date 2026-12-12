@@ -48,6 +48,15 @@ return Application::configure(basePath: dirname(__DIR__))
 
             $message = 'This verification link is invalid, expired, or belongs to another account. Request a new verification email.';
 
+            if ($request->user()?->isSuperAdmin()) {
+                return redirect()
+                    ->route('super-admin.dashboard')
+                    ->with(
+                        'status',
+                        'This verification link is invalid or expired. Super Admin access does not require email verification; no account changes were made.',
+                    );
+            }
+
             if ($request->user() !== null) {
                 return redirect()
                     ->route('verification.notice')

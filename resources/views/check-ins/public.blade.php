@@ -1,5 +1,16 @@
 <x-guest-layout>
-    <main class="min-h-screen bg-slate-50">
+    <main
+        class="min-h-screen bg-slate-50 pb-24"
+        x-data="{
+            showSkipToForm: true,
+            updateSkipButton() {
+                const form = document.getElementById('patient-check-in-form');
+                this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
+            },
+        }"
+        x-init="$nextTick(() => updateSkipButton())"
+        x-on:scroll.window.passive="updateSkipButton()"
+    >
         <header class="border-b border-slate-200 bg-white">
             <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
@@ -10,7 +21,9 @@
             </div>
         </header>
 
-        <div class="mx-auto grid max-w-6xl grid-cols-1 items-start gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:py-12">
+        <div class="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 lg:py-12">
+        @include('check-ins.guided-intake')
+
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Submit your information</h1>
@@ -60,6 +73,7 @@
                 @csrf
                 <input type="hidden" name="symptom_main_complaint">
                 <input type="hidden" name="symptom_symptoms">
+                <input type="hidden" name="symptom_started_when">
                 <input type="hidden" name="symptom_duration_days">
                 <input type="hidden" name="symptom_severity">
                 <input type="hidden" name="symptom_frequency">
@@ -241,123 +255,24 @@
                     <span><strong class="block text-sm">Join the queue</strong><small class="mt-1 block leading-5 text-blue-100">You’ll be queued after your details are verified.</small></span>
                 </li>
             </ol>
-            <section
-                x-data="{
-                    started: false,
-                    completed: false,
-                    step: 0,
-                    answer: '',
-                    messages: [],
-                    answers: {
-                        symptom_main_complaint: '',
-                        symptom_symptoms: '',
-                        symptom_duration_days: '',
-                        symptom_severity: '',
-                        symptom_frequency: '',
-                        symptom_other_concerns: '',
-                    },
-                    questions: [
-                        { field: 'symptom_main_complaint', prompt: 'What is your main health concern?', input: 'textarea', max: 500, required: true },
-                        { field: 'symptom_symptoms', prompt: 'What symptoms are you experiencing?', input: 'textarea', max: 1000, required: true },
-                        { field: 'symptom_duration_days', prompt: 'For how many days have you had these concerns?', input: 'number', min: 0, max: 3650, required: true },
-                        { field: 'symptom_severity', prompt: 'On a scale from 0 to 10, how severe does it feel to you?', input: 'number', min: 0, max: 10, required: true },
-                        { field: 'symptom_frequency', prompt: 'How often does this happen?', input: 'textarea', max: 200, required: true },
-                        { field: 'symptom_other_concerns', prompt: 'Is there anything else you want clinic staff to know?', input: 'textarea', max: 1000, required: false },
-                    ],
-                    start() {
-                        this.started = true;
-                        this.messages = [{ speaker: 'Guided intake', text: this.questions[0].prompt }];
-                    },
-                    next() {
-                        const question = this.questions[this.step];
-                        const response = this.answer.trim();
-                        if (!response && question.required) return;
-                        this.answers[question.field] = response;
-                        if (response) this.messages.push({ speaker: 'You', text: response });
-                        this.step++;
-                        this.answer = '';
-                        if (this.step < this.questions.length) {
-                            this.messages.push({ speaker: 'Guided intake', text: this.questions[this.step].prompt });
-                            return;
-                        }
-                        this.completed = true;
-                        this.messages.push({ speaker: 'Guided intake', text: 'No AI summary was generated. Your original responses will be included with your check-in only if you submit the application.' });
-                        const form = document.getElementById('patient-check-in-form');
-                        Object.entries(this.answers).forEach(([name, value]) => {
-                            form.elements.namedItem(name).value = value;
-                        });
-                    },
-                    restart() {
-                        this.started = false;
-                        this.completed = false;
-                        this.step = 0;
-                        this.answer = '';
-                        this.messages = [];
-                        Object.keys(this.answers).forEach((name) => {
-                            this.answers[name] = '';
-                            document.getElementById('patient-check-in-form').elements.namedItem(name).value = '';
-                        });
-                    },
-                }"
-                class="mt-7 border-t border-white/15 pt-5"
-            >
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-blue-200">Guided symptom intake · Not AI</p>
-                <p class="mt-2 text-xs leading-5 text-blue-100">No external AI provider is configured, so no AI summary is generated. This local intake does not diagnose or prescribe. Your original responses are not saved unless you submit this application. Leaving without submitting does not create a record.</p>
-                <div x-cloak x-show="!started" class="mt-4">
-                    <button type="button" x-on:click="start()" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Start guided intake</button>
-                </div>
-                <div x-cloak x-show="started" class="mt-4 space-y-3">
-                    <div class="max-h-64 space-y-3 overflow-y-auto rounded-xl border border-white/20 bg-white/5 p-3" role="log" aria-live="polite">
-                        <template x-for="(message, index) in messages" :key="index">
-                            <div class="rounded-lg bg-white/10 p-2 text-xs leading-5 text-blue-50">
-                                <p class="font-semibold text-white" x-text="message.speaker"></p>
-                                <p class="whitespace-pre-line break-words" x-text="message.text"></p>
-                            </div>
-                        </template>
-                    </div>
-                    <div x-cloak x-show="!completed" class="space-y-2">
-                        <label class="block text-sm font-medium text-white" x-text="questions[step]?.prompt"></label>
-                        <template x-if="questions[step]?.input === 'number'">
-                            <input
-                                x-model="answer"
-                                type="number"
-                                :min="questions[step].min"
-                                :max="questions[step].max"
-                                required
-                                class="block w-full rounded-xl border-white/20 bg-white/10 text-sm text-white placeholder:text-blue-200 focus:border-cyan-200 focus:ring-cyan-200"
-                            >
-                        </template>
-                        <template x-if="questions[step]?.input === 'textarea'">
-                            <textarea
-                                x-model="answer"
-                                :maxlength="questions[step].max"
-                                rows="2"
-                                class="block w-full rounded-xl border-white/20 bg-white/10 text-sm text-white placeholder:text-blue-200 focus:border-cyan-200 focus:ring-cyan-200"
-                            ></textarea>
-                        </template>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" x-on:click="next()" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Continue</button>
-                            <button x-cloak x-show="questions[step]?.required === false" type="button" x-on:click="next()" class="min-h-10 rounded-xl px-3 py-2 text-xs font-semibold text-blue-100 hover:bg-white/10">Skip</button>
-                        </div>
-                    </div>
-                    <div x-cloak x-show="completed" class="space-y-3">
-                        <div class="rounded-xl border border-white/20 bg-white/10 p-3 text-xs leading-5 text-blue-50">
-                            <p class="font-semibold text-white">No AI summary was generated</p>
-                            <p class="mt-2">Your original responses above will be attached to your check-in for authorized clinic staff if you submit the application. No summary will be fabricated.</p>
-                        </div>
-                        <p class="text-xs leading-5 text-blue-100">For a life-threatening emergency or immediate danger, seek emergency medical attention now. Do not wait for an appointment or a reply. For non-emergency concerns, submit this form for clinic review or request an appointment.</p>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" x-on:click="document.getElementById('patient-check-in-form').scrollIntoView({ behavior: 'smooth' })" class="min-h-10 rounded-xl border border-white/30 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10">Continue to check-in form</button>
-                            <button type="button" x-on:click="restart()" class="min-h-10 rounded-xl px-3 py-2 text-xs font-semibold text-blue-100 hover:bg-white/10">Clear intake</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
             <div class="mt-7 border-t border-white/15 pt-5 text-xs leading-5 text-blue-100">
                 <p>For urgent medical concerns, please speak to clinic staff directly.</p>
                 <p class="mt-4 text-blue-200">Your information is visible only to authorized clinic personnel.</p>
             </div>
         </aside>
         </div>
+
+        <button
+            x-cloak
+            x-show="showSkipToForm"
+            type="button"
+            x-on:click="document.getElementById('patient-check-in-form').scrollIntoView({ behavior: 'smooth', block: 'start' })"
+            aria-label="Skip assistant — Go to check-in form"
+            aria-controls="patient-check-in-form"
+            class="fixed bottom-4 right-4 z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white p-0 text-sm font-semibold text-[#192f52] shadow-lg shadow-slate-900/15 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-auto sm:w-auto sm:px-4 sm:py-3"
+        >
+            <span aria-hidden="true" class="text-lg leading-none">↓</span>
+            <span class="sr-only sm:not-sr-only">Skip assistant — Go to check-in form</span>
+        </button>
     </main>
 </x-guest-layout>

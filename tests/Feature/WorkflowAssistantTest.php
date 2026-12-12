@@ -157,3 +157,67 @@ it('directs staff account-approval questions to administrators', function () {
         ->assertSee('System accounts can only be created and managed by a Super Admin')
         ->assertDontSee(route('super-admin.accounts'), false);
 });
+
+it('returns role-specific workspace navigation links for clinic staff', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+
+    Livewire::actingAs($staff)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I navigate my workspace?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'dashboard')
+        ->assertSee('Patient Check-in')
+        ->assertSee('Appointments and queue')
+        ->assertSee('href="'.route('patients').'"', false)
+        ->assertSee('href="'.route('prescriptions').'"', false);
+});
+
+it('makes the navigation assistant available to Super Admins without exposing clinic-only links', function () {
+    $superAdmin = User::factory()->create(['role' => User::ROLE_SUPER_ADMIN]);
+
+    $this->actingAs($superAdmin)
+        ->get(route('super-admin.dashboard'))
+        ->assertOk()
+        ->assertSee('AI assistant');
+
+    Livewire::actingAs($superAdmin)->test(WorkflowAssistant::class)
+        ->set('question', 'Where can I find the workspace navigation?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'super-admin.dashboard')
+        ->assertSee('Accounts & roles')
+        ->assertSee('System monitoring')
+        ->assertSee('Security center')
+        ->assertSee('href="'.route('super-admin.accounts').'"', false)
+        ->assertDontSee(route('patients'), false)
+        ->assertDontSee(route('appointments'), false);
+});
+
+it('makes the navigation assistant available to Physicians and Dentists without clinic staff links', function () {
+    $physician = User::factory()->create(['role' => User::ROLE_PHYSICIAN]);
+
+    $this->actingAs($physician)
+        ->get(route('physician.consultations'))
+        ->assertOk()
+        ->assertSee('AI assistant');
+
+    Livewire::actingAs($physician)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I navigate this workspace?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'physician.consultations')
+        ->assertSee('Assigned Consultations')
+        ->assertSee('href="'.route('physician.consultations').'"', false)
+        ->assertDontSee(route('patients'), false)
+        ->assertDontSee(route('appointments'), false);
+});
+
+it('shows administrators their permitted navigation without linking to clinic-only patient data', function () {
+    $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+    Livewire::actingAs($admin)->test(WorkflowAssistant::class)
+        ->set('question', 'How do I navigate my workspace?')
+        ->call('ask')
+        ->assertSet('destinationRoute', 'dashboard')
+        ->assertSee('Student & Employee Identities')
+        ->assertSee('href="'.route('patient-identities').'"', false)
+        ->assertDontSee(route('patients'), false)
+        ->assertDontSee(route('prescriptions'), false);
+});

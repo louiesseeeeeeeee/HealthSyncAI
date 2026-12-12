@@ -44,19 +44,86 @@
             <div class="panel-heading">
                 <div>
                     <strong>Appointment time availability</strong>
-                    <small>Hourly capacity for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}. Pending patient requests count as reserved.</small>
+                    <small>Provider schedule and hourly capacity for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}. Pending patient requests count as reserved.</small>
                 </div>
-                <label>Schedule provider
+                <div class="flex flex-col gap-3 md:flex-row md:items-end">
+                    <label>Schedule provider
+                        <select wire:model.live="scheduleProviderUserId" class="filter-select">
+                            <option value="">Select a Physician or Dentist</option>
+                            @foreach ($physicians as $physician)
+                                <option value="{{ $physician->id }}">{{ $physician->name }} · {{ $physician->role === \App\Models\User::ROLE_DENTIST ? 'Dentist' : 'Physician' }}</option>
+                            @endforeach
+                        </select>
+                        @error('scheduleProviderUserId') <small class="clinical-error">{{ $message }}</small> @enderror
+                    </label>
+                    <button class="primary-button" type="button" wire:click="activateSchedule" @disabled(blank($scheduleProviderUserId))>
+                        Activate Schedule
+                    </button>
+                </div>
+            </div>
+
+            @if ($showProviderScheduleForm)
+                <section class="clinical-form-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <strong>Manage provider availability</strong>
+                            <small>{{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'l, F d, Y') }} · Select the actual working hours to publish.</small>
+                        </div>
+                        <button class="small-outline-button" type="button" wire:click="closeProviderSchedule">Close</button>
+                    </div>
+                    <form class="clinical-form" wire:submit="saveProviderSchedule">
+                        <div class="clinical-form-grid">
+                            <label>Start time
+                                <input type="time" wire:model="scheduleStartTime" required>
+                                @error('scheduleStartTime') <small class="clinical-error">{{ $message }}</small> @enderror
+                            </label>
+                            <label>End time
+                                <input type="time" wire:model="scheduleEndTime" required>
+                                @error('scheduleEndTime') <small class="clinical-error">{{ $message }}</small> @enderror
+                            </label>
+                        </div>
+                        @error('selectedDate') <small class="clinical-error">{{ $message }}</small> @enderror
+                        <div class="clinical-form-actions">
+                            <button class="primary-button" type="submit">Save availability</button>
+                        </div>
+                    </form>
+
+                    @if ($providerSchedules->isEmpty())
+                        <p class="empty-state">No provider hours are configured for this date. Add the provider's actual working hours above.</p>
+                    @else
+                        <div class="table-scroll" role="region" aria-label="Provider schedule" tabindex="0">
+                            <table class="health-table">
+                                <thead><tr><th>DATE</th><th>HOURS</th><th>STATUS</th><th>ACTION</th></tr></thead>
+                                <tbody>
+                                    @foreach ($providerSchedules as $providerSchedule)
+                                        <tr wire:key="provider-schedule-{{ $providerSchedule->id }}">
+                                            <td>{{ \App\Support\ClinicTime::formatAppointment($providerSchedule->scheduled_date, 'M d, Y') }}</td>
+                                            <td>{{ \App\Support\ClinicTime::formatAppointment($providerSchedule->scheduled_date->toDateString().' '.$providerSchedule->start_time, 'g:i A') }} – {{ \App\Support\ClinicTime::formatAppointment($providerSchedule->scheduled_date->toDateString().' '.$providerSchedule->end_time, 'g:i A') }}</td>
+                                            <td>{{ $providerSchedule->availability_status === 'available' ? 'Active' : 'Inactive' }}</td>
+                                            <td>
+                                                <button class="small-outline-button" type="button" wire:click="toggleProviderSchedule({{ $providerSchedule->id }})">
+                                                    {{ $providerSchedule->availability_status === 'available' ? 'Deactivate' : 'Activate' }}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </section>
+            @endif
+
+            <label>View availability for
                     <select wire:model.live="availabilityProviderFilterId" class="filter-select">
                         <option value="">Any active provider</option>
                         @foreach ($clinicProviders as $clinicProvider)
                             <option value="{{ $clinicProvider->id }}">{{ $clinicProvider->name }}</option>
                         @endforeach
                     </select>
-                </label>
-            </div>
+            </label>
             @if ($dailySlots === [])
-                <p class="empty-state">No appointment slots are offered on this date.</p>
+                <p class="empty-state">No active provider schedule offers appointment times on this date. Select a Physician or Dentist above and use Activate Schedule to configure the provider's actual working hours.</p>
             @else
                 <div class="appointment-slot-grid">
                     @foreach ($dailySlots as $slot)
@@ -200,7 +267,7 @@
             </div>
 
             @if ($viewMode === 'list')
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Scrollable appointments table" tabindex="0">
                     <table class="health-table appointment-table">
                         <thead><tr><th>TIME</th><th>PATIENT</th><th>PROVIDER</th><th>TYPE</th><th>STATUS</th><th>LINKED DATA</th><th>ACTIONS</th></tr></thead>
                         <tbody>

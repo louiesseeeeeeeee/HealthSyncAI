@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Appointment;
 use App\Models\CheckIn;
+use App\Models\ClinicProvider;
 use App\Models\ProviderSchedule;
 use App\Models\StudentMedicalScheduleReservation;
+use App\Models\User;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Closure;
@@ -63,7 +65,9 @@ class AppointmentAvailability
     ): array {
         $day = ClinicTime::parseAppointment($date)->startOfDay();
 
-        if ($day->isWeekend()) {
+        if ($day->isWeekend()
+            || ! Schema::hasTable('clinic_providers')
+            || ! Schema::hasTable('provider_schedules')) {
             return [];
         }
 
@@ -99,12 +103,52 @@ class AppointmentAvailability
                 ->countBy(fn (StudentMedicalScheduleReservation $reservation): string => $reservation->scheduled_at->format('H'));
         }
 
+        $providerSchedules = ProviderSchedule::query()
+            ->whereDate('scheduled_date', $date)
+            ->where('availability_status', 'available')
+            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId): void {
+                $providers->where('is_active', true)
+                    ->when($clinicProviderId !== null, fn ($query) => $query->whereKey($clinicProviderId));
+
+                if (Schema::hasColumn('clinic_providers', 'user_id')) {
+                    $providers->where(function ($query): void {
+                        $query->whereNull('user_id')
+                            ->orWhereHas('user', fn ($users) => $users
+                                ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                                ->where('approval_status', User::APPROVAL_APPROVED)
+                                ->where('is_active', true));
+                    });
+                }
+            })
+            ->orderBy('start_time')
+            ->get(['start_time', 'end_time']);
+        $availableTimes = [];
+
+        foreach ($providerSchedules as $schedule) {
+            $slot = ClinicTime::parseAppointment($date.' '.$schedule->start_time);
+            $minutes = (int) $slot->format('i');
+            $remainder = $minutes % 30;
+
+            if ($remainder !== 0) {
+                $slot->addMinutes(30 - $remainder);
+            }
+
+            $scheduleEnd = ClinicTime::parseAppointment($date.' '.$schedule->end_time);
+
+            while ($slot->copy()->addMinutes(30)->lessThanOrEqualTo($scheduleEnd)) {
+                $availableTimes[$slot->format('H:i')] = $slot->copy();
+                $slot->addMinutes(30);
+            }
+        }
+
+        if ($availableTimes === []) {
+            return [];
+        }
+
         $slots = [];
-        $slot = $day->copy()->setTime(8, 0);
-        $lastSlot = $day->copy()->setTime(16, 30);
         $capacity = $this->hourlyCapacity();
 
-        while ($slot->lessThanOrEqualTo($lastSlot)) {
+        foreach ($availableTimes as $slot) {
             $time = $slot->format('H:i');
             $hour = $slot->format('H');
             $reserved = ($bookedAppointments[$hour] ?? 0)
@@ -112,7 +156,7 @@ class AppointmentAvailability
                 + ($studentReservations[$hour] ?? 0);
             $remaining = max(0, $capacity - $reserved);
             $past = $slot->lessThanOrEqualTo(ClinicTime::now());
-            $providerAvailable = $this->hasActiveProviderSchedule($slot, $clinicProviderId);
+            $providerAvailable = true;
             $lunchBreak = in_array($slot->format('H:i'), ['12:00', '12:30'], true);
 
             $slots[] = [
@@ -130,7 +174,6 @@ class AppointmentAvailability
                     && $remaining > 0,
             ];
 
-            $slot->addMinutes(30);
         }
 
         return $slots;
@@ -155,6 +198,41 @@ class AppointmentAvailability
             $clinicProviderId,
         ))
             ->contains(fn (array $slot): bool => $slot['time'] === $scheduledAt->format('H:i'));
+    }
+
+    public function providerForSlot(Carbon $scheduledAt, ?int $clinicProviderId = null): ?ClinicProvider
+    {
+        $scheduledAt = ClinicTime::parseAppointment($scheduledAt);
+        $slotEnd = $scheduledAt->copy()->addMinutes(30);
+
+        if (! Schema::hasTable('clinic_providers') || ! Schema::hasTable('provider_schedules')) {
+            return null;
+        }
+
+        $schedule = ProviderSchedule::query()
+            ->whereDate('scheduled_date', $scheduledAt->toDateString())
+            ->where('availability_status', 'available')
+            ->where('start_time', '<=', $scheduledAt->format('H:i:s'))
+            ->where('end_time', '>=', $slotEnd->format('H:i:s'))
+            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId): void {
+                $providers->where('is_active', true)
+                    ->when($clinicProviderId !== null, fn ($query) => $query->whereKey($clinicProviderId));
+
+                if (Schema::hasColumn('clinic_providers', 'user_id')) {
+                    $providers->where(function ($query): void {
+                        $query->whereNull('user_id')
+                            ->orWhereHas('user', fn ($users) => $users
+                                ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
+                                ->where('approval_status', User::APPROVAL_APPROVED)
+                                ->where('is_active', true));
+                    });
+                }
+            })
+            ->with('clinicProvider')
+            ->orderBy('clinic_provider_id')
+            ->first();
+
+        return $schedule?->clinicProvider;
     }
 
     /**
@@ -208,26 +286,6 @@ class AppointmentAvailability
 
         return ! $scheduledAt->isWeekend()
             && in_array($scheduledAt->format('i'), ['00', '30'], true)
-            && $scheduledAt->format('s') === '00'
-            && $scheduledAt->format('H:i') >= '08:00'
-            && $scheduledAt->format('H:i') <= '16:30';
-    }
-
-    private function hasActiveProviderSchedule(Carbon $slot, ?int $clinicProviderId = null): bool
-    {
-        if (! Schema::hasTable('clinic_providers') || ! Schema::hasTable('provider_schedules')) {
-            return false;
-        }
-
-        return ProviderSchedule::query()
-            ->whereDate('scheduled_date', $slot->toDateString())
-            ->where('availability_status', 'available')
-            ->where('start_time', '<=', $slot->format('H:i:s'))
-            ->where('end_time', '>', $slot->format('H:i:s'))
-            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId): void {
-                $providers->where('is_active', true)
-                    ->when($clinicProviderId !== null, fn ($query) => $query->whereKey($clinicProviderId));
-            })
-            ->exists();
+            && $scheduledAt->format('s') === '00';
     }
 }

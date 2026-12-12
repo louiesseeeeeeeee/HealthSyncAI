@@ -115,7 +115,7 @@
                 <div><strong>Laboratory Orders</strong><small>Linked to patient profiles, visits, and medical records.</small></div>
                 <span class="record-count">{{ $labOrders->total() }} orders</span>
             </div>
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-label="Scrollable laboratory records table" tabindex="0">
                 <table class="health-table">
                     <thead><tr><th>ORDER</th><th>PATIENT</th><th>TEST</th><th>ORDERED BY</th><th>RELATED VISIT / RECORD</th><th>STATUS</th><th>RESULT</th><th>ACTIONS</th></tr></thead>
                     <tbody>

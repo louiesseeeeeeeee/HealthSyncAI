@@ -1,0 +1,47 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075e54","primaryTextColor":"#f8fafc","primaryBorderColor":"#5eead4","lineColor":"#5eead4","clusterBkg":"#101b2d","clusterBorder":"#0f766e","fontFamily":"Arial, sans-serif","fontSize":"18px"}}}%%
+flowchart TD
+    START([START: Clinic Staff]):::start --> LOGIN[Sign in]:::process
+    LOGIN --> AUTH{Authenticated,<br/>active and approved,<br/>role=clinic_staff?}:::decision
+    AUTH -->|No| DENY[Application status or<br/>wrong-role 403]:::restricted
+    AUTH -->|Yes| DASH[Clinic Overview]:::process
+
+    DASH --> CHECKIN[Patient check-in]:::process
+    CHECKIN --> REVIEW{Patient matched or<br/>new registration needed?}:::decision
+    REVIEW -->|Matched| VERIFY[Review details and verify]:::verified
+    REVIEW -->|No match| CREATE[Create patient record<br/>after staff review]:::verified
+    VERIFY --> VISIT{Appointment request<br/>or walk-in?}:::decision
+    CREATE --> VISIT
+    VISIT -->|Appointment| CONFIRM[Confirm appointment<br/>or reject request]:::verified
+    VISIT -->|Walk-in| QUEUE[Register in queue<br/>only after staff review]:::verified
+    CONFIRM --> ARRIVE{Appointment confirmed<br/>and patient arrived?}:::decision
+    ARRIVE -->|No| WAIT[Keep scheduled; do not queue<br/>before arrival]:::partial
+    ARRIVE -->|Yes| DUP{Already in queue?}:::decision
+    DUP -->|Yes| EXISTING[Keep existing queue entry;<br/>avoid duplicate arrival]:::verified
+    DUP -->|No| QUEUE
+    QUEUE --> CALL[Assign queue number;<br/>Call next patient]:::verified
+    EXISTING --> CALL
+    CALL --> PROVIDER[Assigned Physician / Dentist<br/>records consultation]:::verified
+    PROVIDER --> RECORD[SOAP saved to patient chart;<br/>appointment completes]:::verified
+    RECORD --> CLOSE[Review visit status and<br/>patient clinical history]:::verified
+
+    DASH --> APPT[Appointments & queue]:::process
+    APPT --> SCHED[Schedule provider dates/times,<br/>assign provider, manage booking]:::partial
+    APPT --> STATUS[Review provider duty status,<br/>override availability and<br/>resolve flagged conflicts]:::verified
+    DASH --> PATIENT[Patient directory, chart,<br/>medical records, QR links]:::partial
+    DASH --> RX[Prescription records<br/>and medical supplies]:::partial
+    DASH --> ATTEND[Student clinic records:<br/>time-in/out; corrections<br/>retain history]:::verified
+    DASH --> IDENTITY[Student/employee identities<br/>and identity import]:::partial
+    DASH --> ACTIVITY[Staff activity and export]:::partial
+
+    ROLEBOUND[Shared route gate is role:clinic_staff,admin.<br/>Super Admin-only account/security pages<br/>are not Clinic Staff routes.]:::restricted
+    DASH -.-> ROLEBOUND
+    LAB[Laboratory page is not registered<br/>and has no reachable route.]:::restricted
+    DASH -.-> LAB
+    LEGEND["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef process fill:#075e54,stroke:#5eead4,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

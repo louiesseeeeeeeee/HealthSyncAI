@@ -119,7 +119,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="table-scroll" role="region" aria-label="Scrollable accounts and roles table" tabindex="0">
                     <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr><th class="px-5 py-3">Account</th><th class="px-5 py-3">Role</th><th class="px-5 py-3">Access</th><th class="px-5 py-3">Actions</th></tr>

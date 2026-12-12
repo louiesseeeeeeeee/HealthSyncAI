@@ -1,0 +1,24 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075985","primaryTextColor":"#f8fafc","primaryBorderColor":"#7dd3fc","lineColor":"#7dd3fc","clusterBkg":"#101b2d","clusterBorder":"#0e7490","fontFamily":"Arial, sans-serif","fontSize":"18px"}}}%%
+flowchart LR
+    START([START<br/>Patient entry]):::start --> INTAKE[Patient intake<br/>and booking]:::verified
+    INTAKE --> REVIEW[Staff review<br/>and arrival]:::verified
+    REVIEW --> CARE[Queue and<br/>consultation]:::verified
+    CARE --> HISTORY[Chart, follow-up<br/>and attendance]:::verified
+    HISTORY --> END([END<br/>Visit recorded]):::finish
+    N1["Detailed page 1<br/>patient-intake-and-booking.mmd"]:::note
+    N2["Detailed page 2<br/>appointment-review-and-arrival.mmd"]:::note
+    N3["Detailed page 3<br/>clinic-arrival-to-completion.mmd"]:::note
+    N4["Detailed page 4<br/>clinic-attendance-and-records.mmd"]:::note
+    INTAKE -.-> N1
+    REVIEW -.-> N2
+    CARE -.-> N3
+    HISTORY -.-> N4
+    LIMITS["N: No patient-facing symptom AI. R: Laboratory has no registered UI route.<br/>Student clinic attendance is staff-only; no Student Workspace."]:::restricted
+    HISTORY -.-> LIMITS
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef finish fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef note fill:#173b67,stroke:#60a5fa,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

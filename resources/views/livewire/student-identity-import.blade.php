@@ -58,7 +58,7 @@
                     <p class="clinical-notice" role="alert">{{ $message }}</p>
                 @enderror
 
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Scrollable student identity import preview table" tabindex="0">
                     <table class="health-table min-w-[1000px]">
                         <thead>
                             <tr>

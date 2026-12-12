@@ -1,0 +1,60 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#123f73","primaryTextColor":"#f8fafc","primaryBorderColor":"#60a5fa","lineColor":"#7dd3fc","clusterBkg":"#101b2d","clusterBorder":"#42536b","fontFamily":"Arial, sans-serif","fontSize":"17px"}}}%%
+flowchart TD
+    START([START]):::start --> ENTRY{Staff sign-in or<br/>public patient path?}:::decision
+    ENTRY -->|Staff| LOGIN[GET /login<br/>email + password]:::auth
+    LOGIN --> CREDENTIALS{Credentials valid?}:::decision
+    CREDENTIALS -->|No| FAIL[Validation / authentication error;<br/>retry, forgot-password, reset]:::partial
+    FAIL --> LOGIN
+    CREDENTIALS -->|Yes| MFA{Two-factor challenge<br/>required/enabled?}:::decision
+    MFA -->|Yes| CHALLENGE[Fortify two-factor challenge<br/>or recovery code]:::partial
+    CHALLENGE -->|Invalid| FAIL
+    CHALLENGE -->|Valid| AUTHED[Authenticated session]:::auth
+    MFA -->|No| AUTHED
+    AUTHED --> ACTIVE{Account active and<br/>approved?}:::decision
+    ACTIVE -->|No| STATUS[Limited status page if routed;<br/>protected workspace data denied]:::restricted
+    ACTIVE -->|Yes| ROLE{Stored account role}:::decision
+    ROLE -->|super_admin| SAGATE{Route is /super-admin/*?}:::decision
+    SAGATE -->|Yes| SA[Super Admin routes<br/>and account policy checks]:::super
+    SAGATE -->|No| DENY[Role gate rejects access<br/>403 or redirect]:::restricted
+    ROLE -->|admin| CLINICGATE{Clinic route permits<br/>clinic_staff or admin?}:::decision
+    CLINICGATE -->|Yes| ADMIN[Administrator routes<br/>including shared clinic paths]:::admin
+    CLINICGATE -->|No| DENY
+    ROLE -->|clinic_staff| STAFFGATE{Clinic route permits<br/>clinic_staff or admin?}:::decision
+    STAFFGATE -->|Yes| STAFF[Clinic Staff clinic workflows]:::staff
+    STAFFGATE -->|No| DENY
+    ROLE -->|physician or dentist| DOCGATE{Route is assigned<br/>consultations page?}:::decision
+    DOCGATE -->|Yes| DOCTOR[Assigned consultation component<br/>rechecks provider and appointment ownership]:::provider
+    DOCGATE -->|No| DENY
+    ROLE -->|student| STUDENT[No Student Workspace route;<br/>workspace pages unavailable]:::restricted
+
+    SA --> SAEND([END: Super Admin scope]):::finish
+    ADMIN --> ADMINEND([END: Admin/shared clinic routes]):::finish
+    STAFF --> STAFFEND([END: Clinic Staff scope]):::finish
+    DOCTOR --> DOCEND([END: assigned clinical scope]):::finish
+
+    ENTRY -->|Public patient| PUBLIC[Public patient check-in and<br/>availability endpoints]:::process
+    PUBLIC --> PRIV{Public or private<br/>patient resource?}:::decision
+    PRIV -->|Public submission| VALIDATE[Validate request, throttle<br/>and server-check booking]:::partial
+    PRIV -->|Signed patient link| SIGNATURE{Signature valid<br/>and unexpired?}:::decision
+    SIGNATURE -->|No| DENY
+    SIGNATURE -->|Yes| OTP{Identity verification<br/>required and code valid?}:::decision
+    OTP -->|No / invalid| PRIVATEFAIL[Do not reveal private details;<br/>retry or deny]:::restricted
+    OTP -->|Yes| PATIENTACCESS[Limited patient status,<br/>check-in or reschedule view]:::partial
+
+    PROFILE[Authenticated profile, password,<br/>email verification, passkeys and<br/>2FA endpoints have their own middleware]:::partial
+    AUTHED -.-> PROFILE
+    AUTHZ[Hiding a menu is not the security boundary.<br/>Role middleware, workspace approval checks,<br/>policies, signed URLs and component ownership<br/>checks protect server actions.]:::restricted
+    DENY -.-> AUTHZ
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef finish fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef auth fill:#173b67,stroke:#60a5fa,color:#fff
+    classDef process fill:#075985,stroke:#7dd3fc,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef super fill:#273c89,stroke:#a5b4fc,color:#fff
+    classDef admin fill:#075985,stroke:#7dd3fc,color:#fff
+    classDef staff fill:#075e54,stroke:#5eead4,color:#fff
+    classDef provider fill:#5b3a87,stroke:#c4b5fd,color:#fff
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

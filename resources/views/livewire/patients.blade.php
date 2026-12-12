@@ -248,7 +248,7 @@
                     @endif
                 @endunless
 
-                <div class="table-scroll">
+                <div class="table-scroll" role="region" aria-label="Scrollable patient records table" tabindex="0">
                     <table class="health-table">
                         <thead>
                             <tr>

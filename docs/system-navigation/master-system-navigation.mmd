@@ -1,0 +1,79 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#123f73","primaryTextColor":"#f8fafc","primaryBorderColor":"#60a5fa","lineColor":"#7dd3fc","secondaryColor":"#13233a","tertiaryColor":"#1d334e","clusterBkg":"#101b2d","clusterBorder":"#42536b","fontFamily":"Arial, sans-serif","fontSize":"17px"}}}%%
+flowchart LR
+    START([START<br/>HealthSyncAI]):::start --> CHOICE{Staff task or<br/>patient task?}:::decision
+    CHOICE -->|Staff| LOGIN[Staff sign-in<br/>email and password]:::auth
+    CHOICE -->|Patient| PUB[Public patient check-in<br/>no account required]:::verified
+
+    LOGIN --> AUTH{Authenticated?}:::decision
+    AUTH -->|No / invalid| LOGINERR[Validation or sign-in error<br/>retry or recover password]:::partial
+    LOGINERR --> LOGIN
+    AUTH -->|Yes| ACCESS{Account active<br/>and approved?}:::decision
+    ACCESS -->|No| PENDING[Application status<br/>pending / rejected / inactive<br/>workspace data denied]:::restricted
+    ACCESS -->|Yes| ROLE{Which stored role?}:::decision
+
+    ROLE -->|super_admin| SA[Super Admin workspace<br/>system accounts, monitoring,<br/>security events]:::super
+    ROLE -->|admin| ADMIN[Administrator workspace<br/>overview, identities and<br/>shared clinic routes]:::admin
+    ROLE -->|clinic_staff| STAFF[Clinic Staff workspace<br/>patient and clinic operations]:::staff
+    ROLE -->|physician or dentist| PROVIDER[Physician / Dentist workspace<br/>assigned schedule, duty status,<br/>assigned consultations]:::provider
+    ROLE -->|student / other| NOWORK[No Student Workspace<br/>role-protected workspace unavailable]:::restricted
+
+    subgraph SUPER_ADMIN["SUPER ADMIN — separate role and route gate"]
+      SA --> SA1[System Overview]:::super
+      SA --> SA2[Accounts & Roles<br/>create, approve/reject,<br/>role and activation controls]:::partial
+      SA --> SA3[Account Details<br/>student ID review,<br/>profile-change review]:::partial
+      SA --> SA4[Monitoring and Security Center]:::partial
+    end
+
+    subgraph ADMINISTRATOR["ADMINISTRATOR — role=admin"]
+      ADMIN --> AD1[Clinic Overview]:::admin
+      ADMIN --> AD2[Student & Employee Identities<br/>including identity import]:::partial
+      ADMIN --> AD3[Shared clinic routes permitted<br/>by role:clinic_staff,admin]:::admin
+    end
+
+    subgraph CLINIC_STAFF["CLINIC STAFF — role=clinic_staff"]
+      STAFF --> CS1[Check-in review<br/>and queue]:::verified
+      STAFF --> CS2[Appointments, schedules,<br/>walk-ins and duty conflicts]:::partial
+      STAFF --> CS3[Patients, charts,<br/>medical records]:::verified
+      STAFF --> CS4[Prescriptions, supplies,<br/>student clinic attendance]:::partial
+      CS1 --> JOURNEY[Patient-to-clinic workflow<br/>details in separate diagram]:::verified
+    end
+
+    subgraph PHYSICIAN_DENTIST["PHYSICIAN / DENTIST — role=physician or dentist"]
+      PROVIDER --> PD1[Assigned schedule<br/>read-only]:::partial
+      PROVIDER --> PD2[On Duty / On Break /<br/>Lunch Break / Unavailable]:::verified
+      PD2 --> PD3[Explicit logout sets<br/>Logged Out]:::verified
+      PROVIDER --> PD4[Assigned appointment<br/>to SOAP consultation]:::verified
+      PD4 --> PD5[Medical record linked<br/>and appointment completed]:::verified
+    end
+
+    subgraph PUBLIC_PATIENT["PUBLIC PATIENT — no staff login"]
+      PUB --> PT1[Identify or provide<br/>patient information]:::verified
+      PT1 --> VISIT{Walk-in or<br/>appointment request?}:::decision
+      VISIT -->|Walk-in| REQUEST[Submit check-in request<br/>staff review required]:::verified
+      VISIT -->|Appointment| AVAIL[Choose date, provider<br/>and available time]:::partial
+      AVAIL --> SLOT{Provider on duty,<br/>schedule open and capacity?}:::decision
+      SLOT -->|No| NO_SLOT[Show unavailable / retry<br/>server rejects stale slot]:::partial
+      NO_SLOT --> AVAIL
+      SLOT -->|Yes| REQUEST
+      REQUEST --> STAFF_REVIEW[Clinic Staff review<br/>match/create patient;<br/>confirm, queue or reject]:::verified
+      STAFF_REVIEW -->|Confirmed and arrived| JOURNEY
+      STAFF_REVIEW -->|Rejected / not arrived| ENDWAIT([END<br/>status or await clinic action]):::partial
+      PT1 --> PRIVATE[Signed patient links<br/>status / identity verification /<br/>reschedule challenge]:::partial
+    end
+
+    SA4 -. security and role boundary .-> ADMIN
+    ADMIN -. no Super Admin routes .-> SA
+    PROVIDER -. no staff patient-management route .-> CS3
+
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef auth fill:#173b67,stroke:#60a5fa,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef super fill:#273c89,stroke:#a5b4fc,color:#fff
+    classDef admin fill:#075985,stroke:#7dd3fc,color:#fff
+    classDef staff fill:#075e54,stroke:#5eead4,color:#fff
+    classDef provider fill:#5b3a87,stroke:#c4b5fd,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

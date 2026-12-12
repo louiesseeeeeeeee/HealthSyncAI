@@ -1,0 +1,34 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#075985","primaryTextColor":"#f8fafc","primaryBorderColor":"#7dd3fc","lineColor":"#7dd3fc","fontFamily":"Arial, sans-serif","fontSize":"17px"}}}%%
+flowchart TD
+    START([START: pending request]):::start --> AUTH{Staff authenticated,<br/>active and approved?}:::decision
+    AUTH -->|No| DENY[No review or queue action;<br/>role gate rejects]:::restricted
+    AUTH -->|Yes| ROLE{Clinic Staff or<br/>Administrator role?}:::decision
+    ROLE -->|No| DENY
+    ROLE -->|Yes| REVIEW[Review patient details;<br/>match or create patient]:::verified
+    REVIEW --> EXTRA{Action authorized?<br/>Valid data / signed link?}:::decision
+    EXTRA -->|No| REJECT[Reject or deny;<br/>preserve existing records]:::restricted
+    EXTRA -->|Yes| KIND{Appointment request<br/>or walk-in?}:::decision
+    KIND -->|Appointment| CONFIRM{Confirm or<br/>reject request?}:::decision
+    KIND -->|Walk-in| ACCEPT[Register reviewed walk-in;<br/>proceed to queue]:::verified
+    CONFIRM -->|Reject| REFUSED[Reject request;<br/>no queue entry]:::partial
+    CONFIRM -->|Confirm| SCHEDULED[Set confirmed appointment<br/>to scheduled]:::verified
+    SCHEDULED --> ARRIVED{Has patient arrived?}:::decision
+    ARRIVED -->|No| WAIT[Keep appointment scheduled;<br/>do not queue in advance]:::verified
+    ARRIVED -->|Yes| DUP{Already in queue?}:::decision
+    ACCEPT --> DUP
+    DUP -->|Yes| EXISTING[Keep current queue entry;<br/>avoid duplicate]:::verified
+    DUP -->|No| QUEUE[Register arrival;<br/>assign queue number]:::verified
+    WAIT --> SELF[Patient may check signed status link;<br/>reschedule challenge uses email OTP]:::partial
+    REFUSED --> END([END: no queue registration]):::finish
+    REJECT --> END
+    SELF --> END
+    EXISTING --> NEXT([Continue to call-next workflow]):::finish
+    QUEUE --> NEXT
+    KEY["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef finish fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

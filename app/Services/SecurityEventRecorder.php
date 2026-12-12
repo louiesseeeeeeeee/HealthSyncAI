@@ -53,7 +53,18 @@ class SecurityEventRecorder
      */
     private function safeMetadata(array $metadata): array
     {
-        $allowedKeys = ['from_role', 'to_role', 'is_active', 'source', 'rows_created', 'rows_skipped'];
+        $allowedKeys = [
+            'from_role',
+            'to_role',
+            'is_active',
+            'source',
+            'rows_created',
+            'rows_skipped',
+            'records_removed',
+            'records_blocked',
+            'student_records_removed',
+            'employee_records_removed',
+        ];
 
         return array_filter(
             $metadata,

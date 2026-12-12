@@ -16,6 +16,7 @@ it('stores a sanitized patient-reported summary only after successful applicatio
         'consent_given' => '1',
         'symptom_main_complaint' => 'Headache <script>alert(1)</script>',
         'symptom_symptoms' => 'Mild pain',
+        'symptom_started_when' => 'Yesterday morning',
         'symptom_duration_days' => '2',
         'symptom_severity' => '4',
         'symptom_frequency' => 'Once daily',
@@ -31,6 +32,7 @@ it('stores a sanitized patient-reported summary only after successful applicatio
         ->and($checkIn->symptom_concern)->toBe([
             'main_complaint' => 'Headache <script>alert(1)</script>',
             'symptoms' => 'Mild pain',
+            'started_when' => 'Yesterday morning',
             'duration_days' => 2,
             'severity' => 4,
             'frequency' => 'Once daily',
@@ -46,6 +48,7 @@ it('stores a sanitized patient-reported summary only after successful applicatio
     Livewire::actingAs(User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]))
         ->test(CheckInsWorkspace::class)
         ->assertSee('No AI summary was generated')
+        ->assertSee('Yesterday morning')
         ->assertSee('Headache &lt;script&gt;alert(1)&lt;/script&gt;', false)
         ->assertDontSee('<script>alert(1)</script>', false);
 });
@@ -82,6 +85,7 @@ it('adds a submitted summary to the verified patient without duplicating it duri
         'consent_given' => '1',
         'symptom_main_complaint' => 'Cough',
         'symptom_symptoms' => 'Dry cough',
+        'symptom_started_when' => 'Three days ago',
         'symptom_duration_days' => '3',
         'symptom_severity' => '2',
         'symptom_frequency' => 'Several times a day',

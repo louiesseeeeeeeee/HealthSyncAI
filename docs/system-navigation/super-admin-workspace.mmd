@@ -1,0 +1,37 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#273c89","primaryTextColor":"#f8fafc","primaryBorderColor":"#a5b4fc","lineColor":"#93c5fd","clusterBkg":"#101b2d","clusterBorder":"#6366a1","fontFamily":"Arial, sans-serif","fontSize":"18px"}}}%%
+flowchart TD
+    START([START: Super Admin]):::start --> LOGIN[Sign in]:::process
+    LOGIN --> AUTH{Authenticated,<br/>active and approved?}:::decision
+    AUTH -->|No| DENY[Sign-in error or<br/>workspace access denied]:::restricted
+    AUTH -->|Yes, role=super_admin| DASH[System Overview<br/>counts and database health]:::process
+    AUTH -->|Wrong role| DENY
+
+    DASH --> ACC[Accounts & Roles]:::process
+    DASH --> MON[System Monitoring]:::process
+    DASH --> SEC[Security Center]:::process
+    ACC --> CREATE[Create pending account<br/>admin / staff / provider / student]:::partial
+    ACC --> REVIEW{Application review}:::decision
+    REVIEW -->|Student| SCHOOL[Compare school ID<br/>with official school record]:::partial
+    SCHOOL -->|Review recorded| APPROVE[Approve and activate<br/>send applicant notification]:::partial
+    SCHOOL -->|Not verified| BLOCK[Approval blocked]:::restricted
+    REVIEW -->|Other role| APPROVE
+    REVIEW -->|Reject| REJECT[Reject and deactivate<br/>send applicant notification]:::partial
+    ACC --> CHANGE[Change role / activate / deactivate<br/>confirmation and security event]:::partial
+    ACC --> DETAILS[Account Details and<br/>profile-change requests]:::partial
+    DETAILS --> EDIT[Edit allowed profile fields;<br/>school ID change resets verification]:::partial
+    DETAILS --> CHANGE_REVIEW{Approve or reject<br/>profile request?}:::decision
+    CHANGE_REVIEW -->|Approve| CHANGE_APPLY[Apply update and notify]:::partial
+    CHANGE_REVIEW -->|Reject| CHANGE_DENY[Reject and notify]:::partial
+    MON --> DB[Read-only database connectivity<br/>and system health summary]:::partial
+    SEC --> EVENTS[Review authentication,<br/>account and security events]:::partial
+    DASH --> PROFILE[Profile and logout]:::process
+
+    BOUNDARY[Boundary: Super Admin role gate protects /super-admin/*.<br/>Administrator is a different role and cannot open these pages.<br/>No patient chart or clinic-workflow menu is shown here.]:::restricted
+    DASH -.-> BOUNDARY
+    LEGEND["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef process fill:#273c89,stroke:#a5b4fc,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

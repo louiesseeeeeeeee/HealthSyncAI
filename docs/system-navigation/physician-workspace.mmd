@@ -1,0 +1,32 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b1220","primaryColor":"#5b3a87","primaryTextColor":"#f8fafc","primaryBorderColor":"#c4b5fd","lineColor":"#c4b5fd","clusterBkg":"#101b2d","clusterBorder":"#7c3aed","fontFamily":"Arial, sans-serif","fontSize":"18px"}}}%%
+flowchart TD
+    START([START: Physician / Dentist]):::start --> LOGIN[Sign in]:::process
+    LOGIN --> ACCESS{Authenticated,<br/>active, approved,<br/>role=physician or dentist?}:::decision
+    ACCESS -->|No| DENY[Workspace denied or<br/>wrong-role 403]:::restricted
+    ACCESS -->|Yes| PAGE[Assigned Consultations]:::process
+    PAGE --> SCHEDULE[View own assigned schedule<br/>read-only]:::process
+    PAGE --> STATUS{Choose current duty status}:::decision
+    STATUS -->|On Duty| DUTY[Available only if active<br/>schedule and capacity allow]:::verified
+    STATUS -->|On Break| BREAK[Not available for new bookings;<br/>appointments are preserved]:::verified
+    STATUS -->|Lunch Break| LUNCH[Blocks 12:00-13:00 only;<br/>other scheduled times can remain open]:::verified
+    STATUS -->|Unavailable| UNAV[Not available for new bookings;<br/>existing appointments flagged]:::verified
+    PAGE --> APPT[Only appointments assigned<br/>to this provider]:::verified
+    APPT --> STARTCONS[Record consultation]:::verified
+    STARTCONS --> SOAP[Enter required SOAP:<br/>Subjective, Objective,<br/>Assessment, Plan]:::verified
+    SOAP --> SAVE{Save valid and appointment<br/>assigned, not cancelled/completed?}:::decision
+    SAVE -->|No| ERROR[Validation / authorization error;<br/>no duplicate completed visit]:::verified
+    SAVE -->|Yes| COMPLETE[Create linked medical record<br/>and mark appointment complete]:::verified
+    COMPLETE --> STAFF[Clinic Staff/Admin can see<br/>visit and attendance status<br/>in shared clinic workflows]:::partial
+    PAGE --> LOGOUT[Explicit sign out]:::process
+    LOGOUT --> LOGGED[Duty status becomes Logged Out;<br/>future affected bookings remain<br/>and are flagged for staff review]:::verified
+
+    NOACCESS[No Physician/Dentist route for patient directory,<br/>prescription records, laboratory, queue management,<br/>or schedule administration.]:::restricted
+    PAGE -.-> NOACCESS
+    LEGEND["V = verified (synthetic) · I = implemented, not fully verified · P = partial · N = not implemented · R = restricted/unavailable"]:::key
+    classDef start fill:#0f766e,stroke:#5eead4,color:#fff,stroke-width:2px
+    classDef process fill:#5b3a87,stroke:#c4b5fd,color:#fff
+    classDef decision fill:#7c4a03,stroke:#fbbf24,color:#fff
+    classDef verified fill:#14532d,stroke:#86efac,color:#fff,stroke-width:2px
+    classDef partial fill:#7c3f10,stroke:#fdba74,color:#fff
+    classDef restricted fill:#4b5563,stroke:#d1d5db,color:#fff
+    classDef key fill:#111827,stroke:#64748b,color:#e2e8f0

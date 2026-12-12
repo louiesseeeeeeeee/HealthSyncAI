@@ -11,6 +11,7 @@ use Livewire\Livewire;
 
 it('routes active physicians to a separate workspace and denies other roles', function () {
     $physician = User::factory()->create(['role' => User::ROLE_PHYSICIAN]);
+    $dentist = User::factory()->create(['role' => User::ROLE_DENTIST]);
     $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
 
     $this->actingAs($physician)
@@ -22,6 +23,15 @@ it('routes active physicians to a separate workspace and denies other roles', fu
         ->assertOk()
         ->assertSee('Appointments assigned to you');
 
+    $this->actingAs($dentist)
+        ->get(route('dashboard'))
+        ->assertRedirect(route('physician.consultations'));
+
+    $this->actingAs($dentist)
+        ->get(route('physician.consultations'))
+        ->assertOk()
+        ->assertSee('Appointments assigned to you');
+
     $this->actingAs($physician)
         ->get(route('super-admin.dashboard'))
         ->assertForbidden();
@@ -29,6 +39,25 @@ it('routes active physicians to a separate workspace and denies other roles', fu
     $this->actingAs($staff)
         ->get(route('physician.consultations'))
         ->assertForbidden();
+});
+
+it('allows authorized clinic staff to assign approved dentists to appointments', function () {
+    $staff = User::factory()->create(['role' => User::ROLE_CLINIC_STAFF]);
+    $dentist = User::factory()->create(['role' => User::ROLE_DENTIST]);
+    $appointment = Appointment::factory()->create([
+        'status' => 'completed',
+        'physician_user_id' => null,
+    ]);
+
+    Livewire::actingAs($staff)
+        ->test(ClinicAppointments::class)
+        ->call('editAppointment', $appointment->id)
+        ->assertSee($dentist->name)
+        ->set('physicianUserId', $dentist->id)
+        ->call('saveAppointment')
+        ->assertHasNoErrors();
+
+    expect($appointment->fresh()->physician_user_id)->toBe($dentist->id);
 });
 
 it('allows clinic staff to assign only approved active physicians to appointments', function () {
