@@ -117,15 +117,28 @@ class MedicalSupplies extends Component
             'importFile.mimes' => 'Supported file formats: CSV, TXT, or XLSX.',
         ]);
 
+        $extension = strtolower((string) $this->importFile->getClientOriginalExtension());
+        $tempPath = null;
         $path = $this->importFile->getRealPath();
-        $extension = strtolower($this->importFile->getClientOriginalExtension());
 
         try {
+            if (! is_string($path) || $path === '' || ! is_file($path) || ! is_readable($path)) {
+                $tempPath = tempnam(sys_get_temp_dir(), 'sup_imp_');
+                if ($tempPath === false) {
+                    throw new \RuntimeException('Unable to allocate temporary file for upload.');
+                }
+                file_put_contents($tempPath, (string) $this->importFile->get());
+                $path = $tempPath;
+            }
             $parsedItems = $parser->parse($path, $extension, $gemini);
         } catch (\Throwable $e) {
             throw ValidationException::withMessages([
                 'importFile' => $e->getMessage() ?: 'Unable to parse the uploaded supply file.',
             ]);
+        } finally {
+            if (is_string($tempPath) && $tempPath !== '' && is_file($tempPath)) {
+                @unlink($tempPath);
+            }
         }
 
         if ($parsedItems === []) {
@@ -137,7 +150,8 @@ class MedicalSupplies extends Component
         $createdCount = 0;
         $restockedCount = 0;
 
-        DB::transaction(function () use ($parsedItems, &$createdCount, &$restockedCount): void {
+        try {
+            DB::transaction(function () use ($parsedItems, &$createdCount, &$restockedCount): void {
             foreach ($parsedItems as $row) {
                 $existing = MedicalSupply::query()
                     ->whereRaw('LOWER(name) = ?', [strtolower($row['name'])])
@@ -200,7 +214,12 @@ class MedicalSupplies extends Component
                     $createdCount++;
                 }
             }
-        });
+            });
+        } catch (\Throwable $e) {
+            throw ValidationException::withMessages([
+                'importFile' => 'Import failed: ' . $e->getMessage(),
+            ]);
+        }
 
         $this->reset('importFile');
         $this->resetPage('suppliesPage');
