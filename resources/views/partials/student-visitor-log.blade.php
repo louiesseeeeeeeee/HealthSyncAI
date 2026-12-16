@@ -292,7 +292,7 @@
       </div>
       
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
-        <div><label style="font-size:0.7rem;font-weight:700;">Student ID</label></div>
+        <div><label style="font-size:0.7rem;font-weight:700;">Student ID</label><input name="identity_number" id="em_sid" placeholder="e.g. 2026-0001" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Last Name</label><input name="last_name" id="em_ln" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">First Name</label><input name="first_name" id="em_fn" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Middle Name</label><input name="middle_name" id="em_mn" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
