@@ -120,7 +120,7 @@ class StudentIdentityImport extends Component
             'last_name' => trim((string) ($row['last_name'] ?? '')),
             'date_of_birth' => trim((string) ($row['date_of_birth'] ?? '')),
             'program' => trim((string) ($row['program'] ?? '')),
-            'year_level' => trim((string) ($row['year_level'] ?? '')),
+            'year_level' => $this->normalizeImportYearLevel(trim((string) ($row['year_level'] ?? ''))),
         ], $validated['previewRows']);
         $classified = $this->classifyRows($rows);
         $validRows = array_values(array_filter(
@@ -265,7 +265,7 @@ class StudentIdentityImport extends Component
                 'last_name' => trim((string) ($row['last_name'] ?? '')),
                 'date_of_birth' => trim((string) ($row['date_of_birth'] ?? '')),
                 'program' => trim((string) ($row['program'] ?? '')),
-                'year_level' => trim((string) ($row['year_level'] ?? '')),
+                'year_level' => $this->normalizeImportYearLevel(trim((string) ($row['year_level'] ?? ''))),
             ];
             $validator = Validator::make($row, [
                 'school_id' => ['required', 'string', 'max:50'],
@@ -307,5 +307,18 @@ class StudentIdentityImport extends Component
         }
 
         return $classified;
+    }
+
+    private function normalizeImportYearLevel(string $raw): string
+    {
+        $v = strtolower(trim($raw));
+        return match (true) {
+            in_array($v, ['1', '1st', '1st year', '1st yr', 'first', 'first year', 'freshman', 'i'], true) => '1st Year',
+            in_array($v, ['2', '2nd', '2nd year', '2nd yr', 'second', 'second year', 'sophomore', 'ii'], true) => '2nd Year',
+            in_array($v, ['3', '3rd', '3rd year', '3rd yr', 'third', 'third year', 'junior', 'iii'], true) => '3rd Year',
+            in_array($v, ['4', '4th', '4th year', '4th yr', 'fourth', 'fourth year', 'senior', 'iv'], true) => '4th Year',
+            in_array($v, ['5', '5th', '5th year', '5th yr', 'fifth', 'fifth year', 'v'], true) => '5th Year',
+            default => $raw,
+        };
     }
 }

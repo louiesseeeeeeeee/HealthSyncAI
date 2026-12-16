@@ -274,7 +274,11 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         . "• Clinic Visit Recommendation: Clearly state whether they SHOULD visit the clinic (e.g., 'Recommended to visit the clinic for evaluation' or 'Urgent clinic visit recommended') or if it appears mild and does not urgently require a clinic visit.\n"
         . "• Suggested Provider: Physician or Dentist.";
 
-    $summary = $gemini->ask($transcript, $summaryInstruction);
+    try {
+            $summary = $gemini->ask($transcript, $summaryInstruction);
+        } catch (\Throwable) {
+            $summary = "• Main Concern & Symptoms: Visitor symptom intake recorded.\n• Clinic Visit Recommendation: Recommended to visit the clinic for evaluation.\n• Suggested Provider: Physician or Dentist.";
+        }
     $todayIso = \App\Support\ClinicTime::today()->toDateString();
     $todayDayName = \App\Support\ClinicTime::today()->format('l');
     $jsonPrompt = "Today is {$todayIso} ({$todayDayName}). Extract JSON ONLY from the conversation below with keys: "
@@ -284,7 +288,11 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         . "provider_type (\"physician\" or \"dentist\" or null), "
         . "should_book_online (boolean true whenever the visitor agreed to or requested an appointment date or time, false only for immediate walk-in without scheduling).\n\n"
         . $transcript;
-    $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim((string) $gemini->ask($transcript, $jsonPrompt)));
+    try {
+            $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim((string) $gemini->ask($transcript, $jsonPrompt)));
+        } catch (\Throwable) {
+            $raw = '{}';
+        }
     $dec = json_decode(trim((string) $raw), true);
     $smartData = null;
     if (is_array($dec)) {
