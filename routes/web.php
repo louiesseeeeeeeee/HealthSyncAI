@@ -1502,12 +1502,54 @@ SYS;
         $firstName = $patient?->first_name ?? ($parts[0] ?? $namePart);
         $lastName = $patient?->last_name ?? (count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'Visitor');
 
+        $alreadyInside = \App\Support\ClinicTime::whereBusinessDate(
+            \App\Models\CheckIn::query()->whereNotIn('status', ['rejected', 'cancelled', 'completed'])->whereNull('completed_at'),
+            'check_in_date'
+        )->where(function ($q) use ($patient, $schoolId, $firstName, $lastName) {
+            if ($patient) {
+                $q->orWhere('patient_id', $patient->id);
+            }
+            if ($schoolId) {
+                $q->orWhere('identity_number', $schoolId);
+            }
+            $q->orWhere(function ($nq) use ($firstName, $lastName) {
+                $nq->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($firstName))])
+                   ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($lastName))]);
+            });
+        })->first();
+
+        if ($alreadyInside) {
+            $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard');
+            return redirect($redirectBase . '#clinic-counter-log-section')
+                ->with('status', ($alreadyInside->full_name ?: ($firstName . ' ' . $lastName)) . ' is already timed in and currently inside the clinic. Please time them out first.');
+        }
+
+        $pLower = strtolower($purpose);
+        $isEmergTimeIn = str_contains($pLower, 'emergency') || str_contains($pLower, 'urgent');
+        $needsNewVisitPatNum = $isEmergTimeIn || str_contains($pLower, 'walk-in') || str_contains($pLower, 'first aid') || str_contains($pLower, 'rest');
+        $campusForPat = auth()->user()?->campus ?? 'QC';
+
+        if (! $patient) {
+            $generatedPatNum = \App\Models\Patient::generatePatientNumber($campusForPat, $isEmergTimeIn);
+            $patient = \App\Models\Patient::create([
+                'patient_number' => $generatedPatNum,
+                'campus' => str_starts_with(strtoupper((string) $campusForPat), 'A') ? 'Antipolo' : 'QC',
+                'status' => $isEmergTimeIn ? 'emergency' : 'active',
+                'first_name' => $firstName,
+                'middle_name' => null,
+                'last_name' => $lastName,
+            ]);
+        } elseif ($needsNewVisitPatNum || empty($patient->patient_number) || preg_match('/^PAT-[A-Z0-9]+$/i', (string) $patient->patient_number)) {
+            $patient->issueVisitPatientNumber($campusForPat, $isEmergTimeIn);
+        }
+
         $checkin = \App\Models\CheckIn::create([
-            'patient_id' => $patient?->id,
+            'patient_id' => $patient->id,
+            'identity_number' => $patient->identity?->school_id ?? $schoolId ?? $patient->patient_number,
             'first_name' => $firstName,
-            'middle_name' => $patient?->middle_name,
+            'middle_name' => $patient->middle_name,
             'last_name' => $lastName,
-            'visit_type' => (str_contains(strtolower($purpose), 'emergency') || str_contains(strtolower($purpose), 'urgent')) ? 'emergency' : 'walk_in',
+            'visit_type' => $isEmergTimeIn ? 'emergency' : 'walk_in',
             'symptom_concern' => [$purpose],
             'status' => (str_contains(strtolower($purpose), 'emergency') || str_contains(strtolower($purpose), 'urgent')) ? 'in_consultation' : 'registered',
             'check_in_date' => \App\Support\ClinicTime::today()->toDateString(),
@@ -1556,13 +1598,18 @@ SYS;
         $concerns = array_values(array_filter(is_array($checkin->symptom_concern) ? $checkin->symptom_concern : ['Emergency Triage - Immediate Care'], fn ($c) => $c !== 'QR_STUDENT_FILL_OPEN'));
         if ($qrAllowed) $concerns[] = 'QR_STUDENT_FILL_OPEN';
         $campusCode = auth()->user()?->campus ?? $checkin->campus ?? 'QC';
-        $submittedSid = trim((string) $request->input('identity_number'));
-        if ($submittedSid === '' || preg_match('/^PAT-[A-Z0-9]+$/i', $submittedSid)) {
-            $submittedSid = \App\Models\Patient::generatePatientNumber($campusCode, true);
+        $submittedPatNum = trim((string) $request->input('patient_number'));
+        $isTakenPat = $submittedPatNum !== '' && (
+            \App\Models\Patient::withoutGlobalScopes()->withTrashed()->where('patient_number', $submittedPatNum)->where('id', '!=', $patient?->id ?? 0)->exists()
+            || \App\Models\CheckIn::withoutGlobalScopes()->where('identity_number', $submittedPatNum)->where('id', '!=', $checkin->id)->exists()
+        );
+        if ($submittedPatNum === '' || preg_match('/^PAT-[A-Z0-9]+$/i', $submittedPatNum) || $isTakenPat) {
+            $submittedPatNum = \App\Models\Patient::generatePatientNumber($campusCode, true);
         }
+        $submittedSid = trim((string) $request->input('identity_number'));
         if (! $patient && ($request->filled('first_name') || $request->filled('last_name'))) {
             $patient = \App\Models\Patient::create([
-                'patient_number' => $submittedSid,
+                'patient_number' => $submittedPatNum,
                 'campus' => str_starts_with(strtoupper((string) $campusCode), 'A') ? 'Antipolo' : 'QC',
                 'status' => 'emergency',
                 'first_name' => trim((string) $request->input('first_name')) ?: ($checkin->first_name ?? 'Emergency'),
@@ -1580,7 +1627,7 @@ SYS;
         }
         $checkin->update([
             'patient_id' => $patient?->id ?? $checkin->patient_id,
-            'identity_number' => $submittedSid,
+            'identity_number' => $submittedSid !== '' ? $submittedSid : ($patient?->patient_number ?? $submittedPatNum),
             'first_name' => trim((string) $request->input('first_name')) ?: $checkin->first_name,
             'middle_name' => trim((string) $request->input('middle_name')) ?: null,
             'last_name' => trim((string) $request->input('last_name')) ?: $checkin->last_name,
