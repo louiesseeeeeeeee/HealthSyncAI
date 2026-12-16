@@ -164,23 +164,45 @@ class PatientProfile extends Component
         ]);
 
         $cardToSave = $this->healthCard;
-        $cardToSave['age'] = trim($this->age);
-        $cardToSave['civil_status'] = trim($this->civilStatus);
-        $cardToSave['strand_course'] = trim($this->strandCourse);
+        $cardToSave['age'] = trim((string) $this->age);
+        $cardToSave['civil_status'] = trim((string) $this->civilStatus);
+        $cardToSave['strand_course'] = trim((string) $this->strandCourse);
 
-        $this->patient->update([
-            'gender' => trim($this->gender) ?: $this->patient->gender,
-            'address' => trim($this->address) ?: $this->patient->address,
-            'phone' => trim($this->phone) ?: $this->patient->phone,
-            'emergency_contact_name' => trim($this->emergencyContactName) ?: null,
-            'emergency_contact_relationship' => trim($this->emergencyContactRelationship) ?: null,
-            'emergency_contact_phone' => trim($this->emergencyContactPhone) ?: null,
-            'blood_type' => trim($this->bloodType) ?: null,
-            'allergies' => trim($this->allergies) ?: null,
+        $newValues = [
+            'gender' => trim((string) $this->gender) ?: $this->patient->gender,
+            'address' => trim((string) $this->address) ?: $this->patient->address,
+            'phone' => trim((string) $this->phone) ?: $this->patient->phone,
+            'emergency_contact_name' => trim((string) $this->emergencyContactName) ?: null,
+            'emergency_contact_relationship' => trim((string) $this->emergencyContactRelationship) ?: null,
+            'emergency_contact_phone' => trim((string) $this->emergencyContactPhone) ?: null,
+            'blood_type' => trim((string) $this->bloodType) ?: null,
+            'allergies' => trim((string) $this->allergies) ?: null,
             'health_examination_card' => $cardToSave,
-        ]);
+        ];
 
-        session()->flash('status', 'WCC School Health Examination Card (QR-CDMC-020) saved.');
+        $existingCard = is_array($this->patient->health_examination_card) ? $this->patient->health_examination_card : [];
+        $oldValues = [
+            'gender' => $this->patient->gender,
+            'address' => $this->patient->address,
+            'phone' => $this->patient->phone,
+            'emergency_contact_name' => $this->patient->emergency_contact_name ?: null,
+            'emergency_contact_relationship' => $this->patient->emergency_contact_relationship ?: null,
+            'emergency_contact_phone' => $this->patient->emergency_contact_phone ?: null,
+            'blood_type' => $this->patient->blood_type ?: null,
+            'allergies' => $this->patient->allergies ?: null,
+            'health_examination_card' => $existingCard,
+        ];
+
+        if (json_encode($oldValues) === json_encode($newValues)) {
+            $this->dispatch('toast', type: 'error', title: 'No Changes Made', message: 'No changes were detected on the WCC School Health Examination Card.');
+            return;
+        }
+
+        $this->patient->update($newValues);
+        $this->patient->refresh();
+        $this->healthCard = $cardToSave;
+
+        $this->dispatch('toast', type: 'success', title: 'Health Examination Card Saved', message: 'WCC School Health Examination Card (QR-CDMC-020) saved successfully.');
     }
     public function render(): View
     {

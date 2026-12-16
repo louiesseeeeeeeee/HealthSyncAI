@@ -43,3 +43,5 @@
         </div>
     </div>
 </header>
+
+@include('partials.floating-toast')

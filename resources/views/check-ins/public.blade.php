@@ -442,6 +442,7 @@ campus ?? '')),
         </div>
     </div>
 </div>
+@include('partials.floating-toast')
 </main>
 </x-guest-layout>
 
