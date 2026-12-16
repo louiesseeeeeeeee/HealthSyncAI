@@ -69,19 +69,30 @@ class Patient extends Model
         $datePart = now('Asia/Manila')->format('Ymd');
         $prefix = "PAT{$campusCode}-{$datePart}-" . ($isEmergency ? 'EU' : '');
 
-        $patNums = static::withoutGlobalScopes()
-            ->withTrashed()
+        $patNums = \Illuminate\Support\Facades\DB::table('patients')
             ->where('patient_number', 'like', $prefix . '%')
             ->pluck('patient_number');
 
         $ciNums = \Illuminate\Support\Facades\Schema::hasTable('check_ins')
-            ? \App\Models\CheckIn::withoutGlobalScopes()
+            ? \Illuminate\Support\Facades\DB::table('check_ins')
                 ->where('identity_number', 'like', $prefix . '%')
                 ->pluck('identity_number')
             : collect();
 
+        $pastMatches = [];
+        $pastTexts = \Illuminate\Support\Facades\DB::table('patients')
+            ->where('remarks', 'like', '%' . $prefix . '%')
+            ->pluck('remarks');
+        foreach ($pastTexts as $txt) {
+            if (is_string($txt) && preg_match_all('/' . preg_quote($prefix, '/') . '(\d{4})/', $txt, $m)) {
+                foreach ($m[1] as $digits) {
+                    $pastMatches[] = $prefix . $digits;
+                }
+            }
+        }
+
         $maxSeq = 0;
-        foreach ($patNums->merge($ciNums) as $code) {
+        foreach ($patNums->concat($ciNums)->concat($pastMatches) as $code) {
             if (is_string($code) && str_starts_with($code, $prefix)) {
                 $suffix = substr($code, strlen($prefix));
                 if (ctype_digit($suffix)) {
