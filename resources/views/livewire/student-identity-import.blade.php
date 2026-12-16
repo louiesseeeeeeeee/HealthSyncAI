@@ -79,7 +79,7 @@
                     </p>
                 </div>
 
-                <p class="clinical-notice" role="note" style="margin: 0; line-height: 1.55; padding: 0.95rem 1.1rem;">
+                <p role="note" style="margin: 0; font-size: 0.85rem; line-height: 1.55; padding: 0.85rem 1.1rem; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
                     Confirmed rows are added directly to the official college student identity directory. Existing records and repeated student IDs are skipped automatically.
                 </p>
 
