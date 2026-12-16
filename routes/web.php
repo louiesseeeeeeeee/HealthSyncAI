@@ -593,8 +593,7 @@ Route::middleware([
         })->name('admin.reports.students');
         Route::get('/patient-identities/import', StudentIdentityImport::class)->name('patient-identities.import');
         Route::get('/appointments', Appointments::class)->name('appointments');
-        Route::get('/medical-records', MedicalRecords::class)->name('medical-records');
-        Route::get('/medical-supplies', MedicalSupplies::class)->name('medical-supplies');
+            Route::get('/medical-supplies', MedicalSupplies::class)->name('medical-supplies');
         Route::get('/prescriptions', Prescriptions::class)->name('prescriptions');
         Route::get('/activity', StaffActivity::class)->name('activity');
         Route::get('/activity/export', StaffActivityExportController::class)->name('activity.export');

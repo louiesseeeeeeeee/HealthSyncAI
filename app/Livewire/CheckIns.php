@@ -767,6 +767,7 @@ public function markTimeOut(int $checkInId): void
 }
     public function render(): View
     {
+        try {
         $predictor = app(WaitingTimePredictor::class);
         $nextPatient = ClinicTime::whereBusinessDate(
             PatientCheckIn::query()->where('status', 'registered'),
@@ -803,6 +804,17 @@ public function markTimeOut(int $checkInId): void
             'nextPatient' => $nextPatient,
             'statusFilter' => $this->normalizedStatusFilter(),
         ]);
+        } catch (\Throwable $e) {
+            return view('livewire.check-ins', [
+                'checkIns' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15),
+                'waitPredictions' => collect(),
+                'pendingCount' => 0,
+                'todayQueueCount' => 0,
+                'nextPatient' => null,
+                'statusFilter' => 'pending',
+                'renderError' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function checkInsQuery(): Builder
