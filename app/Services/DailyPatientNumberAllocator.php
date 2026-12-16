@@ -14,6 +14,10 @@ class DailyPatientNumberAllocator
 
     public function nextNumber(string $campus = 'qc', ?string $visitDate = null): string
     {
+        if ($visitDate === null || $visitDate === \App\Support\ClinicTime::today()->toDateString()) {
+            return \App\Models\Patient::generatePatientNumber($campus, false);
+        }
+
         if (DB::connection()->getDriverName() === 'sqlite') {
             DB::statement('PRAGMA busy_timeout = 5000');
         }
@@ -34,7 +38,7 @@ class DailyPatientNumberAllocator
     public function branchCodeFor(string $campus): string
     {
         return match (strtolower(trim($campus))) {
-            'antipolo', 'ant' => 'ANT',
+            'antipolo', 'ant', 'ac' => 'AC',
             default => 'QC',
         };
     }
