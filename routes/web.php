@@ -1523,18 +1523,22 @@ SYS;
 
     Route::post('/workspace/visitor-log/{checkin}/time-out', function ($checkin) {
         $record = \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($checkin);
+        $nowManila = now('Asia/Manila');
         $updates = [
-            'time_out_at' => now('Asia/Manila'),
+            'completed_at' => $nowManila,
             'status' => 'completed',
         ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'time_out_at')) {
+            $updates['time_out_at'] = $nowManila;
+        }
         if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_ended_at') && empty($record->consultation_ended_at)) {
-            $updates['consultation_ended_at'] = now('Asia/Manila');
+            $updates['consultation_ended_at'] = $nowManila;
         }
         $record->update($updates);
 
         $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard');
         return redirect($redirectBase . '#clinic-counter-log-section')
-            ->with('status', 'Patient timed out.');
+            ->with('status', 'Patient timed out and logged in Daily History.');
     })->name('workspace.visitor-log.time-out');
     Route::get('/workspace/visitor-log/student-search', function (\Illuminate\Http\Request $request) {
         $q = trim((string) $request->query('q', ''));
