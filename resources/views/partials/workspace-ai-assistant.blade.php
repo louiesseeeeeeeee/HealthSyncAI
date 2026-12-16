@@ -588,11 +588,28 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.addEventListener("DOMContentLoaded", function () {
-        window.wccSyncCounterLogDock();
+        const scheduleDockSync = () => {
+            window.wccSyncCounterLogDock();
+            setTimeout(window.wccSyncCounterLogDock, 150);
+            setTimeout(window.wccSyncCounterLogDock, 300);
+        };
+        scheduleDockSync();
         const sidebar = document.querySelector("aside");
+        const wrapper = document.querySelector(".healthsync-dashboard");
         if (sidebar && typeof ResizeObserver !== "undefined") {
-            new ResizeObserver(() => window.wccSyncCounterLogDock()).observe(sidebar);
+            new ResizeObserver(scheduleDockSync).observe(sidebar);
         }
+        if (typeof MutationObserver !== "undefined") {
+            const mo = new MutationObserver(scheduleDockSync);
+            if (sidebar) mo.observe(sidebar, { attributes: true, attributeFilter: ["class", "style"] });
+            if (wrapper) mo.observe(wrapper, { attributes: true, attributeFilter: ["class", "style"] });
+        }
+        sidebar?.addEventListener("transitionend", window.wccSyncCounterLogDock);
+        document.addEventListener("click", (e) => {
+            if (e.target.closest("button, [aria-label*='sidebar' i], [title*='sidebar' i]")) {
+                scheduleDockSync();
+            }
+        });
         window.addEventListener("resize", window.wccSyncCounterLogDock);
         if (window.location.hash === "#clinic-counter-log-section") {
             setTimeout(() => window.wccHighlightCounterLog(), 250);
