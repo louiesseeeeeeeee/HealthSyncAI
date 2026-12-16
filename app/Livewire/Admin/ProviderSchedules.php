@@ -242,6 +242,7 @@ class ProviderSchedules extends Component
 
     public function saveSchedule(): void
     {
+        try {
         $validated = $this->validate([
             'clinic_provider_id' => ['required', 'integer', Rule::exists('clinic_providers', 'id')],
             'selected_dates' => ['required', 'array', 'min:1'],
@@ -296,7 +297,12 @@ class ProviderSchedules extends Component
             session()->flash('status', "Fixed schedule saved for {$savedCount} date(s) and synced with HealthSyncAI.");
         }
 
-        $this->resetForm();
+            $this->resetForm();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            session()->flash('status_error', 'Schedule save error: ' . $e->getMessage());
+        }
     }
 
     public function editSchedule(int $id): void
