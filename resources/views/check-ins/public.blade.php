@@ -23,7 +23,7 @@
                 this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
             },
         }"
-        x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000)"
+        x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
         x-on:scroll.window.passive="updateSkipButton()"
         x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
     >
