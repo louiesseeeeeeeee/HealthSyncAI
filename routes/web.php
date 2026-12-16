@@ -1543,7 +1543,7 @@ SYS;
     Route::get('/workspace/visitor-log/student-search', function (\Illuminate\Http\Request $request) {
         $q = trim((string) $request->query('q', ''));
         if ($q === '') return response()->json([]);
-        return response()->json(\App\Models\Patient::query()->with('identity')->where('patient_number', 'like', "%{$q}%")->orWhereHas('identity', fn ($iq) => $iq->where('school_id', 'like', "%{$q}%"))->orWhereRaw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) LIKE ?", ["%{$q}%"])->limit(8)->get()->map(function ($p) {
+        return response()->json(\App\Models\Patient::query()->with('identity')->where(function ($wq) use ($q) { $wq->where('patient_number', 'like', "%{$q}%")->orWhere('remarks', 'like', "%{$q}%")->orWhere('health_examination_card', 'like', "%{$q}%"); })->orWhereHas('identity', fn ($iq) => $iq->where('school_id', 'like', "%{$q}%"))->orWhereRaw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) LIKE ?", ["%{$q}%"])->limit(8)->get()->map(function ($p) {
             $card = is_array($p->health_examination_card) ? $p->health_examination_card : [];
             return ['patient_id' => $p->id, 'student_id' => $p->identity?->school_id ?? $p->patient_number ?? '', 'full_name' => $p->full_name, 'first_name' => $p->first_name ?? '', 'middle_name' => $p->middle_name ?? '', 'last_name' => $p->last_name ?? '', 'date_of_birth' => $p->date_of_birth?->toDateString() ?? '', 'gender' => $p->gender ?? '', 'civil_status' => $card['civil_status'] ?? '', 'strand_course' => $card['strand_course'] ?? '', 'phone' => $p->phone ?? '', 'email' => $p->email ?? '', 'address' => $p->address ?? '', 'emergency_contact_name' => $p->emergency_contact_name ?? '', 'emergency_contact_relationship' => $p->emergency_contact_relationship ?? '', 'emergency_contact_number' => $p->emergency_contact_phone ?? ''];
         }));
@@ -1595,6 +1595,9 @@ SYS;
             'symptom_concern' => $concerns,
         ]);
         if ($patient) {
+            if (! str_starts_with((string) $patient->patient_number, 'PAT' . \App\Models\Patient::resolveCampusCode($campusCode) . '-' . now('Asia/Manila')->format('Ymd') . '-EU')) {
+                $submittedPatNum = $patient->issueVisitPatientNumber($campusCode, true);
+            }
             $card = is_array($patient->health_examination_card) ? $patient->health_examination_card : [];
             if ($request->filled('civil_status')) $card['civil_status'] = $request->input('civil_status');
             if ($request->filled('strand_course')) $card['strand_course'] = trim((string) $request->input('strand_course'));

@@ -192,7 +192,7 @@
                                             <button type="submit" class="small-outline-button" style="background-color: #16a34a; color: #ffffff; border-color: #15803d; font-weight: 700;">Time In</button>
                                         </form>
                                     @else
-                                        @if ($vType === 'emergency')<button type="button" onclick="window.wccOpenEmModal(this)" data-id="{{ $log->id }}" data-pid="{{ $log->patient_id }}" data-sid="{{ $log->identity_number ?? $log->patient?->patient_number }}" data-fn="{{ $log->patient?->first_name ?? $log->first_name }}" data-mn="{{ $log->patient?->middle_name ?? $log->middle_name }}" data-ln="{{ $log->patient?->last_name ?? $log->last_name }}" data-dob="{{ ($log->patient?->date_of_birth ?? $log->date_of_birth)?->toDateString() }}" data-gender="{{ $log->patient?->gender ?? $log->gender }}" data-cs="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['civil_status'] ?? '') : '' }}" data-sc="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['strand_course'] ?? ($log->patient?->identity?->strand_or_course ?? '')) : ($log->patient?->identity?->strand_or_course ?? '') }}" data-phone="{{ $log->patient?->phone ?? $log->phone }}" data-email="{{ $log->patient?->email ?? $log->email }}" data-addr="{{ $log->patient?->address ?? $log->address }}" data-ecn="{{ $log->patient?->emergency_contact_name ?? $log->emergency_contact_name }}" data-ecr="{{ $log->patient?->emergency_contact_relationship ?? $log->emergency_contact_relationship }}" data-ecp="{{ $log->patient?->emergency_contact_phone ?? $log->emergency_contact_number }}" data-qr="{{ in_array('QR_STUDENT_FILL_OPEN', is_array($log->symptom_concern) ? $log->symptom_concern : [], true) ? '1' : '0' }}" class="small-outline-button" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;font-weight:700;margin-right:4px;">Edit</button>@endif
+                                        @if ($vType === 'emergency')<button type="button" onclick="window.wccOpenEmModal(this)" data-id="{{ $log->id }}" data-pid="{{ $log->patient_id }}" data-patnum="{{ $log->patient?->patient_number ?? (str_starts_with((string) $log->identity_number, 'PAT') ? $log->identity_number : '') }}" data-sid="{{ $log->patient?->identity?->school_id ?? (!str_starts_with((string) $log->identity_number, 'PAT') ? $log->identity_number : '') }}" data-fn="{{ $log->patient?->first_name ?? $log->first_name }}" data-mn="{{ $log->patient?->middle_name ?? $log->middle_name }}" data-ln="{{ $log->patient?->last_name ?? $log->last_name }}" data-dob="{{ ($log->patient?->date_of_birth ?? $log->date_of_birth)?->toDateString() }}" data-gender="{{ $log->patient?->gender ?? $log->gender }}" data-cs="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['civil_status'] ?? '') : '' }}" data-sc="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['strand_course'] ?? ($log->patient?->identity?->strand_or_course ?? '')) : ($log->patient?->identity?->strand_or_course ?? '') }}" data-phone="{{ $log->patient?->phone ?? $log->phone }}" data-email="{{ $log->patient?->email ?? $log->email }}" data-addr="{{ $log->patient?->address ?? $log->address }}" data-ecn="{{ $log->patient?->emergency_contact_name ?? $log->emergency_contact_name }}" data-ecr="{{ $log->patient?->emergency_contact_relationship ?? $log->emergency_contact_relationship }}" data-ecp="{{ $log->patient?->emergency_contact_phone ?? $log->emergency_contact_number }}" data-qr="{{ in_array('QR_STUDENT_FILL_OPEN', is_array($log->symptom_concern) ? $log->symptom_concern : [], true) ? '1' : '0' }}" class="small-outline-button" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;font-weight:700;margin-right:4px;">Edit</button>@endif
 <form method="POST" action="{{ route('workspace.visitor-log.time-out', $log) }}" style="margin: 0;">
                                             @csrf
                                             <button type="submit" class="small-outline-button" style="background-color: #1c3559; color: #ffffff; border-color: #1c3559; font-weight: 700;">Time Out</button>
@@ -301,39 +301,31 @@
         <div><label style="font-size:0.7rem;font-weight:700;">Civil Status</label><select name="civil_status" id="em_cs" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"><option value="">Select</option><option value="Single">Single</option><option value="Married">Married</option><option value="Widowed">Widowed</option></select></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Strand / Course</label>@php
   $wccCourses = collect([
-    "ABM - Accountancy, Business and Management",
-    "HUMSS - Humanities and Social Sciences",
-    "STEM - Science, Technology, Engineering and Mathematics",
-    "TVL - Technical-Vocational-Livelihood",
-    "BSN - Bachelor of Science in Nursing",
-    "BSRT - Bachelor of Science in Radiologic Technology",
-    "BSMT - Bachelor of Science in Medical Technology",
-    "BSPT - Bachelor of Science in Physical Therapy",
-    "BSPharma - Bachelor of Science in Pharmacy",
-    "BSHM - Bachelor of Science in Hospitality Management",
-    "BSTM - Bachelor of Science in Tourism Management",
-    "BSBA - Bachelor of Science in Business Administration",
-    "BSIT - Bachelor of Science in Information Technology",
-    "BSCS - Bachelor of Science in Computer Science",
-    "BSCA - Bachelor of Science in Customs Administration",
-    "BSA - Bachelor of Science in Aeronautical Engineering",
-    "BSAMT - Bachelor of Science in Aircraft Maintenance Technology",
-  ]);
-  try {
-    if (class_exists(\App\Models\PatientIdentity::class) && \Illuminate\Support\Facades\Schema::hasTable('patient_identities')) {
-      $piCols = \Illuminate\Support\Facades\Schema::getColumnListing('patient_identities');
-      $courseCol = collect(['program_or_strand', 'strand_or_course', 'course_or_strand', 'course', 'program'])->first(fn ($c) => in_array($c, $piCols, true));
-      if ($courseCol) {
-        $dbCourses = \App\Models\PatientIdentity::withoutGlobalScopes()
-          ->whereNotNull($courseCol)
-          ->where($courseCol, "!=", "")
-          ->distinct()
-          ->pluck($courseCol);
-        $wccCourses = $wccCourses->merge($dbCourses)->map(fn ($c) => trim((string) $c))->filter()->unique()->sort()->values();
-      }
-    }
-  } catch (\Throwable $e) {
-  }
+    "Bachelor of Science in Nursing (BSN)",
+    "Bachelor of Science in Medical Technology / Medical Laboratory Science (BSMT / BSMLS)",
+    "Bachelor of Science in Radiologic Technology (BSRT)",
+    "Bachelor of Science in Physical Therapy (BSPT)",
+    "Bachelor of Science in Pharmacy (BSP)",
+    "Bachelor of Science in Nutrition and Dietetics (BSND)",
+    "Bachelor of Science in Psychology (BS Psych)",
+    "Bachelor of Science in Biology (BS Bio)",
+    "Bachelor of Science in Tourism Management (BSTM)",
+    "Bachelor of Science in Hospitality Management (BSHM)",
+    "Bachelor of Science in Information Technology (BSIT)",
+    "Bachelor of Science in Business Administration (BSBA)",
+    "Bachelor of Science in Real Estate Management (BSREM)",
+    "Bachelor of Public Administration (BPA)",
+    "BS in Accountancy (BSA)",
+    "BS in Business Administration – Major in Marketing Management (BSBA)",
+    "BS in Criminology (BSCrim)",
+    "BS in Entertainment and Multimedia Computing – Major in Game Development (BSEMC)",
+    "BS in Hospitality Management – Specialized in Cruise Ship Management (BSHM)",
+    "BS in Information Technology – Specialized in Cyber Security, Game Development, Digital Animation, Data Analytics, or Healthcare Information Systems (BSIT)",
+    "BS in Nursing (BSN)",
+    "BS in Real Estate Management (BSREM)",
+    "BS in Tourism Management – Leading to Flight Attendant (BSTM)",
+    "BA in Communication – Specialized in Multimedia Arts (BAComm)",
+  ])->unique()->values();
 @endphp
 <select name="strand_course" id="em_sc" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;background:#ffffff;"><option value="">Select Strand / Course</option>@foreach ($wccCourses as $courseOpt)<option value="{{ $courseOpt }}">{{ $courseOpt }}</option>@endforeach</select></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Mobile Number</label><input name="phone" id="em_phone" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
@@ -352,6 +344,6 @@
 </div>
 <script>
 
-window.wccOpenEmModal=function(btn){const d=btn.dataset;document.getElementById('wcc-em-form').action='/workspace/visitor-log/'+d.id+'/emergency-update';document.getElementById('em_pid').value=d.pid||'';if(document.getElementById('em_sid')){const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';document.getElementById('em_sid').value=(d.sid && !/^PAT-[A-Z0-9]+$/i.test(d.sid))?d.sid:autoEu;}document.getElementById('em_fn').value=d.fn||'';document.getElementById('em_mn').value=d.mn||'';document.getElementById('em_ln').value=d.ln||'';document.getElementById('em_dob').value=d.dob||'';document.getElementById('em_gender').value=d.gender||'';if(document.getElementById('em_cs'))document.getElementById('em_cs').value=d.cs||'';if(document.getElementById('em_sc')){const scEl=document.getElementById('em_sc');const scVal=d.sc||'';if(scVal && ![...scEl.options].some(o=>o.value===scVal)){const opt=new Option(scVal,scVal,true,true);scEl.add(opt);}scEl.value=scVal;}document.getElementById('em_phone').value=d.phone||'';document.getElementById('em_email').value=d.email||'';document.getElementById('em_addr').value=d.addr||'';document.getElementById('em_ecn').value=d.ecn||'';document.getElementById('em_ecr').value=d.ecr||'';document.getElementById('em_ecp').value=d.ecp||'';document.getElementById('em_qr').value='1';document.getElementById('em_badge').textContent=d.pid?'Linked to Student #'+d.pid+' (Emergency preserved)':'Unlinked Emergency Walk-In';document.getElementById('wcc-em-modal').style.display='flex';};
+window.wccOpenEmModal=function(btn){const d=btn.dataset;const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';const cleanPat=(d.patnum && !/^PAT-[A-Z0-9]+$/i.test(d.patnum))?d.patnum:autoEu;const cleanSid=(d.sid && !/^PAT/i.test(d.sid))?d.sid:'';document.getElementById('wcc-em-form').action='/workspace/visitor-log/'+d.id+'/emergency-update';document.getElementById('em_pid').value=d.pid||'';if(document.getElementById('em_sid')){const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';document.getElementById('em_sid').value=(d.sid && !/^PAT-[A-Z0-9]+$/i.test(d.sid))?d.sid:autoEu;}document.getElementById('em_fn').value=d.fn||'';document.getElementById('em_mn').value=d.mn||'';document.getElementById('em_ln').value=d.ln||'';document.getElementById('em_dob').value=d.dob||'';document.getElementById('em_gender').value=d.gender||'';if(document.getElementById('em_cs'))document.getElementById('em_cs').value=d.cs||'';if(document.getElementById('em_sc')){const scEl=document.getElementById('em_sc');const scVal=d.sc||'';if(scVal && ![...scEl.options].some(o=>o.value===scVal)){const opt=new Option(scVal,scVal,true,true);scEl.add(opt);}scEl.value=scVal;}document.getElementById('em_phone').value=d.phone||'';document.getElementById('em_email').value=d.email||'';document.getElementById('em_addr').value=d.addr||'';document.getElementById('em_ecn').value=d.ecn||'';document.getElementById('em_ecr').value=d.ecr||'';document.getElementById('em_ecp').value=d.ecp||'';document.getElementById('em_qr').value='1';document.getElementById('em_badge').textContent=d.pid?'Linked to Student #'+d.pid+' (Emergency preserved)':'Unlinked Emergency Walk-In';document.getElementById('wcc-em-modal').style.display='flex';};
 window.wccEmSearch=async function(q){const box=document.getElementById('em_res');if(!q||q.trim().length<1){box.style.display='none';return;}const r=await fetch('/workspace/visitor-log/student-search?q='+encodeURIComponent(q.trim()));const list=await r.json();box.innerHTML=list.length?'':'<div style="padding:0.5rem;font-size:0.75rem;color:#64748b;">No match</div>';list.forEach(s=>{const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;text-align:left;padding:0.5rem 0.7rem;border:0;border-bottom:1px solid #f1f5f9;background:#fff;cursor:pointer;display:flex;justify-content:space-between;font-size:0.78rem;';b.innerHTML='<b>'+s.full_name+'</b><span>'+(s.student_id||'')+'</span>';b.onclick=()=>{document.getElementById('em_pid').value=s.patient_id||'';if(document.getElementById('em_sid'))document.getElementById('em_sid').value=s.student_id||'';document.getElementById('em_fn').value=s.first_name||'';document.getElementById('em_mn').value=s.middle_name||'';document.getElementById('em_ln').value=s.last_name||'';document.getElementById('em_dob').value=s.date_of_birth||'';document.getElementById('em_gender').value=s.gender||'';document.getElementById('em_cs').value=s.civil_status||'';document.getElementById('em_sc').value=s.strand_course||'';document.getElementById('em_phone').value=s.phone||'';document.getElementById('em_email').value=s.email||'';document.getElementById('em_addr').value=s.address||'';document.getElementById('em_ecn').value=s.emergency_contact_name||'';document.getElementById('em_ecr').value=s.emergency_contact_relationship||'';document.getElementById('em_ecp').value=s.emergency_contact_number||'';document.getElementById('em_badge').textContent='Linked: '+s.full_name+' ('+(s.student_id||'')+')';box.style.display='none';};box.appendChild(b);});box.style.display='block';};
 </script>

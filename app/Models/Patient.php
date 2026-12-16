@@ -98,6 +98,32 @@ class Patient extends Model
         });
     }
 
+    public function issueVisitPatientNumber(?string $campus = null, bool $isEmergency = false): string
+    {
+        $newNum = static::generatePatientNumber($campus ?: $this->campus, $isEmergency);
+        $oldNum = trim((string) ($this->patient_number ?? ''));
+        $card = is_array($this->health_examination_card) ? $this->health_examination_card : [];
+        $past = is_array($card['past_patient_numbers'] ?? null) ? $card['past_patient_numbers'] : [];
+        if ($oldNum !== '' && $oldNum !== $newNum && ! in_array($oldNum, $past, true)) {
+            $past[] = $oldNum;
+        }
+        $card['past_patient_numbers'] = $past;
+
+        $remarks = (string) ($this->remarks ?? '');
+        if ($oldNum !== '' && ! str_contains($remarks, $oldNum)) {
+            $remarks = trim($remarks . "\nPrior Visit ID: " . $oldNum);
+        }
+
+        $this->forceFill([
+            'patient_number' => $newNum,
+            'health_examination_card' => $card,
+            'remarks' => $remarks,
+            'status' => $isEmergency ? 'emergency' : ($this->status ?: 'active'),
+        ])->save();
+
+        return $newNum;
+    }
+
     public function getFullNameAttribute(): string
     {
         return implode(' ', array_filter([
