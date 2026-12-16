@@ -159,7 +159,7 @@
             <div style="overflow-x: auto;">
                 <table class="health-table" style="width: 100%; font-size: 0.8rem; margin: 0;">
                     <thead>
-                        <tr><th>LOG #</th><th>STUDENT</th><th>CATEGORY</th><th>PURPOSE</th><th>TIME IN</th><th>ACTION</th></tr>
+                        <tr><th>PATIENT #</th><th>STUDENT</th><th>CATEGORY</th><th>PURPOSE</th><th>TIME IN</th><th>ACTION</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($activeInsideLogs as $log)
@@ -179,7 +179,7 @@
                                 };
                             @endphp
                             <tr>
-                                <td><strong>#{{ str_pad((string) $log->queue_number, 3, '0', STR_PAD_LEFT) }}</strong></td>
+                                <td>@php $patNum = $log->patient?->patient_number ?: (str_starts_with((string) $log->identity_number, 'PAT') ? $log->identity_number : null); @endphp@if($patNum)<strong>{{ $patNum }}</strong>@else<span style="font-size: 0.72rem; font-weight: 600; color: #94a3b8;">Unassigned</span>@endif</td>
                                 <td>
                                     <strong>{{ $log->patient?->full_name ?: $log->full_name }}</strong>
                                     @if ($log->identity_number)
@@ -254,12 +254,12 @@
                         <div x-show="selDate === '{{ $dateKey }}'" style="overflow-x: auto;">
                             <table class="health-table" style="width: 100%; font-size: 0.78rem; margin: 0;">
                                 <thead>
-                                    <tr><th>LOG #</th><th>STUDENT</th><th>PURPOSE</th><th>TIME IN</th><th>TIME OUT</th></tr>
+                                    <tr><th>PATIENT #</th><th>STUDENT</th><th>PURPOSE</th><th>TIME IN</th><th>TIME OUT</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($dayLogs as $hLog)
                                         <tr>
-                                            <td><strong>#{{ str_pad((string) $hLog->queue_number, 3, '0', STR_PAD_LEFT) }}</strong></td>
+                                            <td>@php $hPatNum = $hLog->patient?->patient_number ?: (str_starts_with((string) $hLog->identity_number, 'PAT') ? $hLog->identity_number : null); @endphp@if($hPatNum)<strong>{{ $hPatNum }}</strong>@else<span style="font-size: 0.72rem; font-weight: 600; color: #94a3b8;">Unassigned</span>@endif</td>
                                             <td><strong>{{ $hLog->patient?->full_name ?: $hLog->full_name }}</strong></td>
                                             <td>{{ $hLog->reason_for_visit ?: 'Clinic Visit' }}</td>
                                             <td style="color: #166534; font-weight: 600;">{{ ($hLog->time_in_at ?? $hLog->created_at) ? \App\Support\ClinicTime::formatSystemTimestamp($hLog->time_in_at ?? $hLog->created_at, 'h:i A') : '-' }}</td>
