@@ -6,6 +6,15 @@
             <div>
                 <h2>{{ $patient->full_name }}</h2>
                 <p>{{ $patient->patient_number }} · {{ strtoupper($patient->campus ?? 'QC') }} Campus · DOB: {{ $patient->date_of_birth?->format('M d, Y') ?: 'Not recorded' }}</p>
+            @php($pastNums = is_array($patient->health_examination_card['past_patient_numbers'] ?? null) ? array_values(array_filter($patient->health_examination_card['past_patient_numbers'])) : [])
+            @if (! empty($pastNums))
+                <div style="margin-top: 0.45rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;">
+                    <span style="font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em;">Past Visit Numbers:</span>
+                    @foreach (array_reverse($pastNums) as $pNum)
+                        <span style="font-size: 0.72rem; font-weight: 700; color: #334155; background-color: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 0.45rem; padding: 0.15rem 0.5rem;">{{ $pNum }}</span>
+                    @endforeach
+                </div>
+            @endif
             </div>
             <a href="{{ route('patients') }}" class="small-outline-button">Back to patient records</a>
         </div>
