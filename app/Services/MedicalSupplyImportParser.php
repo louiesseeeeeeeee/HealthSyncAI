@@ -78,7 +78,7 @@ class MedicalSupplyImportParser
     private function parseXlsx(string $path, ?GeminiService $gemini): array
     {
         if (! class_exists(ZipArchive::class)) {
-            return $this->parseXlsxPurePhp($path);
+            return $this->parseXlsxPurePhp($path, $gemini);
         }
 
         $archive = new ZipArchive;
@@ -513,7 +513,7 @@ class MedicalSupplyImportParser
         return $strings;
     }
 
-    private function parseXlsxPurePhp(string $path): array
+    private function parseXlsxPurePhp(string $path, ?GeminiService $gemini = null): array
     {
         $zip = SimpleXlsxZip::openEntries($path, self::MAX_XML_BYTES);
         $workbookXml = $zip->get('xl/workbook.xml') ?? throw new InvalidArgumentException('The XLSX workbook is missing workbook.xml.');
@@ -582,6 +582,6 @@ class MedicalSupplyImportParser
             array_slice($rawRows, 0, 200)
         ));
 
-        return $this->normalizeTableRows($rawRows, $textPreview);
+        return $this->normalizeTableRows($rawRows, $textPreview, $gemini);
     }
 }
