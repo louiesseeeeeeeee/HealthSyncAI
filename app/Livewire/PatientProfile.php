@@ -145,8 +145,12 @@ class PatientProfile extends Component
 
     public function saveHealthExaminationCard(): void
     {
+        $this->age = $this->age !== null ? (string) $this->age : '';
+        $this->phone = $this->phone !== null ? (string) $this->phone : '';
+        $this->emergencyContactPhone = $this->emergencyContactPhone !== null ? (string) $this->emergencyContactPhone : '';
+
         $this->validate([
-            'age' => ['nullable', 'string', 'max:10'],
+            'age' => ['nullable', 'max:10'],
             'gender' => ['nullable', 'string', 'max:30'],
             'civilStatus' => ['nullable', 'string', 'max:30'],
             'strandCourse' => ['nullable', 'string', 'max:120'],
