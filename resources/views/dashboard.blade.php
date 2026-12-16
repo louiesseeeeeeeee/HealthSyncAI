@@ -163,13 +163,13 @@
                         @else
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.75rem;">
                                 @foreach ($upcomingDutySchedules as $idx => $duty)
-                                    <?php
+                                    @php
                                         $isTodayDuty = $duty->scheduled_date?->toDateString() === $todayStr;
                                         $provType = strtolower((string) ($duty->clinicProvider?->provider_type ?? ''));
                                         $roleTag = $provType === 'dentist' ? 'Dentist' : ($provType === 'nurse' ? 'Nurse' : 'Physician');
                                         $statusLabel = ucfirst((string) ($duty->availability_status ?: 'available'));
                                         $isAvailableStatus = strtolower($statusLabel) === 'available';
-                                    ?>
+                                    @endphp
                                     <div
                                         @if ($idx >= 6) x-show="showAllShifts" x-cloak @endif
                                         style="border: 1px solid {{ $isTodayDuty ? '#93c5fd' : '#e2e8f0' }}; background-color: {{ $isTodayDuty ? '#eff6ff' : '#f8fafc' }}; border-radius: 0.9rem; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.3rem;"
