@@ -367,13 +367,11 @@ campus ?? '')),
                 <div style="padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem;">
                     <template x-for="prov in liveProviders.filter(p => p.campus === (selectedCampus || 'QC'))" :key="prov.id">
                         <div
-                            style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0.85rem; border-radius: 0.85rem; transition: all 0.2s ease;"
-                            :style="prov.in_clinic ? 'background-color: #f0fdf4; border: 1.5px solid #86efac; box-shadow: 0 2px 6px rgba(22, 163, 74, 0.08);' : 'background-color: #f8fafc; border: 1px solid #e2e8f0;'"
+                            :style="'display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0.85rem; border-radius: 0.85rem; transition: all 0.2s ease; ' + (prov.in_clinic ? 'background-color: #f0fdf4; border: 1.5px solid #86efac; box-shadow: 0 2px 6px rgba(22, 163, 74, 0.08);' : 'background-color: #f8fafc; border: 1px solid #e2e8f0;')"
                         >
                             <div style="display: flex; align-items: center; gap: 0.65rem; min-width: 0; flex: 1;">
                                 <div
-                                    style="width: 2.1rem; height: 2.1rem; border-radius: 0.65rem; display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 800; flex-shrink: 0;"
-                                    :style="prov.in_clinic ? 'background-color: #dcfce7; color: #15803d; border: 1px solid #86efac;' : 'background-color: #e2e8f0; color: #475569;'"
+                                    :style="'width: 2.1rem; height: 2.1rem; border-radius: 0.65rem; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 800; flex-shrink: 0; ' + (prov.in_clinic ? 'background-color: #dcfce7; color: #15803d; border: 1px solid #86efac;' : 'background-color: #e2e8f0; color: #475569;')"
                                     x-text="(prov.name || 'D').trim().charAt(0).toUpperCase()"
                                 ></div>
                                 <div style="min-width: 0; flex: 1;">
@@ -382,12 +380,10 @@ campus ?? '')),
                                 </div>
                             </div>
                             <span
-                                style="flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.38rem; font-size: 0.7rem; font-weight: 700; padding: 0.28rem 0.7rem; border-radius: 9999px; letter-spacing: 0.01em;"
-                                :style="prov.in_clinic ? 'background-color: #16a34a; color: #ffffff; box-shadow: 0 2px 5px rgba(22, 163, 74, 0.25);' : 'background-color: #e2e8f0; color: #475569;'"
+                                :style="'flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.38rem; font-size: 0.7rem; font-weight: 700; padding: 0.28rem 0.72rem; border-radius: 9999px; letter-spacing: 0.01em; ' + (prov.in_clinic ? 'background-color: #16a34a; color: #ffffff; box-shadow: 0 2px 5px rgba(22, 163, 74, 0.25);' : 'background-color: #e2e8f0; color: #475569;')"
                             >
                                 <span
-                                    style="width: 0.45rem; height: 0.45rem; border-radius: 9999px; display: inline-block;"
-                                    :style="prov.in_clinic ? 'background-color: #bbf7d0;' : 'background-color: #94a3b8;'"
+                                    :style="'width: 0.45rem; height: 0.45rem; border-radius: 9999px; display: inline-block; ' + (prov.in_clinic ? 'background-color: #bbf7d0;' : 'background-color: #94a3b8;')"
                                 ></span>
                                 <span x-text="prov.in_clinic ? 'In Clinic' : 'Out'"></span>
                             </span>
