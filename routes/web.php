@@ -294,7 +294,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $idRec = ($sid !== '' || ($fn !== '' && $ln !== '')) ? \App\Models\PatientIdentity::withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $activeCampusUpper])->when($sid !== '', fn ($q) => $q->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid]))->when($sid === '' && $fn !== '' && $ln !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln]))->first() : null;
         $pat = ($fn !== '' && $ln !== '') ? \App\Models\Patient::withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $activeCampusUpper])->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln])->first() : null;
         $linked = $pat ?? $idRec?->patient;
-        $em = \App\Models\Checkin::query()->whereDate('check_in_date', \App\Support\ClinicTime::today()->toDateString())->where('visit_type', 'emergency')->whereNull('time_out_at')->where(function ($q) use ($linked, $sid, $fn, $ln) {
+        $em = \App\Models\CheckIn::query()->whereDate('check_in_date', \App\Support\ClinicTime::today()->toDateString())->where('visit_type', 'emergency')->whereNull('time_out_at')->where(function ($q) use ($linked, $sid, $fn, $ln) {
             if ($linked) $q->where('patient_id', $linked->id);
             if ($sid !== '') $q->orWhereRaw('UPPER(TRIM(identity_number)) = ?', [$sid]);
             if ($fn !== '' && $ln !== '') $q->orWhere(fn ($s) => $s->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln]));
@@ -767,7 +767,7 @@ Route::middleware([
                     ->first();
             }
 
-            $emergencyCountToday = \App\Models\Checkin::query()
+            $emergencyCountToday = \App\Models\CheckIn::query()
                 ->whereDate("check_in_date", $today)
                 ->where("visit_type", "emergency")
                 ->count() + 1;
@@ -798,14 +798,14 @@ Route::middleware([
                 ]);
             }
 
-            $checkin = \App\Models\Checkin::create([
+            $checkin = \App\Models\CheckIn::create([
                 "patient_id" => $patient?->id,
                 "campus" => $campus,
                 "first_name" => $firstName,
                 "middle_name" => $middleName,
                 "last_name" => $lastName,
                 "visit_type" => "emergency",
-                "queue_number" => ((int) \App\Models\Checkin::query()->whereDate("check_in_date", $today)->max("queue_number")) + 1,
+                "queue_number" => ((int) \App\Models\CheckIn::query()->whereDate("check_in_date", $today)->max("queue_number")) + 1,
                 "symptom_concern" => ["Emergency Triage - Immediate Care"],
                 "status" => "in_consultation",
                 "check_in_date" => $today,
@@ -830,8 +830,8 @@ Route::middleware([
         }
 
         $totalPatients = \App\Models\Patient::query()->count();
-        $todayQueueCount = \App\Models\Checkin::query()->whereDate('created_at', $today)->count();
-        $activeInsideCount = \App\Models\Checkin::query()
+        $todayQueueCount = \App\Models\CheckIn::query()->whereDate('created_at', $today)->count();
+        $activeInsideCount = \App\Models\CheckIn::query()
             ->whereDate('created_at', $today)
             ->whereNotNull('time_in_at')
             ->whereNull('time_out_at')
@@ -1157,7 +1157,7 @@ Route::middleware([
                 $course = $pat->course ?? ($pat->program ?? ($pat->department ?? 'N/A'));
                 $campusVal = strtoupper((string) ($pat->campus ?? $userCampusUpper));
 
-                $visitCount = \App\Models\Checkin::withoutGlobalScopes()
+                $visitCount = \App\Models\CheckIn::withoutGlobalScopes()
                     ->where('patient_id', $pat->id)
                     ->count();
 
@@ -1170,7 +1170,7 @@ Route::middleware([
                 $apptCount = $appts->count();
                 $latestAppt = $appts->first();
 
-                $lastCheckin = \App\Models\Checkin::withoutGlobalScopes()
+                $lastCheckin = \App\Models\CheckIn::withoutGlobalScopes()
                     ->where('patient_id', $pat->id)
                     ->latest()
                     ->first();
@@ -1446,24 +1446,33 @@ SYS;
             'patient_links' => $patientLinks,
         ]);
     })->name('workspace.ai-assistant');    Route::get('/workspace/visitor-log/export', function (\Illuminate\Http\Request $request) {
-        $dates = array_filter(explode(',', (string) $request->query('dates', '')));
-        $query = \App\Models\Checkin::query()->latest();
+        $rawDates = trim((string) ($request->query('dates') ?: $request->query('date', '')));
+        $dates = array_values(array_filter(array_map('trim', explode(',', $rawDates))));
+        $query = \App\Models\CheckIn::query()->latest();
         if (!empty($dates)) {
             $query->where(function ($q) use ($dates) {
                 foreach ($dates as $d) {
-                    $q->orWhereDate('created_at', trim($d));
+                    $q->orWhereDate('created_at', $d);
                 }
             });
         }
         $rows = $query->limit(500)->get();
         return response()->streamDownload(function () use ($rows) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['ID', 'Student/Patient', 'Reason', 'Status', 'Created At']);
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['ID', 'Student / Patient', 'Purpose / Reason', 'Status', 'Time In']);
             foreach ($rows as $r) {
-                fputcsv($out, [$r->id, $r->full_name ?? $r->student_number ?? 'Visitor', $r->reason ?? $r->chief_complaint ?? '', $r->status ?? '', $r->created_at]);
+                $timeStr = $r->created_at ? (' ' . \App\Support\ClinicTime::formatSystemTimestamp($r->created_at, 'M j, Y g:i A')) : '';
+                fputcsv($out, [
+                    $r->id,
+                    $r->full_name ?? $r->student_number ?? 'Visitor',
+                    $r->reason_for_visit ?? $r->reason ?? $r->chief_complaint ?? '',
+                    ucfirst(str_replace('_', ' ', (string) ($r->status ?? ''))),
+                    $timeStr,
+                ]);
             }
             fclose($out);
-        }, 'visitor-log.csv');
+        }, 'wcc-visitor-log-' . now('Asia/Manila')->format('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     })->name('workspace.visitor-log.export');
 
     Route::post('/workspace/visitor-log/time-in', function (\Illuminate\Http\Request $request) {
@@ -1493,7 +1502,7 @@ SYS;
         $firstName = $patient?->first_name ?? ($parts[0] ?? $namePart);
         $lastName = $patient?->last_name ?? (count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'Visitor');
 
-        $checkin = \App\Models\Checkin::create([
+        $checkin = \App\Models\CheckIn::create([
             'patient_id' => $patient?->id,
             'first_name' => $firstName,
             'middle_name' => $patient?->middle_name,
@@ -1508,7 +1517,7 @@ SYS;
         return back()->with('status', 'Student visitor timed in.');
     })->name('workspace.visitor-log.time-in');
 
-    Route::post('/workspace/visitor-log/{checkin}/time-out', function (\App\Models\Checkin $checkin) {
+    Route::post('/workspace/visitor-log/{checkin}/time-out', function (\App\Models\CheckIn $checkin) {
         $checkin->recordTimeOut();
         return back()->with('status', 'Patient timed out.');
     })->name('workspace.visitor-log.time-out');
@@ -1521,7 +1530,7 @@ SYS;
         }));
     })->name('workspace.visitor-log.student-search');
 
-    Route::post('/workspace/visitor-log/{checkin}/emergency-update', function (\Illuminate\Http\Request $request, \App\Models\Checkin $checkin) {
+    Route::post('/workspace/visitor-log/{checkin}/emergency-update', function (\Illuminate\Http\Request $request, \App\Models\CheckIn $checkin) {
         $patient = $request->filled('patient_id') ? \App\Models\Patient::find((int) $request->input('patient_id')) : null;
         $qrAllowed = true;
         $concerns = array_values(array_filter(is_array($checkin->symptom_concern) ? $checkin->symptom_concern : ['Emergency Triage - Immediate Care'], fn ($c) => $c !== 'QR_STUDENT_FILL_OPEN'));
