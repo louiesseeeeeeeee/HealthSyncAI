@@ -40,6 +40,8 @@
         0%, 100% { box-shadow: 0 10px 24px rgba(220, 38, 38, 0.28), 0 0 0 0 rgba(234, 179, 8, 0.6); }
         50% { box-shadow: 0 14px 28px rgba(220, 38, 38, 0.38), 0 0 0 8px rgba(234, 179, 8, 0); }
     }
+    .wcc-floating-dock > div, .wcc-bell-btn, .wcc-assistant-pill { pointer-events: auto; }
+    .wcc-floating-dock > div:has(.wcc-bell-btn) { pointer-events: none; }
     .wcc-bell-btn {
         position: relative;
         width: 3.15rem;
@@ -516,7 +518,7 @@
     </div>
 </div>
 
-@if (auth()->user()?->isAdmin() || auth()->user()?->isClinicStaff())
+@if (auth()->user()?->isClinicStaff())
 <div id="wcc-counter-log-dock" style="position: fixed; left: 17.5rem; bottom: 1.5rem; z-index: 9990; font-family: Inter, system-ui, -apple-system, sans-serif; transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);">
     <button
         type="button"
