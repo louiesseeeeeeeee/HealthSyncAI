@@ -343,7 +343,7 @@ campus ?? '')),
                 x-transition:leave-end="translate-x-full"
                 style="position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: 100%; max-width: 27rem; height: 100dvh; overflow-y: auto; background-color: #f1f5f9; box-shadow: -12px 0 35px rgba(15, 23, 42, 0.25); padding: 1.25rem; display: flex; flex-direction: column; gap: 1.15rem;"
             >
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.65rem; border-bottom: 1px solid #cbd5e1;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.75rem; margin-bottom: 1.15rem; border-bottom: 1px solid #cbd5e1;">
                     <div>
                         <p style="margin: 0; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: #64748b; text-transform: uppercase;">WCC Clinic Sidebar</p>
                         <h2 style="margin: 0.1rem 0 0 0; font-size: 1rem; font-weight: 700; color: #192f52;">Doctors, Hours &amp; Guide</h2>
@@ -356,17 +356,10 @@ campus ?? '')),
                         ✕ Close
                     </button>
                 </div>
-            {{-- 1. Urgent Medical Notice (Red) --}}
-            <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 1rem 1.2rem;" class="rounded-2xl shadow-sm space-y-1.5">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <span style="background-color: #e11d48; color: #ffffff; width: 1.25rem; height: 1.25rem; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 9999px; font-weight: 800; font-size: 0.7rem; flex-shrink: 0;">!</span>
-                    <span style="color: #9f1239; letter-spacing: 0.06em; line-height: 1;" class="text-xs font-bold uppercase">Urgent Medical Notice</span>
-                </div>
-                <p style="color: #881337; margin: 0;" class="text-xs font-medium leading-5">For urgent medical concerns, please speak to clinic staff directly at the clinic counter immediately instead of waiting online.</p>
-            </div>
+
 
                         {{-- Live Clinic Provider Presence (In / Out - Real-Time 2s Polling) --}}
-            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; border-radius: 1rem; box-shadow: 0 1px 3px rgba(15,23,42,0.06);">
+            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; border-radius: 1rem; box-shadow: 0 1px 3px rgba(15,23,42,0.06); margin-bottom: 1.15rem;">
                 <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 0.9rem 1.2rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
                     <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem; font-weight: 800; text-transform: uppercase;">Clinic Doctors &amp; Dentists On Duty</p>
                     <p style="color: #dbeafe; margin: 0.2rem 0 0 0; font-size: 0.72rem;">Live clinic presence updated automatically</p>
@@ -393,7 +386,7 @@ campus ?? '')),
             </div>
 
             {{-- 2. WCC QC Campus Dental & Medical Clinic — Contact & Official Updates --}}
-            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important;" class="rounded-2xl shadow-sm">
+            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important; margin-bottom: 1.15rem;" class="rounded-2xl shadow-sm">
                 <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.1rem 1.3rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
                     <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.78rem;" class="font-bold uppercase">WCC QC Campus Dental &amp; Medical Clinic</p>
                     <p style="color: #dbeafe; margin: 0.25rem 0 0 0; font-size: 0.75rem;" class="font-normal">Contact &amp; Official Updates</p>

@@ -1,11 +1,4 @@
 <script>
-    <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 0.85rem 1.05rem; margin-bottom: 1rem; border-radius: 0.9rem;">
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="background-color: #e11d48; color: #ffffff; width: 1.25rem; height: 1.25rem; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 9999px; font-weight: 800; font-size: 0.7rem; flex-shrink: 0;">!</span>
-            <span style="color: #9f1239; letter-spacing: 0.06em; line-height: 1; font-size: 0.72rem; font-weight: 800; text-transform: uppercase;">Urgent Medical Notice</span>
-        </div>
-        <p style="color: #881337; margin: 0.35rem 0 0 0; font-size: 0.78rem; font-weight: 600; line-height: 1.4;">For urgent medical concerns, please speak to clinic staff directly at the clinic counter immediately instead of waiting online.</p>
-    </div>
 function healthSyncGuidedIntake() {
     return {
         started: false,
@@ -332,6 +325,15 @@ function healthSyncGuidedIntake() {
             <button x-cloak x-show="messages.length > 0" type="button" x-on:click="restart()" title="New conversation" style="height: 2rem !important; padding: 0 0.7rem !important; border-radius: 0.55rem !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 0.76rem !important; font-weight: 700 !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; gap: 0.3rem !important;">↻ Clear</button>
         </div>
     </header>
+    <div style="padding: 0.95rem 1.45rem 0 1.45rem;">
+        <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 0.85rem 1.05rem; border-radius: 0.85rem;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <span style="background-color: #e11d48; color: #ffffff; width: 1.25rem; height: 1.25rem; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 9999px; font-weight: 800; font-size: 0.7rem; flex-shrink: 0;">!</span>
+                <span style="color: #9f1239; letter-spacing: 0.06em; line-height: 1; font-size: 0.72rem; font-weight: 800; text-transform: uppercase;">Urgent Medical Notice</span>
+            </div>
+            <p style="color: #881337; margin: 0.35rem 0 0 0; font-size: 0.78rem; font-weight: 600; line-height: 1.4;">For urgent medical concerns, please speak to clinic staff directly at the clinic counter immediately instead of waiting online.</p>
+        </div>
+    </div>
 
     <div style="padding: 1.35rem 1.45rem !important; background: #ffffff !important;">
         {{-- Chat Messages Area (Always Visible with Initial Greeting) --}}
