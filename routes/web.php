@@ -1696,7 +1696,7 @@ SYS;
     Route::post('/dashboard/queue/call-next', function () {
     $next = \App\Support\ClinicTime::whereBusinessDate(
         \App\Models\CheckIn::query()->whereIn('status', ['registered', 'waiting', 'pending', 'queued']),
-        'check_in_date',
+        'check_in_date'
     )->orderBy('queue_number')->oldest()->first();
 
     if ($next) {
@@ -1705,18 +1705,34 @@ SYS;
             $updates['consultation_started_at'] = now();
         }
         $next->update($updates);
+        return redirect(route('appointments') . '#clinic-counter-log-section')
+            ->with('status', 'Called Queue #' . str_pad((string) ($next->queue_number ?? $next->id), 3, '0', STR_PAD_LEFT) . ' (' . ($next->patient?->full_name ?: $next->full_name ?: 'Patient') . '). Ready for Time In.');
     }
 
-    return back()->with('status', $next ? ('Called Queue #' . ($next->queue_number ?? $next->id) . ' (' . ($next->full_name ?? 'Patient') . ').') : 'No waiting patients in queue.');
+    return back()->with('status', 'No waiting patients in queue.');
 })->name('dashboard.queue.call-next');
 
-Route::post('/dashboard/queue/{checkin}/time-in', function (\App\Models\CheckIn $checkin) {
+Route::post('/dashboard/queue/{checkIn}/call', function (\App\Models\CheckIn $checkIn) {
     $updates = ['status' => 'in_consultation'];
     if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_started_at')) {
         $updates['consultation_started_at'] = now();
     }
-    $checkin->update($updates);
-    return back()->with('status', 'Patient timed in.');
+    $checkIn->update($updates);
+    return redirect(route('appointments') . '#clinic-counter-log-section')
+        ->with('status', 'Called Queue #' . str_pad((string) ($checkIn->queue_number ?? $checkIn->id), 3, '0', STR_PAD_LEFT) . ' (' . ($checkIn->patient?->full_name ?: $checkIn->full_name ?: 'Patient') . '). Ready for Time In.');
+})->name('dashboard.queue.call-one');
+
+Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn $checkIn) {
+    $updates = ['status' => 'in_consultation'];
+    if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'time_in_at')) {
+        $updates['time_in_at'] = now();
+    }
+    if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_started_at') && ! $checkIn->consultation_started_at) {
+        $updates['consultation_started_at'] = now();
+    }
+    $checkIn->update($updates);
+    return redirect(route('appointments') . '#clinic-counter-log-section')
+        ->with('status', 'Patient timed in. Click their highlighted Patient # to open their Health Examination Card.');
 })->name('dashboard.queue.time-in');
 
 });

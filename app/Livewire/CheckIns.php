@@ -296,6 +296,9 @@ class CheckIns extends Component
         if ($checkIn->visit_type === 'online_appointment') {
             try {
                 $this->confirmAppointment($checkIn, $matchedPatient, $events, $patientNumbers);
+                if ($this->getErrorBag()->isEmpty()) {
+                    $this->redirect(route('appointments') . '#appointments-card');
+                }
             } catch (DailyPatientNumberLimitReached) {
                 session()->flash(
                     'status',
@@ -358,6 +361,7 @@ class CheckIns extends Component
             : '';
 
         session()->flash('status', 'Check-in verified and added to queue #'.str_pad((string) $queueNumber, 3, '0', STR_PAD_LEFT).".{$patientMatchMessage}");
+        $this->redirect(route('dashboard') . '#live-queue-section');
     }
 
     private function confirmAppointment(

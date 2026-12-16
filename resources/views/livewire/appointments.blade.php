@@ -304,7 +304,7 @@
 </script>
 <section id="appointments-list-section" class="directory-panel" style="scroll-margin-top: 1.25rem;">
             <div class="panel-heading">
-                <div><strong>{{ $viewMode === 'list' ? 'Appointments' : 'Appointment Calendar' }}</strong><small>Patient-linked visits for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}</small></div>
+                <div id="appointments-card"><strong>{{ $viewMode === 'list' ? 'Appointments' : 'Appointment Calendar' }}</strong><small>Patient-linked visits for {{ \App\Support\ClinicTime::formatAppointment($selectedDate, 'F d, Y') }}</small></div>
                 <span class="record-count">{{ $appointments->total() }} appointments</span>
             </div>
 

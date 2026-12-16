@@ -76,7 +76,7 @@
         </label>
         <label class="text-sm font-medium text-slate-700">Student ID (Optional)
             <input type="hidden" name="identity_type" value="student">
-            <input name="identity_number" type="text" maxlength="100" value="{{ old('identity_number') }}" placeholder="e.g., 23-QC03339" class="mt-1.5 block min-h-11 w-full rounded-xl border-slate-300 bg-white text-sm">
+            <input name="identity_number" type="text" maxlength="100" value="{{ old('identity_number') }}" :placeholder="(typeof selectedCampus !== 'undefined' && selectedCampus === 'Antipolo') ? 'e.g., 20-AC00000' : 'e.g., 20-QC00000'" placeholder="e.g., 20-QC00000" class="mt-1.5 block min-h-11 w-full rounded-xl border-slate-300 bg-white text-sm">
             @error('identity_number') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
         </label>
         <label class="text-sm font-medium text-slate-700">Mobile Number *

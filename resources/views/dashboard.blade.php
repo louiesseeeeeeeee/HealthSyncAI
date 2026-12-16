@@ -334,7 +334,7 @@
                 <section class="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
-                            <h2 class="text-lg font-semibold text-slate-900">Live queue</h2>
+                            <h2 id="live-queue-section" class="text-lg font-semibold text-slate-900">Live queue</h2>
                             <p class="mt-1 text-sm text-slate-500">Queue monitoring for today.</p>
                         </div>
                         <a href="{{ route('check-ins.index', ['statusFilter' => 'queue']) }}" class="shrink-0 text-sm font-semibold text-blue-700">Manage queue →</a>
@@ -354,7 +354,15 @@
                                 @if ($queueEntry->patient?->identity?->identity_type === 'student' && $queueEntry->patient?->identity->identity_verified_at)
                                     <a href="{{ route('student-clinic-records', $queueEntry->patient) }}" class="mt-3 inline-block text-xs font-semibold text-cyan-800 underline">Student clinic records →</a>
                                 @endif
-                            </article>
+                                @if ($queueEntry->visit_type !== 'online_appointment' && in_array($queueEntry->status, ['registered', 'waiting', 'pending', 'queued', 'in_consultation'], true))
+                            <form method="POST" action="{{ route('dashboard.queue.call-one', $queueEntry) }}" style="margin-top: 0.75rem;">
+                                @csrf
+                                <button type="submit" style="width: 100%; background-color: #192f52; color: #ffffff; font-size: 0.74rem; font-weight: 700; padding: 0.45rem 0.75rem; border-radius: 0.55rem; border: none; cursor: pointer;">
+                                    {{ $queueEntry->status === 'in_consultation' ? 'Open in Time-In Log →' : 'Call Patient →' }}
+                                </button>
+                            </form>
+                        @endif
+                    </article>
                         @empty
                             <p class="py-4 text-sm text-slate-500">No patients are currently in the queue.</p>
                         @endforelse
