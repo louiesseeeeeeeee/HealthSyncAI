@@ -493,6 +493,8 @@ Open full activity directory <span aria-hidden="true">&rarr;</span>
                         @endforeach
                     </div>
                 </section>
+                @endif
+            
         </div>
     </div>
 </div>
