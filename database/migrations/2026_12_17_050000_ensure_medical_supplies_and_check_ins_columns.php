@@ -25,10 +25,36 @@ return new class extends Migration
             });
         }
 
+        if (Schema::hasTable('clinic_providers')) {
+            Schema::table('clinic_providers', function (Blueprint $table) {
+                if (! Schema::hasColumn('clinic_providers', 'campus')) {
+                    $table->string('campus', 20)->default('QC');
+                }
+                if (! Schema::hasColumn('clinic_providers', 'is_present_in_clinic')) {
+                    $table->boolean('is_present_in_clinic')->default(false);
+                }
+            });
+        }
+
+        if (Schema::hasTable('provider_schedules')) {
+            Schema::table('provider_schedules', function (Blueprint $table) {
+                if (! Schema::hasColumn('provider_schedules', 'campus')) {
+                    $table->string('campus', 20)->default('QC');
+                }
+            });
+        }
+
+        foreach (['users', 'patients', 'patient_identities', 'appointments', 'check_ins'] as $tbl) {
+            if (Schema::hasTable($tbl) && ! Schema::hasColumn($tbl, 'campus')) {
+                Schema::table($tbl, function (Blueprint $table) {
+                    $table->string('campus', 20)->default('QC');
+                });
+            }
+        }
+
         if (Schema::hasTable('check_ins')) {
             Schema::table('check_ins', function (Blueprint $table) {
                 foreach ([
-                    'campus' => fn () => $table->string('campus', 20)->default('QC'),
                     'age' => fn () => $table->unsignedSmallInteger('age')->nullable(),
                     'civil_status' => fn () => $table->string('civil_status', 40)->nullable(),
                     'strand_course' => fn () => $table->string('strand_course', 120)->nullable(),

@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
 
             try {
-                if ((Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) || (Schema::hasTable('check_ins') && ! Schema::hasColumn('check_ins', 'civil_status'))) {
+                if ((Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) || (Schema::hasTable('check_ins') && ! Schema::hasColumn('check_ins', 'civil_status')) || (Schema::hasTable('clinic_providers') && (! Schema::hasColumn('clinic_providers', 'campus') || ! Schema::hasColumn('clinic_providers', 'is_present_in_clinic')))) {
                     Artisan::call('migrate', ['--force' => true]);
                 }
             } catch (\Throwable) {

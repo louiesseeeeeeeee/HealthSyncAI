@@ -40,8 +40,8 @@
         0%, 100% { box-shadow: 0 10px 24px rgba(220, 38, 38, 0.28), 0 0 0 0 rgba(234, 179, 8, 0.6); }
         50% { box-shadow: 0 14px 28px rgba(220, 38, 38, 0.38), 0 0 0 8px rgba(234, 179, 8, 0); }
     }
-    .wcc-floating-dock > div, .wcc-bell-btn, .wcc-assistant-pill { pointer-events: auto; }
-    .wcc-floating-dock > div:has(.wcc-bell-btn) { pointer-events: none; }
+    .wcc-floating-dock, .wcc-floating-dock > div { pointer-events: none !important; }
+    .wcc-bell-btn, .wcc-assistant-pill, .wcc-floating-dock [x-show="bellOpen"], .wcc-floating-dock [x-show="open"] { pointer-events: auto !important; }
     .wcc-bell-btn {
         position: relative;
         width: 3.15rem;
