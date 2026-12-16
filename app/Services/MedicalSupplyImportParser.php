@@ -264,7 +264,17 @@ class MedicalSupplyImportParser
                 if ($name === '') {
                     continue;
                 }
-                $unit = strtolower(trim((string) ($item['unit'] ?? 'pieces')));
+                $rawUnit = strtolower(trim((string) ($item['unit'] ?? 'pieces')));
+                $unitAliases = [
+                    'pc' => 'pieces', 'pcs' => 'pieces', 'piece' => 'pieces', 'each' => 'pieces',
+                    'tab' => 'tablets', 'tabs' => 'tablets', 'tablet' => 'tablets',
+                    'cap' => 'capsules', 'caps' => 'capsules', 'capsule' => 'capsules',
+                    'bot' => 'bottles', 'btl' => 'bottles', 'bottle' => 'bottles',
+                    'pack' => 'packs', 'box' => 'packs', 'boxes' => 'packs',
+                    'roll' => 'rolls', 'strip' => 'strips', 'pad' => 'pads',
+                    'sachet' => 'sachets', 'stick' => 'sticks',
+                ];
+                $unit = $unitAliases[$rawUnit] ?? $rawUnit;
                 if (! in_array($unit, MedicalSupply::UNITS, true)) {
                     $unit = 'pieces';
                 }

@@ -1,113 +1,69 @@
-<?php
 
-namespace App\Services;
-
-use DOMDocument;
-use DOMElement;
-use DOMXPath;
-use InvalidArgumentException;
-use RuntimeException;
-use ZipArchive;
-
-class StudentIdentityImportParser
-{
-    private const MAX_ROWS = 500;
-
-    private const MAX_XML_BYTES = 5_000_000;
-
-    /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
      */
-    public function parse(string $path, string $extension): array
+    public function parse(string $path, string $extension, ?GeminiService $gemini = null): array
     {
-        return match (strtolower($extension)) {
-            'csv', 'txt' => $this->parseCsv($path),
-            'xlsx' => $this->parseXlsx($path),
-            default => throw new InvalidArgumentException('Upload a CSV, TXT, or XLSX file.'),
+        $ext = strtolower($extension);
+
+        return match ($ext) {
+            'csv', 'txt', 'tsv' => $this->parseCsv($path, $gemini),
+            'xlsx' => $this->parseXlsx($path, $gemini),
+            default => throw new InvalidArgumentException('Upload a CSV, TSV, TXT, or XLSX file.'),
         };
     }
 
-    /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
-     */
-    private function parseCsv(string $path): array
+    private function parseCsv(string $path, ?GeminiService $gemini): array
     {
-        $file = fopen($path, 'rb');
+        $rawContent = @file_get_contents($path);
+        if ($rawContent === false || trim($rawContent) === '') {
+            throw new InvalidArgumentException('The uploaded file is empty.');
+        }
 
+        $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent) ?? $rawContent;
+        $firstLine = strtok($rawContent, "\r\n") ?: '';
+        $delimiter = ',';
+        if (substr_count($firstLine, "\t") > substr_count($firstLine, ',')) {
+            $delimiter = "\t";
+        } elseif (substr_count($firstLine, ';') > substr_count($firstLine, ',')) {
+            $delimiter = ';';
+        }
+
+        $file = fopen($path, 'rb');
         if ($file === false) {
             throw new RuntimeException('The uploaded file could not be read.');
         }
 
         try {
-            $headers = fgetcsv($file);
-
-            if ($headers === false) {
-                throw new InvalidArgumentException('The file is empty or has no header row.');
-            }
-
-            $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]) ?? (string) $headers[0];
-            $columns = $this->mapHeaders($headers);
-            $rows = [];
-            $rowNumber = 1;
-
-            while (($values = fgetcsv($file)) !== false) {
-                $rowNumber++;
-
-                if ($rowNumber > self::MAX_ROWS + 1) {
+            $rawRows = [];
+            while (($values = fgetcsv($file, 0, $delimiter)) !== false) {
+                if ($values === [null] || count($values) === 0) {
+                    continue;
+                }
+                $values[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) ($values[0] ?? '')) ?? (string) ($values[0] ?? '');
+                if ($this->hasValues($values)) {
+                    $rawRows[] = $values;
+                }
+                if (count($rawRows) > self::MAX_ROWS + 1) {
                     throw new InvalidArgumentException('The file may contain at most 500 student rows.');
                 }
-
-                $row = $this->mapValues($columns, $values, $rowNumber);
-
-                if ($this->hasValues($row)) {
-                    $rows[] = $row;
-                }
             }
 
-            return $rows;
+            if ($rawRows === []) {
+                throw new InvalidArgumentException('The file contains no readable rows.');
+            }
+
+            return $this->normalizeTableRows($rawRows, $rawContent, $gemini);
         } finally {
             fclose($file);
         }
     }
 
-    /**
-     * @return list<array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }>
-     */
-    private function parseXlsx(string $path): array
+    private function parseXlsx(string $path, ?GeminiService $gemini): array
     {
         if (! class_exists(ZipArchive::class)) {
             throw new InvalidArgumentException('XLSX import requires the PHP ZIP extension. Upload a CSV file instead.');
         }
 
         $archive = new ZipArchive;
-
         if ($archive->open($path) !== true) {
             throw new InvalidArgumentException('The XLSX workbook could not be opened.');
         }
@@ -125,10 +81,10 @@ class StudentIdentityImportParser
             }
 
             $relationshipId = $firstSheet->getAttribute('r:id');
-            $relationshipXPath = new DOMXPath($relationships);
+            $relationshipsXPath = new DOMXPath($relationships);
             $target = null;
 
-            foreach ($relationshipXPath->query('//*[local-name()="Relationship"]') as $relationship) {
+            foreach ($relationshipsXPath->query('//*[local-name()="Relationship"]') as $relationship) {
                 if ($relationship instanceof DOMElement && $relationship->getAttribute('Id') === $relationshipId) {
                     if ($relationship->getAttribute('TargetMode') === 'External') {
                         throw new InvalidArgumentException('External workbook links are not supported.');
@@ -145,7 +101,7 @@ class StudentIdentityImportParser
 
             $sheetPath = str_starts_with($target, '/')
                 ? ltrim($target, '/')
-                : 'xl/'.ltrim($target, '/');
+                : 'xl/' . ltrim($target, '/');
 
             if (! preg_match('#^xl/worksheets/[^/]+\.xml$#', $sheetPath)) {
                 throw new InvalidArgumentException('The workbook worksheet reference is unsupported.');
@@ -153,20 +109,18 @@ class StudentIdentityImportParser
 
             $sheetXml = $this->readArchiveXml($archive, $sheetPath);
             $sheet = $this->loadXml($sheetXml);
-            $sharedStrings = [];
-            $sharedStringsXml = $archive->statName('xl/sharedStrings.xml') === false
+            $sharedStringsXml = $archive->locateName('xl/sharedStrings.xml') === false
                 ? false
                 : $this->readArchiveXml($archive, 'xl/sharedStrings.xml');
 
+            $sharedStrings = [];
             if ($sharedStringsXml !== false) {
                 $sharedStrings = $this->sharedStrings($this->loadXml($sharedStringsXml));
             }
 
             $xpath = new DOMXPath($sheet);
             $rows = $xpath->query('//*[local-name()="sheetData"]/*[local-name()="row"]');
-            $headers = null;
-            $columns = [];
-            $parsedRows = [];
+            $rawRows = [];
 
             foreach ($rows as $rowElement) {
                 if (! $rowElement instanceof DOMElement) {
@@ -174,46 +128,206 @@ class StudentIdentityImportParser
                 }
 
                 $values = $this->xlsxRow($rowElement, $sharedStrings);
-
-                if ($headers === null) {
-                    if (! $this->hasValues($values)) {
-                        continue;
-                    }
-
-                    $headers = $values;
-                    $columns = $this->mapHeaders($headers);
-
+                if (! $this->hasValues($values)) {
                     continue;
                 }
 
-                $rowNumber = (int) $rowElement->getAttribute('r');
-
-                if ($rowNumber > self::MAX_ROWS + 1) {
+                $rawRows[] = array_values($values);
+                if (count($rawRows) > self::MAX_ROWS + 1) {
                     throw new InvalidArgumentException('The workbook may contain at most 500 student rows.');
                 }
-
-                $row = $this->mapValues($columns, $values, $rowNumber);
-
-                if ($this->hasValues($row)) {
-                    $parsedRows[] = $row;
-                }
             }
 
-            if ($headers === null) {
-                throw new InvalidArgumentException('The workbook is empty or has no header row.');
+            if ($rawRows === []) {
+                throw new InvalidArgumentException('The workbook is empty.');
             }
 
-            return $parsedRows;
+            $textPreview = implode("\n", array_map(
+                static fn (array $r): string => implode("\t", array_map(static fn ($v) => (string) $v, $r)),
+                array_slice($rawRows, 0, 200)
+            ));
+
+            return $this->normalizeTableRows($rawRows, $textPreview, $gemini);
         } finally {
             $archive->close();
         }
     }
 
-    /**
-     * @param  list<string>  $headers
-     * @return array<int, string>
-     */
-    private function mapHeaders(array $headers): array
+    private function normalizeTableRows(array $rawRows, string $rawText, ?GeminiService $gemini): array
+    {
+        $firstRow = $rawRows[0] ?? [];
+        $columns = $this->tryMapHeaders($firstRow);
+
+        if ($columns !== null) {
+            $parsed = [];
+            foreach (array_slice($rawRows, 1) as $idx => $values) {
+                $row = $this->mapValues($columns, $values, $idx + 2);
+                if ($this->hasValues($row)) {
+                    $parsed[] = $row;
+                }
+            }
+
+            if ($parsed !== []) {
+                return $parsed;
+            }
+        }
+
+        if ($gemini !== null) {
+            $aiParsed = $this->parseWithAi($rawText, $gemini);
+            if ($aiParsed !== []) {
+                return $aiParsed;
+            }
+        }
+
+        return $this->parseHeuristically($rawRows);
+    }
+
+    private function parseWithAi(string $rawText, GeminiService $gemini): array
+    {
+        try {
+            $systemInstruction = 'You are a school registrar student-roster parser. Extract all student records from the uploaded file regardless of column order, missing headers, delimiter, or combined full names (e.g. "Juan Dela Cruz" or "Dela Cruz, Juan Miguel"). Return ONLY a valid JSON array where each object has keys: school_id (string, uppercase), first_name (string), middle_name (string), last_name (string), date_of_birth (string in YYYY-MM-DD format or empty string), program (string, e.g. "BSIT", "BSN", or empty string), year_level (string, e.g. "1st Year", "Grade 11", or empty string). Do not wrap in markdown fences.';
+
+            $clipped = mb_substr($rawText, 0, 18000);
+            $response = $gemini->ask(
+                "Parse these student identity records into JSON:\n\n" . $clipped,
+                $systemInstruction
+            );
+
+            $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($response)) ?? trim($response);
+            $decoded = json_decode($cleaned, true);
+
+            if (! is_array($decoded)) {
+                return [];
+            }
+
+            $results = [];
+            $rowNum = 1;
+            foreach ($decoded as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $schoolId = strtoupper(trim((string) ($item['school_id'] ?? '')));
+                $firstName = trim((string) ($item['first_name'] ?? ''));
+                $middleName = trim((string) ($item['middle_name'] ?? ''));
+                $lastName = trim((string) ($item['last_name'] ?? ''));
+                $fullName = trim((string) ($item['full_name'] ?? $item['name'] ?? ''));
+
+                if ($fullName !== '' && ($firstName === '' || $lastName === '')) {
+                    $split = $this->splitFullName($fullName);
+                    $firstName = $firstName !== '' ? $firstName : $split['first_name'];
+                    $middleName = $middleName !== '' ? $middleName : $split['middle_name'];
+                    $lastName = $lastName !== '' ? $lastName : $split['last_name'];
+                }
+
+                if ($schoolId === '' && $firstName === '' && $lastName === '') {
+                    continue;
+                }
+
+                $dob = trim((string) ($item['date_of_birth'] ?? ''));
+                if ($dob !== '' && is_numeric($dob)) {
+                    $dob = $this->excelDate($dob);
+                } elseif ($dob !== '' && strtotime($dob) !== false) {
+                    $dob = date('Y-m-d', strtotime($dob));
+                }
+
+                $results[] = [
+                    'row_number' => $rowNum++,
+                    'school_id' => $schoolId,
+                    'first_name' => $firstName,
+                    'middle_name' => $middleName,
+                    'last_name' => $lastName,
+                    'date_of_birth' => $dob,
+                    'program' => trim((string) ($item['program'] ?? '')),
+                    'year_level' => trim((string) ($item['year_level'] ?? '')),
+                ];
+            }
+
+            return $results;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    private function parseHeuristically(array $rawRows): array
+    {
+        $results = [];
+
+        foreach ($rawRows as $index => $values) {
+            $cells = array_values(array_filter(
+                array_map(static fn ($v): string => trim((string) $v), $values),
+                static fn (string $v): bool => $v !== ''
+            ));
+
+            if ($cells === []) {
+                continue;
+            }
+
+            if ($index === 0) {
+                $joined = strtolower(implode(' ', $cells));
+                if (str_contains($joined, 'student') || str_contains($joined, 'name') || str_contains($joined, 'id')) {
+                    continue;
+                }
+            }
+
+            $schoolId = '';
+            $dob = '';
+            $program = '';
+            $yearLevel = '';
+            $nameCandidates = [];
+
+            foreach ($cells as $cell) {
+                if ($schoolId === '' && preg_match('/^[A-Za-z0-9-]{4,24}$/', $cell) && preg_match('/\d/', $cell) && ! preg_match('/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/', $cell) && ! preg_match('/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/', $cell)) {
+                    $schoolId = strtoupper($cell);
+                } elseif ($dob === '' && (preg_match('/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/', $cell) || preg_match('/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/', $cell)) && strtotime($cell) !== false) {
+                    $dob = date('Y-m-d', strtotime($cell));
+                } elseif ($yearLevel === '' && preg_match('/^(?:[1-6]\s*(?:st|nd|rd|th)?\s*(?:yr|year)?|grade\s*\d{1,2}|g\d{1,2})$/i', $cell)) {
+                    $yearLevel = $cell;
+                } elseif ($program === '' && preg_match('/^(?:BS|BA|AB|BSED|BEED|STEM|ABM|HUMSS|GAS|TVL|ICT)[A-Z0-9\s-]{0,20}$/i', $cell)) {
+                    $program = strtoupper($cell);
+                } else {
+                    $nameCandidates[] = $cell;
+                }
+            }
+
+            $firstName = '';
+            $middleName = '';
+            $lastName = '';
+
+            if (count($nameCandidates) === 1) {
+                $split = $this->splitFullName($nameCandidates[0]);
+                $firstName = $split['first_name'];
+                $middleName = $split['middle_name'];
+                $lastName = $split['last_name'];
+            } elseif (count($nameCandidates) === 2) {
+                $firstName = $nameCandidates[0];
+                $lastName = $nameCandidates[1];
+            } elseif (count($nameCandidates) >= 3) {
+                $firstName = $nameCandidates[0];
+                $middleName = $nameCandidates[1];
+                $lastName = $nameCandidates[2];
+            }
+
+            if ($schoolId === '' && $firstName === '' && $lastName === '') {
+                continue;
+            }
+
+            $results[] = [
+                'row_number' => $index + 1,
+                'school_id' => $schoolId,
+                'first_name' => $firstName,
+                'middle_name' => $middleName,
+                'last_name' => $lastName,
+                'date_of_birth' => $dob,
+                'program' => $program,
+                'year_level' => $yearLevel,
+            ];
+        }
+
+        return $results;
+    }
+
+    private function tryMapHeaders(array $headers): ?array
     {
         $aliases = [
             'school_id' => ['student_id', 'studentid', 'student_number', 'student_no', 'school_id', 'schoolid', 'id_number', 'id'],
@@ -222,8 +336,8 @@ class StudentIdentityImportParser
             'middle_name' => ['middle_name', 'middlename', 'middle_initial', 'mname', 'mi'],
             'last_name' => ['last_name', 'lastname', 'surname', 'family_name', 'lname'],
             'date_of_birth' => ['date_of_birth', 'dateofbirth', 'dob', 'birth_date', 'birthdate', 'birthday'],
-            'program' => ['college_program', 'program', 'course', 'program_course', 'degree_program'],
-            'year_level' => ['year_level', 'yearlevel', 'year', 'level', 'yr_level'],
+            'program' => ['college_program', 'program', 'course', 'program_course', 'degree_program', 'strand'],
+            'year_level' => ['year_level', 'yearlevel', 'year', 'level', 'yr_level', 'grade_level'],
         ];
         $columns = [];
 
@@ -245,26 +359,12 @@ class StudentIdentityImportParser
         $hasFullName = in_array('full_name', $columns, true);
 
         if (! $hasId || (! $hasSplitName && ! $hasFullName)) {
-            throw new InvalidArgumentException('Required headers are Student ID and either Student Name or First Name & Last Name.');
+            return null;
         }
 
         return $columns;
     }
 
-    /**
-     * @param  array<int, string>  $columns
-     * @param  array<int, mixed>  $values
-     * @return array{
-     *   row_number: int,
-     *   school_id: string,
-     *   first_name: string,
-     *   middle_name: string,
-     *   last_name: string,
-     *   date_of_birth: string,
-     *   program: string,
-     *   year_level: string
-     * }
-     */
     private function mapValues(array $columns, array $values, int $rowNumber): array
     {
         $row = [
@@ -315,13 +415,13 @@ class StudentIdentityImportParser
         return $row;
     }
 
-    /**
-     * @param  array<string, string>  $row
-     */
     private function hasValues(array $row): bool
     {
-        foreach ($row as $value) {
-            if (is_string($value) && trim($value) !== '') {
+        foreach ($row as $key => $value) {
+            if ($key === 'row_number') {
+                continue;
+            }
+            if (is_scalar($value) && trim((string) $value) !== '') {
                 return true;
             }
         }
@@ -329,10 +429,6 @@ class StudentIdentityImportParser
         return false;
     }
 
-    /**
-     * @param  list<string>  $sharedStrings
-     * @return array<int, string>
-     */
     private function xlsxRow(DOMElement $row, array $sharedStrings): array
     {
         $values = [];
@@ -344,8 +440,7 @@ class StudentIdentityImportParser
             }
 
             $reference = $cell->getAttribute('r');
-
-            if (! preg_match('/^([A-Z]+)/i', $reference, $matches)) {
+            if (! preg_match('/^([A-Z]+)\d+$/', $reference, $matches)) {
                 continue;
             }
 
@@ -353,13 +448,11 @@ class StudentIdentityImportParser
             $type = $cell->getAttribute('t');
 
             if ($type === 'inlineStr') {
-                $values[$columnIndex] = $this->nodeText($xpath->query('./*[local-name()="is"]//*[local-name()="t"]', $cell));
-
+                $values[$columnIndex] = $this->nodeText($xpath->query('./*[local-name()="is"]/*[local-name()="t"]', $cell));
                 continue;
             }
 
             $value = $this->nodeText($xpath->query('./*[local-name()="v"]', $cell));
-
             if ($type === 's') {
                 $values[$columnIndex] = $sharedStrings[(int) $value] ?? '';
             } else {
@@ -373,7 +466,6 @@ class StudentIdentityImportParser
     private function nodeText(\DOMNodeList $nodes): string
     {
         $value = '';
-
         foreach ($nodes as $node) {
             $value .= $node->textContent;
         }
@@ -384,7 +476,6 @@ class StudentIdentityImportParser
     private function columnIndex(string $letters): int
     {
         $index = 0;
-
         foreach (str_split($letters) as $letter) {
             $index = $index * 26 + ord($letter) - ord('A') + 1;
         }
@@ -395,7 +486,6 @@ class StudentIdentityImportParser
     private function excelDate(string $serial): string
     {
         $days = (int) floor((float) $serial);
-
         if ($days < 1 || $days > 100_000) {
             return $serial;
         }
@@ -408,7 +498,6 @@ class StudentIdentityImportParser
     private function readArchiveXml(ZipArchive $archive, string $name): string
     {
         $stat = $archive->statName($name);
-
         if ($stat === false) {
             throw new InvalidArgumentException('The XLSX workbook is missing a required worksheet file.');
         }
@@ -418,7 +507,6 @@ class StudentIdentityImportParser
         }
 
         $xml = $archive->getFromName($name);
-
         if ($xml === false) {
             throw new InvalidArgumentException('The XLSX workbook is missing a required worksheet file.');
         }
@@ -439,7 +527,6 @@ class StudentIdentityImportParser
     {
         $document = new DOMDocument;
         $previous = libxml_use_internal_errors(true);
-
         try {
             if (! $document->loadXML($xml, LIBXML_NONET | LIBXML_NOBLANKS)) {
                 throw new InvalidArgumentException('The workbook XML is invalid.');
@@ -452,14 +539,10 @@ class StudentIdentityImportParser
         return $document;
     }
 
-    /**
-     * @return list<string>
-     */
     private function sharedStrings(DOMDocument $document): array
     {
         $strings = [];
         $xpath = new DOMXPath($document);
-
         foreach ($xpath->query('//*[local-name()="si"]') as $item) {
             $strings[] = $this->nodeText($xpath->query('.//*[local-name()="t"]', $item));
         }
@@ -467,9 +550,6 @@ class StudentIdentityImportParser
         return $strings;
     }
 
-    /**
-     * @return array{first_name: string, middle_name: string, last_name: string}
-     */
     private function splitFullName(string $fullName): array
     {
         $clean = trim(preg_replace('/\s+/', ' ', $fullName) ?? $fullName);
@@ -486,7 +566,6 @@ class StudentIdentityImportParser
                 ];
             }
 
-            // Keep all given names after the comma together as First Name (e.g. "Juan Miguel")
             return [
                 'last_name' => $lastName,
                 'first_name' => $parts[1] ?? '',

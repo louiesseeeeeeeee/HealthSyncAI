@@ -7,6 +7,7 @@ use App\Models\PatientIdentity;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Services\SecurityEventRecorder;
+use App\Services\GeminiService;
 use App\Services\StudentIdentityImportParser;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
@@ -41,7 +42,7 @@ class StudentIdentityImport extends Component
      */
     public array $previewRows = [];
 
-    public function preview(StudentIdentityImportParser $parser): void
+    public function preview(StudentIdentityImportParser $parser, GeminiService $gemini): void
     {
         $validated = $this->validate([
             'upload' => ['required', 'file', 'max:25600'],
@@ -49,7 +50,7 @@ class StudentIdentityImport extends Component
         $extension = strtolower($validated['upload']->getClientOriginalExtension());
         $path = $validated['upload']->getRealPath();
 
-        if (! in_array($extension, ['csv', 'txt', 'xlsx'], true) || ! is_string($path)) {
+        if (! in_array($extension, ['csv', 'tsv', 'txt', 'xlsx'], true) || ! is_string($path)) {
             $this->addError('upload', 'Upload a readable CSV, TXT, or XLSX file.');
 
             return;
@@ -59,6 +60,7 @@ class StudentIdentityImport extends Component
             $rows = $parser->parse(
                 $path,
                 $extension,
+                $gemini,
             );
         } catch (InvalidArgumentException $exception) {
             $this->addError('upload', $exception->getMessage());

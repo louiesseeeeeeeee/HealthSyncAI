@@ -10,6 +10,7 @@ use App\Models\MedicalSupplyTransaction;
 use App\Models\Patient;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -191,7 +192,7 @@ class MedicalSupplies extends Component
                     $activeCampus = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true) ? 'AC' : 'QC';
                     $generatedSku = 'SUP-' . $activeCampus . '-' . strtoupper(\Illuminate\Support\Str::random(6));
                     $supply = MedicalSupply::query()->create([
-                        'campus' => $activeCampus,
+                        ...(Schema::hasColumn('medical_supplies', 'campus') ? ['campus' => $activeCampus] : []),
                         'name' => $row['name'],
                         'category' => filled($row['category'] ?? null) ? $row['category'] : 'General Supply',
                         'sku' => $generatedSku,
