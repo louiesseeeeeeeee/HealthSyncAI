@@ -79,9 +79,14 @@
                     </p>
                 </div>
 
-                <p role="note" style="margin: 0; font-size: 0.85rem; line-height: 1.55; padding: 0.85rem 1.1rem; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;">
-                    Confirmed rows are added directly to the official college student identity directory. Existing records and repeated student IDs are skipped automatically.
-                </p>
+                <div role="note" style="display: flex; align-items: flex-start; gap: 0.75rem; margin: 0; padding: 0.9rem 1.15rem; border-radius: 0.75rem; background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; color: #334155;">
+                    <svg style="width: 1.15rem; height: 1.15rem; flex-shrink: 0; margin-top: 0.12rem; color: #0284c7;" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd" />
+                    </svg>
+                    <p style="margin: 0; font-size: 0.84rem; line-height: 1.55;">
+                        <strong style="color: #0f172a; font-weight: 700;">Direct Directory Sync:</strong> Confirmed rows are added straight to the official student identity directory, while existing records and duplicate student IDs are skipped automatically.
+                    </p>
+                </div>
 
                 <div class="clinical-form-actions" style="margin-top: 0.25rem; padding-top: 0.5rem; display: flex; align-items: center; gap: 0.75rem;">
                     <button class="primary-button" type="submit" wire:loading.attr="disabled" wire:target="upload,preview" style="padding: 0.7rem 1.35rem; font-weight: 700;">
