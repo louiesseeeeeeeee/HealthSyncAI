@@ -174,15 +174,18 @@ class MedicalSupplies extends Component
                     $restockedCount++;
                 } else {
                     $qty = (int) $row['stock'];
+                    $activeCampus = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true) ? 'AC' : 'QC';
+                    $generatedSku = 'SUP-' . $activeCampus . '-' . strtoupper(\Illuminate\Support\Str::random(6));
                     $supply = MedicalSupply::query()->create([
+                        'campus' => $activeCampus,
                         'name' => $row['name'],
-                        'category' => $row['category'],
-                        'sku' => null,
-                        'unit' => $row['unit'],
-                        'reorder_level' => (int) $row['reorder_level'],
-                        'quantity_on_hand' => $qty,
-                        'expiration_date' => $row['expiration_date'],
-                        'notes' => $row['notes'],
+                        'category' => filled($row['category'] ?? null) ? $row['category'] : 'General Supply',
+                        'sku' => $generatedSku,
+                        'unit' => filled($row['unit'] ?? null) ? $row['unit'] : 'unit',
+                        'reorder_level' => max(0, (int) ($row['reorder_level'] ?? 0)),
+                        'quantity_on_hand' => max(0, $qty),
+                        'expiration_date' => filled($row['expiration_date'] ?? null) ? $row['expiration_date'] : null,
+                        'notes' => $row['notes'] ?? null,
                         'is_active' => true,
                     ]);
 

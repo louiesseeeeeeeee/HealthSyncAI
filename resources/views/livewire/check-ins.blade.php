@@ -22,7 +22,7 @@
                     <div style="min-width: 220px; flex: 1;">
                         <span style="display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.18rem 0.6rem; border-radius: 9999px; background-color: #eaf0f8; color: #1c3559;">Online Patient Check-In QR</span>
                         <h3 style="margin: 0.4rem 0 0.25rem 0; font-size: 1.05rem; font-weight: 700; color: #172b4d;">Share or Print the Patient Check-In Poster</h3>
-                        <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.45;">Patients can scan this QR code or open <a class="font-semibold text-blue-700 underline" href="{{ route('patient-check-in') }}" target="_blank">{{ route('patient-check-in') }}</a> without signing in.</p>
+                        <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.45;">Patients can scan this QR code or open <a class="font-semibold text-blue-700 underline" href="{{ route('patient-check-in', ['campus' => $qrIsAntipolo ? 'Antipolo' : 'QC']) }}" target="_blank">{{ route('patient-check-in', ['campus' => $qrIsAntipolo ? 'Antipolo' : 'QC']) }}</a> without signing in.</p>
                         <p style="margin: 0.3rem 0 0 0; font-size: 0.74rem; color: #64748b;">No separate document needed — click <strong style="color: #172b4d;">Print QR Poster</strong> for a ready-to-post clinic standee sheet.</p>
                     </div>
                 </div>
@@ -270,7 +270,8 @@
     <div id="wcc-qr-print-sheet" aria-hidden="true">
         <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; background: #ffffff; border: 3px solid #1c3559; border-radius: 20px; overflow: hidden; font-family: Inter, system-ui, -apple-system, sans-serif; color: #172b4d; box-sizing: border-box;">
             <div style="background: #1c3559; color: #ffffff; padding: 28px 32px; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
-                <p style="margin: 0; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #bfdbfe; font-weight: 700;">World Citi Colleges — Quezon City Campus</p>
+                @php($qrIsAntipolo = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true))
+                <p style="margin: 0; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #bfdbfe; font-weight: 700;">World Citi Colleges — {{ $qrIsAntipolo ? 'Antipolo Campus' : 'Quezon City Campus' }}</p>
                 <h1 style="margin: 8px 0 6px 0; font-size: 32px; font-weight: 800; color: #ffffff;">Dental &amp; Medical Clinic</h1>
                 <p style="margin: 0; font-size: 16px; color: #dbeafe;">Online Patient Check-In &amp; Consultation Portal</p>
             </div>
@@ -281,7 +282,7 @@
                 </div>
                 <div style="margin-bottom: 24px;">
                     <span style="display: inline-block; background: #eaf0f8; color: #1c3559; font-weight: 700; font-size: 15px; padding: 9px 22px; border-radius: 9999px; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
-                        {{ route('patient-check-in') }}
+                        {{ route('patient-check-in', ['campus' => $qrIsAntipolo ? 'Antipolo' : 'QC']) }}
                     </span>
                 </div>
                 <div style="width: 100%; text-align: left; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 16px; padding: 20px 26px; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
