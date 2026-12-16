@@ -292,7 +292,7 @@ campus ?? '')),
         </section>
 
         
-                        <aside style="display: flex; flex-direction: column; gap: 1.25rem; height: auto; overflow: visible;" class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1rem;">
+                        <aside class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1.25rem; height: auto; overflow: visible; position: static !important; max-height: none !important;">
             {{-- 1. Urgent Medical Notice (Red) --}}
             <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 1rem 1.2rem;" class="rounded-2xl shadow-sm space-y-1.5">
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -303,8 +303,8 @@ campus ?? '')),
             </div>
 
                         {{-- Live Clinic Provider Presence (In / Out) --}}
-            @php($liveProviders = \App\Models\User::query()->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])->where('approval_status', \App\Models\User::APPROVAL_APPROVED)->where('is_active', true)->orderBy('name')->get())
-            @php($cpByUserId = \App\Models\ClinicProvider::query()->whereIn('user_id', $liveProviders->pluck('id'))->get()->keyBy('user_id'))
+            @php($liveProviders = \App\Models\User::withoutGlobalScopes()->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])->where('approval_status', \App\Models\User::APPROVAL_APPROVED)->where('is_active', true)->orderBy('name')->get())
+            @php($cpByUserId = \App\Models\ClinicProvider::withoutGlobalScopes()->whereIn('user_id', $liveProviders->pluck('id'))->get()->keyBy('user_id'))
             <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d;" class="rounded-2xl shadow-sm overflow-hidden">
                 <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 0.9rem 1.2rem;">
                     <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem;" class="font-bold uppercase">Clinic Doctors &amp; Dentists On Duty</p>
