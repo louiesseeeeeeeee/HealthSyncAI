@@ -1173,21 +1173,63 @@ Route::middleware([
                 return false;
             })->take(5);
 
+            $isSpecificPatNoSearch = (bool) preg_match('/\bpat[a-z]{0,4}-\d{6,8}-[a-z0-9]{4,8}\b/i', $prompt);
+
+            // Also check historical patient numbers if searching a specific patient number that didn't match current patient_number
+            if ($isSpecificPatNoSearch && $foundPatients->isEmpty() && \Illuminate\Support\Facades\Schema::hasTable('patient_number_histories')) {
+                $histPatIds = \Illuminate\Support\Facades\DB::table('patient_number_histories')
+                    ->whereRaw('LOWER(patient_number) LIKE ?', ['%' . mb_strtolower($searchPhrase) . '%'])
+                    ->pluck('patient_id')
+                    ->filter()
+                    ->unique()
+                    ->all();
+                if (! empty($histPatIds)) {
+                    $foundPatients = $campusPatients->whereIn('id', $histPatIds)->values();
+                }
+            }
+
+            // Sort newest first; when summarizing by name (not searching a specific historical patient number), keep ONLY the latest record per person
+            $foundPatients = $foundPatients->sortByDesc('id')->values();
+            if (! $isSpecificPatNoSearch) {
+                $foundPatients = $foundPatients->unique(function ($p) {
+                    $sn = strtoupper(trim((string) ($p->student_number ?? $p->school_id ?? '')));
+                    if ($sn !== '') {
+                        return 'SN:' . $sn;
+                    }
+                    $fn = mb_strtolower(trim((string) ($p->first_name ?? '')));
+                    $ln = mb_strtolower(trim((string) ($p->last_name ?? '')));
+                    return ($fn !== '' || $ln !== '') ? ('NAME:' . $fn . '|' . $ln) : ('ID:' . $p->id);
+                })->values();
+            }
+
             $summaryLines = [];
             $richCards = [];
             foreach ($foundPatients as $pat) {
                 $name = trim((string) ($pat->full_name ?? trim(($pat->first_name ?? '') . ' ' . ($pat->middle_name ?? '') . ' ' . ($pat->last_name ?? '')))) ?: 'Student';
                 $sid = $pat->patient_number ?? ($pat->student_number ?? 'N/A');
-                $schoolNo = $pat->student_number ?? ($pat->school_id ?? '');
+                $schoolNo = trim((string) ($pat->student_number ?? ($pat->school_id ?? '')));
                 $course = $pat->course ?? ($pat->program ?? ($pat->department ?? 'N/A'));
                 $campusVal = strtoupper((string) ($pat->campus ?? $userCampusUpper));
 
+                // Collect all patient IDs belonging to this same student so visit/appointment totals remain complete
+                $relatedPatientIds = $campusPatients->filter(function ($other) use ($pat, $schoolNo) {
+                    $otherSn = strtoupper(trim((string) ($other->student_number ?? $other->school_id ?? '')));
+                    if ($schoolNo !== '' && $otherSn !== '') {
+                        return strcasecmp($schoolNo, $otherSn) === 0;
+                    }
+                    return mb_strtolower(trim((string) ($other->first_name ?? ''))) === mb_strtolower(trim((string) ($pat->first_name ?? '')))
+                        && mb_strtolower(trim((string) ($other->last_name ?? ''))) === mb_strtolower(trim((string) ($pat->last_name ?? '')));
+                })->pluck('id')->push($pat->id)->unique()->values()->all();
+
+                $latestPatRecord = $campusPatients->whereIn('id', $relatedPatientIds)->sortByDesc('id')->first() ?? $pat;
+                $latestPatNo = $latestPatRecord->patient_number ?? $sid;
+
                 $visitCount = \App\Models\CheckIn::withoutGlobalScopes()
-                    ->where('patient_id', $pat->id)
+                    ->whereIn('patient_id', $relatedPatientIds)
                     ->count();
 
                 $appts = \App\Models\Appointment::withoutGlobalScopes()
-                    ->where('patient_id', $pat->id)
+                    ->whereIn('patient_id', $relatedPatientIds)
                     ->when($isPhysician && $user, fn ($q) => $q->where('physician_user_id', $user->id))
                     ->orderByDesc('scheduled_at')
                     ->get();

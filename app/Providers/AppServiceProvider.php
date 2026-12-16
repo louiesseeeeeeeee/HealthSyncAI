@@ -13,6 +13,7 @@ use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -37,7 +38,25 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
 
             try {
-                if ((Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) || (Schema::hasTable('check_ins') && ! Schema::hasColumn('check_ins', 'civil_status')) || (Schema::hasTable('clinic_providers') && (! Schema::hasColumn('clinic_providers', 'campus') || ! Schema::hasColumn('clinic_providers', 'is_present_in_clinic')))) {
+                if (Schema::hasTable('clinic_providers')) {
+                    Schema::table('clinic_providers', function (Blueprint $table) {
+                        if (! Schema::hasColumn('clinic_providers', 'user_id')) {
+                            $table->unsignedBigInteger('user_id')->nullable();
+                        }
+                        if (! Schema::hasColumn('clinic_providers', 'is_present_in_clinic')) {
+                            $table->boolean('is_present_in_clinic')->default(false);
+                        }
+                        if (! Schema::hasColumn('clinic_providers', 'campus')) {
+                            $table->string('campus', 20)->default('QC');
+                        }
+                    });
+                }
+                if (Schema::hasTable('provider_schedules') && ! Schema::hasColumn('provider_schedules', 'campus')) {
+                    Schema::table('provider_schedules', function (Blueprint $table) {
+                        $table->string('campus', 20)->default('QC');
+                    });
+                }
+                if (Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) {
                     Artisan::call('migrate', ['--force' => true]);
                 }
             } catch (\Throwable) {
