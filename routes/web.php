@@ -1601,7 +1601,7 @@ SYS;
             $card['_qr_student_fill_allowed'] = $qrAllowed;
             $patient->update([
                 'first_name' => trim((string) $request->input('first_name')) ?: $patient->first_name,
-                'middle_name' => trim((string) $request->input('middle_name')) ?: $patient->middle_name,
+                'middle_name' => $request->filled('middle_name') ? trim((string) $request->input('middle_name')) : null,
                 'last_name' => trim((string) $request->input('last_name')) ?: $patient->last_name,
                 'date_of_birth' => $request->input('date_of_birth') ?: $patient->date_of_birth,
                 'gender' => $request->input('gender') ?: $patient->gender,
@@ -1614,7 +1614,7 @@ SYS;
                 'health_examination_card' => $card,
             ]);
         }
-        return back()->with('status', $qrAllowed ? 'Emergency walk-in updated & opened for Student QR Fill-Out.' : 'Emergency walk-in updated.');
+        $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard'); return redirect($redirectBase . '#clinic-counter-log-section')->with('status', $qrAllowed ? 'Emergency walk-in updated & opened for Student QR Fill-Out.' : 'Emergency walk-in updated.');
     })->name('workspace.visitor-log.emergency-update');
 
     Route::post('/dashboard/queue/call-next', function () {
