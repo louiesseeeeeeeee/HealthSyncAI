@@ -1,4 +1,22 @@
+<?php
 
+namespace App\Services;
+
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
+use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
+use ZipArchive;
+
+class StudentIdentityImportParser
+{
+    private const MAX_ROWS = 500;
+
+    private const MAX_XML_BYTES = 5_000_000;
+
+    /**
      */
     public function parse(string $path, string $extension, ?GeminiService $gemini = null): array
     {
