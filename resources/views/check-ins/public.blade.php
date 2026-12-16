@@ -310,10 +310,14 @@ campus ?? '')),
                     <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem;" class="font-bold uppercase">Clinic Doctors &amp; Dentists On Duty</p>
                     <p style="color: #dbeafe; margin: 0.2rem 0 0 0; font-size: 0.72rem;">Live clinic presence updated by staff</p>
                 </div>
+                @php($qcProviderCount = $liveProviders->filter(fn ($u) => !in_array(strtoupper(trim((string) ($u->campus ?? 'QC'))), ['AC', 'ANTIPOLO'], true))->count())
+                @php($acProviderCount = $liveProviders->filter(fn ($u) => in_array(strtoupper(trim((string) ($u->campus ?? 'QC'))), ['AC', 'ANTIPOLO'], true))->count())
                 <div style="padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem;">
-                    @forelse ($liveProviders as $prov)
+                    @foreach ($liveProviders as $prov)
+                        @php($rawCampus = strtoupper(trim((string) ($prov->campus ?? 'QC'))))
+                        @php($provCampus = in_array($rawCampus, ['AC', 'ANTIPOLO'], true) ? 'Antipolo' : 'QC')
                         @php($inClinic = (bool) ($cpByUserId->get($prov->id)?->is_present_in_clinic ?? false))
-                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.65rem; border-radius: 0.65rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                        <div x-show="(selectedCampus || 'QC') === '{{ $provCampus }}'" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.65rem; border-radius: 0.65rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
                             <div>
                                 <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #172b4d;">{{ $prov->name }}</p>
                                 <p style="margin: 0.1rem 0 0 0; font-size: 0.68rem; color: #64748b;">{{ (($cpByUserId->get($prov->id)?->provider_type ?? $prov->role) === 'dentist' ? 'Dentist' : 'Physician') }}</p>
@@ -322,9 +326,8 @@ campus ?? '')),
                                 {{ $inClinic ? '● In Clinic' : '○ Out' }}
                             </span>
                         </div>
-                    @empty
-                        <p style="margin: 0; font-size: 0.75rem; color: #64748b;">No active providers listed.</p>
-                    @endforelse
+                    @endforeach
+                    <p x-show="((selectedCampus || 'QC') === 'QC' && {{ $qcProviderCount }} === 0) || ((selectedCampus || 'QC') === 'Antipolo' && {{ $acProviderCount }} === 0)" style="margin: 0; font-size: 0.75rem; color: #64748b;">No active providers listed for this campus.</p>
                 </div>
             </div>
 
