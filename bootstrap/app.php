@@ -39,9 +39,6 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (Throwable $exception, Request $request) {
-            if ($request->query("diag") === "1") {
-                return response("DIAG: " . get_class($exception) . " | " . $exception->getMessage() . " in " . $exception->getFile() . ":" . $exception->getLine(), 500, ["Content-Type" => "text/plain"]);
-            }
             if (! $request->routeIs('verification.verify')) {
                 return null;
             }
