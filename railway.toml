@@ -1,0 +1,2 @@
+[deploy]
+preDeployCommand = "php artisan migrate --force && php artisan config:clear && php artisan view:clear"

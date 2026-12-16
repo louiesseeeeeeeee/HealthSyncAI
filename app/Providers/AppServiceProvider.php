@@ -11,7 +11,9 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -33,6 +35,14 @@ class AppServiceProvider extends ServiceProvider
         if (app()->environment('production')) {
             URL::forceRootUrl(config('app.url'));
             URL::forceScheme('https');
+
+            try {
+                if (Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) {
+                    Artisan::call('migrate', ['--force' => true]);
+                }
+            } catch (\Throwable) {
+                // Ignore if database is not yet initialized
+            }
         }
 
         Event::listen(Login::class, [RecordAuthenticationEvents::class, 'loginSucceeded']);
