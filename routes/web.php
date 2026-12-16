@@ -1507,19 +1507,34 @@ SYS;
             'first_name' => $firstName,
             'middle_name' => $patient?->middle_name,
             'last_name' => $lastName,
-            'visit_type' => 'walk_in',
+            'visit_type' => (str_contains(strtolower($purpose), 'emergency') || str_contains(strtolower($purpose), 'urgent')) ? 'emergency' : 'walk_in',
             'symptom_concern' => [$purpose],
-            'status' => 'registered',
+            'status' => (str_contains(strtolower($purpose), 'emergency') || str_contains(strtolower($purpose), 'urgent')) ? 'in_consultation' : 'registered',
             'check_in_date' => \App\Support\ClinicTime::today()->toDateString(),
             'time_in_at' => now('Asia/Manila'),
         ]);
 
-        return back()->with('status', 'Student visitor timed in.');
+        $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard');
+        $isEmergency = str_contains(strtolower($purpose), 'emergency') || str_contains(strtolower($purpose), 'urgent');
+
+        return redirect($redirectBase . '#clinic-counter-log-section')
+            ->with('status', $isEmergency ? 'Emergency / Urgent patient timed in with immediate priority!' : 'Student visitor timed in.');
     })->name('workspace.visitor-log.time-in');
 
-    Route::post('/workspace/visitor-log/{checkin}/time-out', function (\App\Models\CheckIn $checkin) {
-        $checkin->recordTimeOut();
-        return back()->with('status', 'Patient timed out.');
+    Route::post('/workspace/visitor-log/{checkin}/time-out', function ($checkin) {
+        $record = \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($checkin);
+        $updates = [
+            'time_out_at' => now('Asia/Manila'),
+            'status' => 'completed',
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_ended_at') && empty($record->consultation_ended_at)) {
+            $updates['consultation_ended_at'] = now('Asia/Manila');
+        }
+        $record->update($updates);
+
+        $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard');
+        return redirect($redirectBase . '#clinic-counter-log-section')
+            ->with('status', 'Patient timed out.');
     })->name('workspace.visitor-log.time-out');
     Route::get('/workspace/visitor-log/student-search', function (\Illuminate\Http\Request $request) {
         $q = trim((string) $request->query('q', ''));

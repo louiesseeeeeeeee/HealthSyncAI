@@ -123,7 +123,8 @@
         <div>
             <label for="visitor_purpose" style="display: block; font-size: 0.72rem; font-weight: 700; color: #1c3559; margin-bottom: 0.28rem;">Purpose of Entry</label>
             <select id="visitor_purpose" name="purpose" style="width: 100%; box-sizing: border-box; min-height: 2.4rem; border: 1px solid #cbd5e1; border-radius: 0.55rem; background: #ffffff; padding: 0 0.75rem; font-size: 0.8rem; color: #172b4d;">
-                <option value="Question / Counter Inquiry">Question / Counter Inquiry (No Appointment)</option>
+                <option value="Emergency / Urgent Case" style="color: #b91c1c; font-weight: 700;">🚨 Emergency / Urgent Case (Immediate Triage)</option>
+                <option value="Question / Counter Inquiry" selected>Question / Counter Inquiry (No Appointment)</option>
                 <option value="Vital Signs / BP Check">Vital Signs / BP Check</option>
                 <option value="Walk-In Consultation">Walk-In Consultation</option>
                 <option value="Medical Certificate / Clearance">Medical Certificate / Clearance</option>
