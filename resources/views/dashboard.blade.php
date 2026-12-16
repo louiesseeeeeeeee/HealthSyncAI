@@ -198,14 +198,21 @@
                     </div>
                 </section>
 
-                @php($allPatients = \App\Models\Patient::query()->get(['id', 'health_examination_card']))
-                @php($reqExamKeys = ['cbc', 'drug_test', 'urinalysis', 'physical_exam', 'chest_xray'])
-                @php($apeCompletedCount = $allPatients->filter(function ($p) use ($reqExamKeys) {
-                    $card = is_array($p->health_examination_card) ? $p->health_examination_card : [];
-                    $chk = is_array($card['exam_checklist'] ?? null) ? $card['exam_checklist'] : [];
-                    return collect($reqExamKeys)->every(fn ($k) => ($chk[$k]['status'] ?? 'incomplete') === 'completed');
-                })->count())
-                @php($apePendingCount = max(0, $allPatients->count() - $apeCompletedCount))
+                @php
+                    $hasHealthExamCol = \Illuminate\Support\Facades\Schema::hasColumn('patients', 'health_examination_card');
+                    $allPatients = $hasHealthExamCol
+                        ? \App\Models\Patient::query()->get(['id', 'health_examination_card'])
+                        : \App\Models\Patient::query()->get(['id']);
+                    $reqExamKeys = ['cbc', 'drug_test', 'urinalysis', 'physical_exam', 'chest_xray'];
+                    $apeCompletedCount = $hasHealthExamCol
+                        ? $allPatients->filter(function ($p) use ($reqExamKeys) {
+                            $card = is_array($p->health_examination_card) ? $p->health_examination_card : [];
+                            $chk = is_array($card['exam_checklist'] ?? null) ? $card['exam_checklist'] : [];
+                            return collect($reqExamKeys)->every(fn ($k) => ($chk[$k]['status'] ?? 'incomplete') === 'completed');
+                        })->count()
+                        : 0;
+                    $apePendingCount = max(0, $allPatients->count() - $apeCompletedCount);
+                @endphp
 
                 <section style="background: linear-gradient(135deg, #ffffff 0%, #eaf0f8 100%); border: 1px solid #cbd5e1; border-radius: 1.5rem; padding: 1.5rem 1.75rem; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);">
                     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;">
