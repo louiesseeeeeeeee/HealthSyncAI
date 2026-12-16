@@ -381,7 +381,7 @@
                         <div style="padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.1rem;">
                             <div style="display: flex; flex-direction: column; gap: 0.55rem;">
                                 <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
-                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC Antipolo Clinic</a></p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://www.facebook.com/profile.php?id=100089281597715" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC Antipolo Clinic</a></p>
                                 <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:clinicwccantipolo@gmail.com" style="color: #1c3559;" class="font-semibold underline">clinicwccantipolo@gmail.com</a></p>
                             </div>
                         </div>
@@ -398,12 +398,12 @@
                             <div style="display: flex; flex-direction: column; gap: 0.55rem;">
                                 <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
                                 <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Contact Number:</strong> <a href="tel:09398960296" style="color: #1c3559;" class="font-semibold underline">0939-896-0296</a></p>
-                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">Cdmc Nurses</a></p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://www.facebook.com/cdmc.nurses.len.eda" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">Cdmc Nurses</a></p>
                                 <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:campusdentalmedicalclinic@gmail.com" style="color: #1c3559;" class="font-semibold underline">campusdentalmedicalclinic@gmail.com</a></p>
                             </div>
                             <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 0.95rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; height: auto !important;" class="rounded-xl">
                                 <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">For the Latest Announcement</p>
-                                <p style="color: #0f172a; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook Page:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC QC Campus Dental and Medical Clinic</a></p>
+                                <p style="color: #0f172a; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook Page:</strong> <a href="https://www.facebook.com/wccqc.cdmc" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC QC Campus Dental and Medical Clinic</a></p>
                             </div>
                         </div>
                     </div>
