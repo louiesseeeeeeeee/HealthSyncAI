@@ -13,7 +13,7 @@
             @endif
         </div>
         @if (session()->has('status')) <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div> @endif
-        <p class="clinical-notice" role="note">Queue waiting times are estimates for workflow planning only, not medical judgments. Review patients who may need urgent care using your clinical procedures.</p>
+        <div role="note" style="display:flex;align-items:center;gap:0.65rem;margin-bottom:1rem;padding:0.75rem 1rem;border-radius:0.75rem;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #0284c7;color:#334155;font-size:0.82rem;"><strong style="color:#0f172a;">Workflow Note:</strong> Queue waiting times are estimates for workflow planning only, not medical judgments. Review patients who may need urgent care using your clinical procedures.</div>
         <section class="directory-panel mb-4" style="padding: 1.35rem 1.5rem;">
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;">
                 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; flex: 1; min-width: 280px;">
