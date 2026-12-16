@@ -505,13 +505,17 @@ Route::middleware([
             $filename = 'wcc-' . strtolower($campusUpper) . '-clinic-utilization-report-' . now('Asia/Manila')->format('Y-m-d') . '.csv';
 
             return response()->streamDownload(function () use ($appointments, $campusUpper) {
-                $out = fopen('php://output', 'w');
-                fputcsv($out, ['Campus', 'Appointment Code', 'Scheduled Date & Time', 'Patient Number', 'Student / Patient Name', 'Service / Type', 'Assigned Physician / Dentist', 'Status']);
+                $out = fopen('php://output', 'wb');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['Campus', 'Appointment Code', 'Scheduled Date', 'Scheduled Time', 'Patient Number', 'Student / Patient Name', 'Service / Type', 'Assigned Physician / Dentist', 'Status']);
                 foreach ($appointments as $appt) {
+                    $dateStr = $appt->scheduled_at ? (' ' . $appt->scheduled_at->format('M j, Y')) : '';
+                    $timeStr = $appt->scheduled_at ? (' ' . $appt->scheduled_at->format('g:i A')) : '';
                     fputcsv($out, [
                         strtoupper((string) ($appt->campus ?: $campusUpper)),
                         $appt->appointment_code ?? ('APT-' . $appt->id),
-                        $appt->scheduled_at?->format('Y-m-d h:i A') ?? '',
+                        $dateStr,
+                        $timeStr,
                         $appt->patient?->patient_number ?? 'N/A',
                         $appt->patient?->full_name ?? 'Unknown',
                         $appt->appointment_type ?? '',
@@ -520,7 +524,7 @@ Route::middleware([
                     ]);
                 }
                 fclose($out);
-            }, $filename);
+            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
         })->name('admin.reports.utilization');
 
         Route::get('/admin/reports/students-export', function (\Illuminate\Http\Request $request) {

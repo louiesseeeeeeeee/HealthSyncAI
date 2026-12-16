@@ -391,7 +391,7 @@
                                 <span>&darr; Student Roster Report (CSV)</span>
                             </a>
                             @if (\Illuminate\Support\Facades\Route::has('activity.export'))
-                                <a href="{{ route('activity.export') }}" style="background-color:#ffffff;border:1px solid #cbd5e1;color:#334155;" class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold transition hover:bg-slate-50">
+                                <a href="{{ route('activity.export', ['from' => \App\Support\ClinicTime::today()->subDays(30)->toDateString(), 'to' => \App\Support\ClinicTime::today()->toDateString()]) }}" style="background-color:#ffffff;border:1px solid #cbd5e1;color:#334155;" class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold transition hover:bg-slate-50">
                                     <span>&darr; Audit Log (CSV)</span>
                                 </a>
                             @endif

@@ -12,7 +12,7 @@
             }
         }
     @endphp
-    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 1.25rem; border-top: 1px solid #e2e8f0; background: #ffffff;">
+    <div style="position: relative; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.65rem; padding: 1.1rem 1.25rem 4.75rem 1.25rem; border-top: 1px solid #e2e8f0; background: #ffffff;">
         <p style="margin: 0; font-size: 0.84rem; font-weight: 500; color: #475569;">
             Showing {{ $paginator->firstItem() ?? 0 }}–{{ $paginator->lastItem() ?? 0 }} of {{ $paginator->total() }} {{ $label ?? 'results' }}
         </p>

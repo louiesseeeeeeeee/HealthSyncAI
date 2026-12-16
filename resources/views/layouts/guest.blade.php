@@ -6,7 +6,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <link rel="icon" type="image/png" href="{{ asset('images/world-citi-colleges-favicon.png') }}">
 
-        <title>{{ config('app.name', 'HealthSyncAI') }} — WCC Clinic Management System</title>
+        <title>{{ config('app.name') === 'Laravel' || blank(config('app.name')) ? 'HealthSyncAI' : config('app.name') }} — WCC Clinic Management System</title>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
