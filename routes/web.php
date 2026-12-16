@@ -1567,20 +1567,29 @@ SYS;
     })->name('workspace.visitor-log.emergency-update');
 
     Route::post('/dashboard/queue/call-next', function () {
-        $next = \App\Models\Checkin::query()->whereIn('status', ['waiting', 'pending', 'queued'])->oldest()->first();
-        if ($next) {
-            $next->update(['status' => 'called']);
-        }
-        return back()->with('status', $next ? 'Called next patient in queue.' : 'No waiting patients in queue.');
-    })->name('dashboard.queue.call-next');
+    $next = \App\Support\ClinicTime::whereBusinessDate(
+        \App\Models\CheckIn::query()->whereIn('status', ['registered', 'waiting', 'pending', 'queued']),
+        'check_in_date',
+    )->orderBy('queue_number')->oldest()->first();
 
-    Route::post('/dashboard/queue/{checkin}/time-in', function (\App\Models\Checkin $checkin) {
+    if ($next) {
         $updates = ['status' => 'in_consultation'];
-        if (\Illuminate\Support\Facades\Schema::hasColumn('checkins', 'checked_in_at')) {
-            $updates['checked_in_at'] = now();
+        if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_started_at')) {
+            $updates['consultation_started_at'] = now();
         }
-        $checkin->update($updates);
-        return back()->with('status', 'Patient timed in.');
-    })->name('dashboard.queue.time-in');
+        $next->update($updates);
+    }
+
+    return back()->with('status', $next ? ('Called Queue #' . ($next->queue_number ?? $next->id) . ' (' . ($next->full_name ?? 'Patient') . ').') : 'No waiting patients in queue.');
+})->name('dashboard.queue.call-next');
+
+Route::post('/dashboard/queue/{checkin}/time-in', function (\App\Models\CheckIn $checkin) {
+    $updates = ['status' => 'in_consultation'];
+    if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'consultation_started_at')) {
+        $updates['consultation_started_at'] = now();
+    }
+    $checkin->update($updates);
+    return back()->with('status', 'Patient timed in.');
+})->name('dashboard.queue.time-in');
 
 });
