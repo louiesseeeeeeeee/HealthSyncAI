@@ -1190,16 +1190,23 @@ Route::middleware([
 
             // Sort newest first; when summarizing by name (not searching a specific historical patient number), keep ONLY the latest record per person
             $foundPatients = $foundPatients->sortByDesc('id')->values();
+            $canonicalPersonKey = static function ($p): string {
+                $sn = strtoupper(trim((string) ($p->student_number ?? $p->school_id ?? '')));
+                if ($sn !== '') {
+                    return 'SN:' . $sn;
+                }
+                $rawName = mb_strtolower(trim((string) ($p->full_name ?? trim(($p->first_name ?? '') . ' ' . ($p->last_name ?? '')))));
+                $rawName = preg_replace('/[^a-z0-9\s]/', ' ', $rawName) ?? $rawName;
+                $tokens = array_values(array_filter(explode(' ', $rawName), static fn ($t) => $t !== '' && $t !== 'na' && $t !== 'n'));
+                if ($tokens !== []) {
+                    sort($tokens);
+                    return 'TOKENS:' . implode('|', array_unique($tokens));
+                }
+                return 'ID:' . $p->id;
+            };
+
             if (! $isSpecificPatNoSearch) {
-                $foundPatients = $foundPatients->unique(function ($p) {
-                    $sn = strtoupper(trim((string) ($p->student_number ?? $p->school_id ?? '')));
-                    if ($sn !== '') {
-                        return 'SN:' . $sn;
-                    }
-                    $fn = mb_strtolower(trim((string) ($p->first_name ?? '')));
-                    $ln = mb_strtolower(trim((string) ($p->last_name ?? '')));
-                    return ($fn !== '' || $ln !== '') ? ('NAME:' . $fn . '|' . $ln) : ('ID:' . $p->id);
-                })->values();
+                $foundPatients = $foundPatients->unique($canonicalPersonKey)->values();
             }
 
             $summaryLines = [];
@@ -1212,13 +1219,9 @@ Route::middleware([
                 $campusVal = strtoupper((string) ($pat->campus ?? $userCampusUpper));
 
                 // Collect all patient IDs belonging to this same student so visit/appointment totals remain complete
-                $relatedPatientIds = $campusPatients->filter(function ($other) use ($pat, $schoolNo) {
-                    $otherSn = strtoupper(trim((string) ($other->student_number ?? $other->school_id ?? '')));
-                    if ($schoolNo !== '' && $otherSn !== '') {
-                        return strcasecmp($schoolNo, $otherSn) === 0;
-                    }
-                    return mb_strtolower(trim((string) ($other->first_name ?? ''))) === mb_strtolower(trim((string) ($pat->first_name ?? '')))
-                        && mb_strtolower(trim((string) ($other->last_name ?? ''))) === mb_strtolower(trim((string) ($pat->last_name ?? '')));
+                $patPersonKey = $canonicalPersonKey($pat);
+                $relatedPatientIds = $campusPatients->filter(function ($other) use ($canonicalPersonKey, $patPersonKey) {
+                    return $canonicalPersonKey($other) === $patPersonKey;
                 })->pluck('id')->push($pat->id)->unique()->values()->all();
 
                 $latestPatRecord = $campusPatients->whereIn('id', $relatedPatientIds)->sortByDesc('id')->first() ?? $pat;

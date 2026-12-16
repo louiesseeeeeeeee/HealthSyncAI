@@ -38,6 +38,21 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
 
             try {
+                if (! Schema::hasTable('clinic_hours_settings')) {
+                    Schema::create('clinic_hours_settings', function (Blueprint $table) {
+                        $table->id();
+                        $table->string('campus')->unique();
+                        $table->boolean('weekday_open')->default(true);
+                        $table->string('weekday_start', 5)->default('08:00');
+                        $table->string('weekday_end', 5)->default('17:00');
+                        $table->boolean('weekend_open')->default(false);
+                        $table->string('weekend_start', 5)->default('08:00');
+                        $table->string('weekend_end', 5)->default('12:00');
+                        $table->string('lunch_start', 5)->nullable()->default('12:00');
+                        $table->string('lunch_end', 5)->nullable()->default('13:00');
+                        $table->timestamps();
+                    });
+                }
                 if (Schema::hasTable('clinic_providers')) {
                     Schema::table('clinic_providers', function (Blueprint $table) {
                         if (! Schema::hasColumn('clinic_providers', 'user_id')) {
