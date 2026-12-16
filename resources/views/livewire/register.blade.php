@@ -140,8 +140,5 @@
         </div>
 
     </div>
-
-
-    <x-wcc-confirm-modal />
 </body>
 </html>
