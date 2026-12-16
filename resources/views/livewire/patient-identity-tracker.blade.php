@@ -288,7 +288,7 @@
                         @endif
                     </div>
 
-                    <button type="button" wire:click="deleteSelectedIdentities" wire:confirm="Permanently delete {{ count($selectedIdentityIds ?? []) }} selected student record(s)? Records linked to patient charts will be protected." @disabled(count($selectedIdentityIds ?? []) === 0) style="{{ count($selectedIdentityIds ?? []) > 0 ? 'background-color: #dc2626; color: #ffffff; border: 1px solid #b91c1c;' : 'background-color: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; cursor: not-allowed;' }}" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-sm">
+                    <button type="button" x-on:click.prevent="$dispatch('open-action-confirm', { title: 'Confirm Deletion', message: 'Permanently delete ' + {{ count($selectedIdentityIds ?? []) }} + ' selected student record(s)? Records linked to patient charts will be protected.', type: 'danger', run: () => $wire.deleteSelectedIdentities() })" @disabled(count($selectedIdentityIds ?? []) === 0) style="{{ count($selectedIdentityIds ?? []) > 0 ? 'background-color: #dc2626; color: #ffffff; border: 1px solid #b91c1c;' : 'background-color: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; cursor: not-allowed;' }}" class="rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-sm">
                         Delete Selected ({{ count($selectedIdentityIds ?? []) }})
                     </button>
                 </div>
