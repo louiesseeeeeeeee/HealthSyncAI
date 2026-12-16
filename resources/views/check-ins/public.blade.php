@@ -6,9 +6,7 @@
 <main
         class="min-h-screen bg-slate-50 pb-24"
         x-data="{
-            selectedCampus: @js(old('campus', request()->query('campus') ?: ($patient?->
-        
-campus ?? '')))),
+            selectedCampus: @js(old('campus', '')),
             showSkipToForm: true,
             showClinicSidebar: false,
             liveProviders: [],
