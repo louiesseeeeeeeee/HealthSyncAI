@@ -292,7 +292,7 @@ campus ?? '')),
         </section>
 
         
-                        <aside style="position: sticky; top: 1.25rem; align-self: start;" class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1rem;">
+                        <aside style="position: sticky; top: 1.25rem; align-self: start; display: flex; flex-direction: column; gap: 1.15rem;" class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1rem;">
             {{-- 1. Urgent Medical Notice (Red) --}}
             <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 1rem 1.2rem;" class="rounded-2xl shadow-sm space-y-1.5">
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
