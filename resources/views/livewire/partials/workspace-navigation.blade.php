@@ -45,10 +45,11 @@
             ],
             [
                 'heading' => 'Patient care',
-                'active' => ['physician.consultations', 'patients'],
+                'active' => ['physician.consultations', 'patients', 'medical-records'],
                 'items' => [
                     ['label' => 'Assigned consultations', 'icon' => 'm', 'route' => 'physician.consultations', 'active' => 'physician.consultations'],
                     ['label' => 'Patient records', 'icon' => 's', 'route' => 'patients', 'active' => 'patients'],
+                ['label' => 'Medical records', 'icon' => 'm', 'route' => 'medical-records', 'active' => 'medical-records'],
                 ],
             ],
         ],
