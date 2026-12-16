@@ -1,4 +1,5 @@
 <div class="healthsync-dashboard check-ins-workspace" wire:poll.30s>
+    @php($qrIsAntipolo = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true))
     @include('livewire.partials.clinical-navigation', ['active' => 'check-ins'])
     <main class="main-content">
         @include('livewire.partials.workspace-topbar', ['section' => 'Clinic / Patient check-in'])
