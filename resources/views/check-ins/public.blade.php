@@ -1,21 +1,7 @@
 <x-guest-layout>
     <style>
-.public-checkin-layout { display: flex; flex-direction: column; gap: 1.25rem; width: 100%; }
-.public-checkin-right-pinned { order: -1; width: 100%; }
-.public-checkin-left-scroll { width: 100%; min-width: 0; }
-@media (min-width: 1024px) {
-  .public-checkin-layout { display: flex !important; flex-direction: row !important; align-items: flex-start !important; gap: 1.5rem !important; }
-  .public-checkin-left-scroll { flex: 1 1 auto !important; min-width: 0 !important; margin-right: 0 !important; width: auto !important; }
-  .public-checkin-right-pinned {
-    order: 0 !important;
-    position: static !important;
-    width: 415px !important;
-    flex-shrink: 0 !important;
-    padding-bottom: 2rem !important;
-    max-height: none !important;
-    overflow: visible !important;
-  }
-}
+.public-checkin-layout { max-width: 56rem; margin: 0 auto; width: 100%; }
+.public-checkin-left-scroll { width: 100%; }
 </style>
 <main
         class="min-h-screen bg-slate-50 pb-24"
@@ -24,6 +10,7 @@
         
 campus ?? '')),
             showSkipToForm: true,
+            showClinicSidebar: false,
             updateSkipButton() {
                 const form = document.getElementById('patient-check-in-form');
                 this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
@@ -87,6 +74,13 @@ campus ?? '')),
                     >
                         <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
                         <span class="text-blue-600 underline">Switch</span>
+                    </button>
+                    <button
+                        type="button"
+                        x-on:click="showClinicSidebar = true"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-[#192f52] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#29456c]"
+                    >
+                        <span>🩺 Clinic Info &amp; Doctors</span>
                     </button>
                     
                 </div>
@@ -290,7 +284,44 @@ campus ?? '')),
         </section>
 
         
-                        <aside class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                        <div
+            x-cloak
+            x-show="showClinicSidebar"
+            x-on:keydown.escape.window="showClinicSidebar = false"
+            style="position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end;"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Clinic Information and Doctors on Duty"
+        >
+            <div
+                x-show="showClinicSidebar"
+                x-transition.opacity
+                x-on:click="showClinicSidebar = false"
+                style="position: fixed; inset: 0; background-color: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px);"
+            ></div>
+            <aside
+                x-show="showClinicSidebar"
+                x-transition:enter="transition ease-out duration-200 transform"
+                x-transition:enter-start="translate-x-full"
+                x-transition:enter-end="translate-x-0"
+                x-transition:leave="transition ease-in duration-150 transform"
+                x-transition:leave-start="translate-x-0"
+                x-transition:leave-end="translate-x-full"
+                style="position: relative; z-index: 61; width: 100%; max-width: 26rem; height: 100dvh; overflow-y: auto; background-color: #f8fafc; box-shadow: -10px 0 30px rgba(15, 23, 42, 0.2); padding: 1.15rem; display: flex; flex-direction: column; gap: 1.15rem;"
+            >
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.65rem; border-bottom: 1px solid #cbd5e1;">
+                    <div>
+                        <p style="margin: 0; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; color: #64748b; text-transform: uppercase;">WCC Clinic Sidebar</p>
+                        <h2 style="margin: 0.1rem 0 0 0; font-size: 1rem; font-weight: 700; color: #192f52;">Doctors, Hours &amp; Guide</h2>
+                    </div>
+                    <button
+                        type="button"
+                        x-on:click="showClinicSidebar = false"
+                        style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #1e293b; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 700; cursor: pointer;"
+                    >
+                        ✕ Close
+                    </button>
+                </div>
             {{-- 1. Urgent Medical Notice (Red) --}}
             <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 1rem 1.2rem;" class="rounded-2xl shadow-sm space-y-1.5">
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -372,6 +403,7 @@ campus ?? '')),
                 <p style="border-top: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; margin: 0;" class="pt-2.5 text-[11px]">Your information is visible only to authorized clinic personnel.</p>
             </div>
         </aside>
+        </div>
     </div>
 </div>
 </main>
