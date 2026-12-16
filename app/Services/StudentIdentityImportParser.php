@@ -78,7 +78,7 @@ class StudentIdentityImportParser
     private function parseXlsx(string $path, ?GeminiService $gemini): array
     {
         if (! class_exists(ZipArchive::class)) {
-            throw new InvalidArgumentException('XLSX import requires the PHP ZIP extension. Upload a CSV file instead.');
+            return $this->parseXlsxPurePhp($path, $gemini);
         }
 
         $archive = new ZipArchive;
