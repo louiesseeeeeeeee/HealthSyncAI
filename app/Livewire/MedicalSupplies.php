@@ -171,6 +171,9 @@ class MedicalSupplies extends Component
                         ]);
                     }
                     $updates = [];
+                    if (Schema::hasColumn('medical_supplies', 'expiration_date') && filled($row['expiration_date'] ?? null) && blank($existing->expiration_date)) {
+                        $existing->expiration_date = $row['expiration_date'];
+                    }
                     if (Schema::hasColumn('medical_supplies', 'category') && filled($row['category']) && blank($existing->category)) {
                         $updates['category'] = $row['category'];
                     }

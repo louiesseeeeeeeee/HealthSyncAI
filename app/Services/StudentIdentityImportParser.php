@@ -155,13 +155,21 @@
 
     private function normalizeTableRows(array $rawRows, string $rawText, ?GeminiService $gemini): array
     {
-        $firstRow = $rawRows[0] ?? [];
-        $columns = $this->tryMapHeaders($firstRow);
+        $headerRowIndex = null;
+        $columns = null;
+        foreach (array_slice($rawRows, 0, 5, true) as $idx => $candidateRow) {
+            $mapped = $this->tryMapHeaders($candidateRow);
+            if ($mapped !== null) {
+                $headerRowIndex = $idx;
+                $columns = $mapped;
+                break;
+            }
+        }
 
-        if ($columns !== null) {
+        if ($columns !== null && $headerRowIndex !== null) {
             $parsed = [];
-            foreach (array_slice($rawRows, 1) as $idx => $values) {
-                $row = $this->mapValues($columns, $values, $idx + 2);
+            foreach (array_slice($rawRows, $headerRowIndex + 1, null, true) as $idx => $values) {
+                $row = $this->mapValues($columns, $values, $idx + 1);
                 if ($this->hasValues($row)) {
                     $parsed[] = $row;
                 }
@@ -330,8 +338,8 @@
     private function tryMapHeaders(array $headers): ?array
     {
         $aliases = [
-            'school_id' => ['student_id', 'studentid', 'student_number', 'student_no', 'school_id', 'schoolid', 'id_number', 'id'],
-            'full_name' => ['student_name', 'studentname', 'full_name', 'fullname', 'name'],
+            'school_id' => ['student_id', 'studentid', 'student_number', 'student_no', 'student_id_no', 'school_id', 'schoolid', 'id_number', 'id_no', 'lrn', 'id'],
+            'full_name' => ['student_name', 'studentname', 'full_name', 'fullname', 'name_of_student', 'complete_name', 'name'],
             'first_name' => ['first_name', 'firstname', 'given_name', 'fname'],
             'middle_name' => ['middle_name', 'middlename', 'middle_initial', 'mname', 'mi'],
             'last_name' => ['last_name', 'lastname', 'surname', 'family_name', 'lname'],
