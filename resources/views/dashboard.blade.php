@@ -342,7 +342,7 @@
                     <div class="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         @forelse ($todayQueue as $queueEntry)
                             <article wire:key="dashboard-queue-{{ $queueEntry->id }}" class="min-w-0 rounded-2xl bg-slate-50 p-4">
-                                <a href="{{ $queueEntry->patient_id ? route('patients.show', $queueEntry->patient_id) : route('check-ins.index') }}" class="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600">
+                                <a href="{{ $queueEntry->patient_id ? route('patients', ['patient' => ($queueEntry->patient_id)?->id ?? $queueEntry->patient_id]) : route('check-ins.index') }}" class="block rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600">
                                     <p class="text-xs font-semibold text-blue-700">Q-{{ str_pad((string) $queueEntry->queue_number, 3, '0', STR_PAD_LEFT) }}</p>
                                     <p class="mt-2 break-words text-sm font-semibold text-slate-900">{{ $queueEntry->patient?->full_name ?? $queueEntry->full_name }}</p>
                                     <p class="mt-1 text-xs text-slate-500">{{ str($queueEntry->status)->replace('_', ' ')->title() }}</p>

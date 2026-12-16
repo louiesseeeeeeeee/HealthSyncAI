@@ -10,7 +10,7 @@
                 <p>{{ $identity->last_name }}, {{ $identity->first_name }} · School ID {{ $identity->school_id }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <a class="small-outline-button" href="{{ route('patients.show', $patient) }}">Patient chart</a>
+                <a class="small-outline-button" href="{{ route('patients', ['patient' => ($patient)?->id ?? $patient]) }}">Patient chart</a>
                 <button type="button" wire:click="openForm" class="primary-button">+ Add requirement</button>
             </div>
         </div>

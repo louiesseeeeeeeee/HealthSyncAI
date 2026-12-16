@@ -213,7 +213,7 @@
                                     @elseif (in_array($checkIn->status, ['registered', 'in_consultation'], true))
                                         <div class="flex flex-col gap-2">
                                             @if ($checkIn->patient)
-                                                <a href="{{ route('patients.show', $checkIn->patient) }}" class="small-outline-button">Open patient record</a>
+                                                <a href="{{ route('patients', ['patient' => ($checkIn->patient)?->id ?? $checkIn->patient]) }}" class="small-outline-button">Open patient record</a>
                                                 @if ($checkIn->patient->identity?->identity_type === 'student' && $checkIn->patient->identity->identity_verified_at)
                                                     <a href="{{ route('student-clinic-records', $checkIn->patient) }}" class="small-outline-button">Student clinic records</a>
                                                 @endif

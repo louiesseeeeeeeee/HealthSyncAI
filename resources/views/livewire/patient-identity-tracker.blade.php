@@ -339,7 +339,7 @@
                                 </td>
                                 <td data-label="Patient Record">
                                     @if ($identity->patient)
-                                        <a class="text-blue-700 underline" href="{{ route('patients.show', $identity->patient) }}">
+                                        <a class="text-blue-700 underline" href="{{ route('patients', ['patient' => ($identity->patient)?->id ?? $identity->patient]) }}">
                                             {{ $identity->patient->patient_number }}
                                         </a>
                                     @else
