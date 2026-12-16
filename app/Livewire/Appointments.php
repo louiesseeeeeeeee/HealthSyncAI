@@ -595,7 +595,7 @@ class Appointments extends Component
         ): Appointment {
             if ($existingAppointment === null) {
                 $appointment = Appointment::create([
-                    'appointment_code' => 'APT-'.Str::upper(Str::random(8)),
+                    'appointment_code' => \App\Models\Appointment::generateCodeForPatient($patient ?? (isset($appointment) ? $appointment->patient : null)),
                     ...$attributes,
                 ]);
                 $events->record(

@@ -79,4 +79,46 @@ class Appointment extends Model
     {
         return $this->hasMany(LabOrder::class);
     }
+
+    public static function generateCodeForPatient(?Patient $patient, ?string $fallbackName = null, ?string $fallbackStudentId = null): string
+    {
+        $rawSid = trim((string) ($patient?->identity?->school_id ?: $fallbackStudentId ?: ''));
+        $cleanSid = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $rawSid));
+        if ($cleanSid === '') {
+            $rawPat = trim((string) ($patient?->patient_number ?: ''));
+            $cleanSid = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $rawPat));
+        }
+        if ($cleanSid === '') {
+            $cleanSid = now('Asia/Manila')->format('Ymd');
+        }
+
+        $nameParts = array_filter([
+            trim((string) ($patient?->first_name ?? '')),
+            trim((string) ($patient?->middle_name ?? '')),
+            trim((string) ($patient?->last_name ?? '')),
+        ]);
+        $fullName = ! empty($nameParts) ? implode(' ', $nameParts) : trim((string) ($patient?->full_name ?: $fallbackName ?: 'PT'));
+        $words = preg_split('/\s+/', $fullName) ?: [];
+        $initials = '';
+        foreach ($words as $w) {
+            $cleanWord = preg_replace('/[^A-Za-z0-9]/', '', $w);
+            if ($cleanWord !== '') {
+                $initials .= strtoupper($cleanWord[0]);
+            }
+        }
+        if ($initials === '') {
+            $initials = 'PT';
+        }
+
+        $baseCode = "APT-{$cleanSid}-{$initials}";
+        $candidate = $baseCode;
+        $suffix = 2;
+        while (static::withoutGlobalScopes()->where('appointment_code', $candidate)->exists()) {
+            $candidate = "{$baseCode}-{$suffix}";
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
 }

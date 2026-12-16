@@ -46,23 +46,25 @@
                                 <small>Record patient cannot be changed after creation.</small>
                             @endif
                         </label>
-                        <label>Related appointment
-                            <select wire:model="appointmentId">
-                                <option value="">No linked appointment</option>
-                                @foreach ($appointments as $appointment)
-                                    <option value="{{ $appointment->id }}">{{ $appointment->appointment_code }} — {{ $appointment->scheduled_at->format('M d, Y h:i A') }}</option>
-                                @endforeach
-                            </select>
-                            @error('appointmentId') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Record title
-                            <input type="text" wire:model="recordTitle" required maxlength="150">
-                            @error('recordTitle') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
-                        <label>Provider
-                            <input type="text" wire:model="provider" required maxlength="150">
-                            @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
-                        </label>
+                        <label>Provider (Nurse / Clinic Staff / Clinician)
+                    <select wire:model="provider" required>
+                        <option value="">Select nurse or provider</option>
+                        @foreach ($providersList as $staffUser)
+                            @php($roleLabel = match ($staffUser->role) {
+                                'clinic_staff' => 'Nurse / Clinic Staff',
+                                'admin' => 'Clinic Admin / Nurse',
+                                'dentist' => 'Dentist',
+                                'physician' => 'Physician',
+                                default => ucfirst((string) $staffUser->role),
+                            })
+                            <option value="{{ $staffUser->name }}">{{ $staffUser->name }} ({{ $roleLabel }})</option>
+                        @endforeach
+                        @if ($provider !== '' && ! $providersList->contains('name', $provider))
+                            <option value="{{ $provider }}">{{ $provider }}</option>
+                        @endif
+                    </select>
+                    @error('provider') <small class="clinical-error">{{ $message }}</small> @enderror
+                </label>
                         <label>Recorded at
                             <input type="datetime-local" wire:model="recordedAt" required>
                             @error('recordedAt') <small class="clinical-error">{{ $message }}</small> @enderror

@@ -30,6 +30,11 @@
                 <span class="record-count">QR-CDMC-020</span>
             </div>
             <form wire:submit="saveHealthExaminationCard" class="space-y-6 px-4 pb-5">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <label class="text-xs font-semibold text-slate-700">First Name *<input type="text" wire:model="firstName" required class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+                    <label class="text-xs font-semibold text-slate-700">Middle Name<input type="text" wire:model="middleName" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+                    <label class="text-xs font-semibold text-slate-700">Last Name *<input type="text" wire:model="lastName" required class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+                </div>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <label class="text-xs font-semibold text-slate-700">Age<input type="text" wire:model="age" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
                     <label class="text-xs font-semibold text-slate-700">Gender<select wire:model="gender" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Select</option><option value="Female">Female</option><option value="Male">Male</option></select></label>

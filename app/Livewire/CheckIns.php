@@ -406,7 +406,7 @@ class CheckIns extends Component
                 $appointment->forceFill([
                     'patient_id' => $patient->id,
                     'check_in_id' => $lockedCheckIn->id,
-                    'appointment_code' => $appointment->appointment_code ?: 'APT-'.Str::upper(Str::random(8)),
+                    'appointment_code' => $appointment->appointment_code ?: \App\Models\Appointment::generateCodeForPatient($patient, $checkIn->full_name, $checkIn->identity_number),
                     'scheduled_at' => ClinicTime::formatAppointment($requestedAt, 'Y-m-d H:i:s'),
                     'provider' => 'Clinic Staff',
                     'appointment_type' => 'General Medical',

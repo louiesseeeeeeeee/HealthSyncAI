@@ -12,6 +12,12 @@ class PatientProfile extends Component
     public Patient $patient;
 
     // Top Paper Header & Emergency Contact
+    public string $firstName = '';
+
+    public string $middleName = '';
+
+    public string $lastName = '';
+
     public string $age = '';
     public string $gender = '';
     public string $civilStatus = '';
@@ -95,6 +101,9 @@ class PatientProfile extends Component
             'treatment_records' => [],
         ];
 
+        $this->firstName = (string) ($this->patient->first_name ?? '');
+        $this->middleName = (string) ($this->patient->middle_name ?? '');
+        $this->lastName = (string) ($this->patient->last_name ?? '');
         $this->healthCard = array_replace_recursive($defaultCard, $saved);
         $this->newTreatmentDate = ClinicTime::today()->toDateString();
         $this->newTreatmentAttendedBy = auth()->user()?->name ?? '';
@@ -150,6 +159,9 @@ class PatientProfile extends Component
         $this->emergencyContactPhone = $this->emergencyContactPhone !== null ? (string) $this->emergencyContactPhone : '';
 
         $this->validate([
+            'firstName' => ['required', 'string', 'max:100'],
+            'middleName' => ['nullable', 'string', 'max:100'],
+            'lastName' => ['required', 'string', 'max:100'],
             'age' => ['nullable', 'max:10'],
             'gender' => ['nullable', 'string', 'max:30'],
             'civilStatus' => ['nullable', 'string', 'max:30'],
@@ -168,7 +180,14 @@ class PatientProfile extends Component
         $cardToSave['civil_status'] = trim((string) $this->civilStatus);
         $cardToSave['strand_course'] = trim((string) $this->strandCourse);
 
+        $cleanFirst = trim((string) $this->firstName);
+        $cleanMiddle = trim((string) $this->middleName) ?: null;
+        $cleanLast = trim((string) $this->lastName);
+
         $newValues = [
+            'first_name' => $cleanFirst,
+            'middle_name' => $cleanMiddle,
+            'last_name' => $cleanLast,
             'gender' => trim((string) $this->gender) ?: $this->patient->gender,
             'address' => trim((string) $this->address) ?: $this->patient->address,
             'phone' => trim((string) $this->phone) ?: $this->patient->phone,
@@ -182,6 +201,9 @@ class PatientProfile extends Component
 
         $existingCard = is_array($this->patient->health_examination_card) ? $this->patient->health_examination_card : [];
         $oldValues = [
+            'first_name' => (string) ($this->patient->first_name ?? ''),
+            'middle_name' => ($this->patient->middle_name ?: null),
+            'last_name' => (string) ($this->patient->last_name ?? ''),
             'gender' => $this->patient->gender,
             'address' => $this->patient->address,
             'phone' => $this->patient->phone,

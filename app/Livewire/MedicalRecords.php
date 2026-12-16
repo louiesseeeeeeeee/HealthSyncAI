@@ -58,6 +58,9 @@ class MedicalRecords extends Component
         if ($this->patientFilter !== null) {
             $this->patientId = $this->patientFilter;
         }
+        if ($this->provider === '' && auth()->user()) {
+            $this->provider = (string) auth()->user()->name;
+        }
         $this->selectedRecordId = $this->recordsQuery()->value('id');
     }
 
@@ -88,6 +91,9 @@ class MedicalRecords extends Component
     public function openForm(): void
     {
         $this->resetForm();
+        if (auth()->user()) {
+            $this->provider = (string) auth()->user()->name;
+        }
         $this->patientId = $this->patientFilter;
         $this->recordedAt = ClinicTime::now()->format('Y-m-d\TH:i');
         $this->showForm = true;
@@ -124,12 +130,6 @@ class MedicalRecords extends Component
 
         $validated = $this->validate([
             'patientId' => $patientIdRules,
-            'appointmentId' => [
-                'nullable',
-                'integer',
-                Rule::exists('appointments', 'id')->where('patient_id', $this->patientId),
-            ],
-            'recordTitle' => ['required', 'string', 'max:150'],
             'provider' => ['required', 'string', 'max:150'],
             'recordedAt' => ['required', 'date'],
             'subjective' => ['required', 'string', 'max:10000'],
@@ -138,10 +138,14 @@ class MedicalRecords extends Component
             'plan' => ['required', 'string', 'max:10000'],
         ]);
 
+        $autoTitle = trim((string) $this->recordTitle) !== ''
+            ? trim((string) $this->recordTitle)
+            : 'Nurse / Clinic Visit Consultation';
+
         $attributes = [
             'patient_id' => $validated['patientId'],
-            'appointment_id' => $validated['appointmentId'] ?: null,
-            'title' => $validated['recordTitle'],
+            'appointment_id' => null,
+            'title' => $autoTitle,
             'provider' => $validated['provider'],
             'recorded_at' => $validated['recordedAt'],
             'subjective' => $validated['subjective'],
@@ -176,7 +180,14 @@ class MedicalRecords extends Component
 
     public function render(): View
     {
+        $providersList = \App\Models\User::query()
+            ->whereIn('role', ['clinic_staff', 'admin', 'physician', 'dentist'])
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role']);
+
         return view('livewire.medical-records', [
+            'providersList' => $providersList,
             'filteredRecords' => $this->recordsQuery()
                 ->orderByDesc('recorded_at')
                 ->orderByDesc('id')
