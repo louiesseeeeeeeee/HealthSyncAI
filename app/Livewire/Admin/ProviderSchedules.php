@@ -261,7 +261,7 @@ class ProviderSchedules extends Component
                 'start_time' => $validated['start_time'],
                 'end_time' => $validated['end_time'],
                 'availability_status' => $validated['availability_status'],
-                'reason' => $validated['reason'] ?: null,
+                'reason' => trim((string) ($validated['reason'] ?? '')),
                 'updated_by_user_id' => auth()->id(),
             ]);
             session()->flash('status', 'Fixed schedule updated.');
@@ -277,7 +277,7 @@ class ProviderSchedules extends Component
                     'start_time' => $validated['start_time'],
                     'end_time' => $validated['end_time'],
                     'availability_status' => $validated['availability_status'],
-                    'reason' => $validated['reason'] ?: null,
+                    'reason' => trim((string) ($validated['reason'] ?? '')),
                     'created_by_user_id' => auth()->id(),
                     'updated_by_user_id' => auth()->id(),
                     'user_id' => $provider?->user_id ?? auth()->id(),
