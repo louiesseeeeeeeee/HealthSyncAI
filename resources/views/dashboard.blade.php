@@ -120,13 +120,13 @@
                         <div style="border: 1px solid #e2e8f0; background-color: #f8fafc; border-radius: 0.9rem; padding: 0.85rem 1rem;">
                             <p style="margin: 0; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b;">Monday – Friday</p>
                             <p style="margin: 0.3rem 0 0 0; font-size: 0.95rem; font-weight: 700; color: #0f172a;">
-                                {{ $staffClinicHours->weekday_open ? ($fmtClinicTime($staffClinicHours->weekday_start) . ' – ' . $fmtClinicTime($staffClinicHours->weekday_end)) : 'Closed' }}
+                                {{ $staffClinicHours?->weekday_open ? ($fmtClinicTime($staffClinicHours?->weekday_start) . ' – ' . $fmtClinicTime($staffClinicHours?->weekday_end)) : 'Closed' }}
                             </p>
                         </div>
                         <div style="border: 1px solid #e2e8f0; background-color: #f8fafc; border-radius: 0.9rem; padding: 0.85rem 1rem;">
                             <p style="margin: 0; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b;">Saturday</p>
                             <p style="margin: 0.3rem 0 0 0; font-size: 0.95rem; font-weight: 700; color: #0f172a;">
-                                {{ $staffClinicHours->saturday_open ? ($fmtClinicTime($staffClinicHours->saturday_start) . ' – ' . $fmtClinicTime($staffClinicHours->saturday_end)) : 'Closed' }}
+                                {{ $staffClinicHours?->saturday_open ? ($fmtClinicTime($staffClinicHours?->saturday_start) . ' – ' . $fmtClinicTime($staffClinicHours?->saturday_end)) : 'Closed' }}
                             </p>
                         </div>
                         <div style="border: 1px solid #fecaca; background-color: #fef2f2; border-radius: 0.9rem; padding: 0.85rem 1rem;">
@@ -136,7 +136,7 @@
                         <div style="border: 1px solid #e2e8f0; background-color: #f8fafc; border-radius: 0.9rem; padding: 0.85rem 1rem;">
                             <p style="margin: 0; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b;">Daily Lunch Break</p>
                             <p style="margin: 0.3rem 0 0 0; font-size: 0.95rem; font-weight: 700; color: #0f172a;">
-                                {{ ($staffClinicHours->lunch_start && $staffClinicHours->lunch_end) ? ($fmtClinicTime($staffClinicHours->lunch_start) . ' – ' . $fmtClinicTime($staffClinicHours->lunch_end)) : 'Not set' }}
+                                {{ ($staffClinicHours?->lunch_start && $staffClinicHours?->lunch_end) ? ($fmtClinicTime($staffClinicHours?->lunch_start) . ' – ' . $fmtClinicTime($staffClinicHours?->lunch_end)) : 'Not set' }}
                             </p>
                         </div>
                     </div>
