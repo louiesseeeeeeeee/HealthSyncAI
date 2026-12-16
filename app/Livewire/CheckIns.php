@@ -812,6 +812,7 @@ public function markTimeOut(int $checkInId): void
                 'todayQueueCount' => 0,
                 'nextPatient' => null,
                 'statusFilter' => 'pending',
+                'qrIsAntipolo' => strtoupper((string) (auth()->user()?->campus ?? 'QC')) === 'AC',
                 'renderError' => $e->getMessage(),
             ]);
         }

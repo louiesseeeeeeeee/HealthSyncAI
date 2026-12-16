@@ -97,7 +97,7 @@
                                     @elseif ($checkIn->possibleMatchPatient)
                                         <small class="mt-1 block rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900" role="alert">
                                             Possible existing patient. A new request was submitted for this patient:
-                                            <a class="font-semibold underline" href="{{ route('patients.show', $checkIn->possibleMatchPatient) }}">{{ $checkIn->possibleMatchPatient->patient_number }} — {{ $checkIn->possibleMatchPatient->full_name }}</a>
+                                            <a class="font-semibold underline" href="{{ route('patients', ['patient' => $checkIn->possibleMatchPatient?->id]) }}">{{ $checkIn->possibleMatchPatient->patient_number }} — {{ $checkIn->possibleMatchPatient->full_name }}</a>
                                             @if ($checkIn->existing_patient_number)
                                                 <span class="block">Number entered: {{ $checkIn->existing_patient_number }}. Verify the match before registration.</span>
                                             @endif
@@ -106,7 +106,7 @@
                                         <small class="block">
                                             Existing number: {{ $checkIn->existing_patient_number }}
                                             @if ($checkIn->requestedPatient)
-                                                · Possible match: <a class="text-blue-700 underline" href="{{ route('patients.show', $checkIn->requestedPatient) }}">{{ $checkIn->requestedPatient->full_name }}</a>
+                                                · Possible match: <a class="text-blue-700 underline" href="{{ route('patients', ['patient' => $checkIn->requestedPatient?->id]) }}">{{ $checkIn->requestedPatient->full_name }}</a>
                                             @else
                                                 · No matching record found
                                             @endif
