@@ -13,8 +13,12 @@ class TrackUserActivity
         if (auth()->check()) {
             $user = auth()->user();
 
-            if ($user->last_seen_at === null || $user->last_seen_at->lt(now()->subMinute())) {
-                $user->forceFill(['last_seen_at' => now()])->saveQuietly();
+            try {
+                if ($user->last_seen_at === null || $user->last_seen_at->lt(now()->subMinute())) {
+                    $user->forceFill(['last_seen_at' => now()])->saveQuietly();
+                }
+            } catch (\Throwable) {
+                // Ignore if last_seen_at column is still reconciling
             }
         }
 

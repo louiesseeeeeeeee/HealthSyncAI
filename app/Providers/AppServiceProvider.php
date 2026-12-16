@@ -38,6 +38,69 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
 
             try {
+                if (Schema::hasTable('users')) {
+                    Schema::table('users', function (Blueprint $table) {
+                        if (! Schema::hasColumn('users', 'last_seen_at')) {
+                            $table->timestamp('last_seen_at')->nullable();
+                        }
+                        if (! Schema::hasColumn('users', 'campus')) {
+                            $table->string('campus', 20)->default('QC');
+                        }
+                    });
+                }
+                if (! Schema::hasTable('workspace_click_logs')) {
+                    Schema::create('workspace_click_logs', function (Blueprint $table) {
+                        $table->id();
+                        $table->unsignedBigInteger('user_id')->index();
+                        $table->string('role', 50)->nullable();
+                        $table->string('campus', 30)->nullable()->index();
+                        $table->string('action_type', 40)->nullable();
+                        $table->string('element_label', 255)->nullable();
+                        $table->string('page_url', 500)->nullable();
+                        $table->json('metadata')->nullable();
+                        $table->timestamps();
+                    });
+                }
+                if (Schema::hasTable('check_ins')) {
+                    Schema::table('check_ins', function (Blueprint $table) {
+                        foreach ([
+                            'campus' => fn () => $table->string('campus', 20)->default('QC'),
+                            'visit_type' => fn () => $table->string('visit_type', 40)->default('walk_in'),
+                            'requested_at' => fn () => $table->timestamp('requested_at')->nullable(),
+                            'check_in_date' => fn () => $table->date('check_in_date')->nullable(),
+                            'queue_number' => fn () => $table->unsignedInteger('queue_number')->nullable(),
+                            'queue_registered_at' => fn () => $table->timestamp('queue_registered_at')->nullable(),
+                            'called_at' => fn () => $table->timestamp('called_at')->nullable(),
+                            'completed_at' => fn () => $table->timestamp('completed_at')->nullable(),
+                            'time_in_at' => fn () => $table->timestamp('time_in_at')->nullable(),
+                            'time_out_at' => fn () => $table->timestamp('time_out_at')->nullable(),
+                            'appointments_due_at_registration' => fn () => $table->unsignedInteger('appointments_due_at_registration')->default(0),
+                            'consultations_in_progress_at_registration' => fn () => $table->unsignedInteger('consultations_in_progress_at_registration')->default(0),
+                            'symptom_concern' => fn () => $table->string('symptom_concern', 255)->nullable(),
+                            'symptom_summary' => fn () => $table->text('symptom_summary')->nullable(),
+                            'possible_match_patient_id' => fn () => $table->unsignedBigInteger('possible_match_patient_id')->nullable(),
+                            'requested_patient_id' => fn () => $table->unsignedBigInteger('requested_patient_id')->nullable(),
+                            'reviewed_by_user_id' => fn () => $table->unsignedBigInteger('reviewed_by_user_id')->nullable(),
+                            'existing_patient_number' => fn () => $table->string('existing_patient_number', 50)->nullable(),
+                            'consent_given' => fn () => $table->boolean('consent_given')->default(true),
+                            'age' => fn () => $table->unsignedTinyInteger('age')->nullable(),
+                            'civil_status' => fn () => $table->string('civil_status', 30)->nullable(),
+                            'strand_course' => fn () => $table->string('strand_course', 120)->nullable(),
+                            'emergency_contact_name' => fn () => $table->string('emergency_contact_name', 150)->nullable(),
+                            'emergency_contact_relationship' => fn () => $table->string('emergency_contact_relationship', 80)->nullable(),
+                            'emergency_contact_number' => fn () => $table->string('emergency_contact_number', 30)->nullable(),
+                            'family_history' => fn () => $table->json('family_history')->nullable(),
+                            'personal_medical_history' => fn () => $table->json('personal_medical_history')->nullable(),
+                            'social_history' => fn () => $table->json('social_history')->nullable(),
+                            'laboratory_examinations' => fn () => $table->json('laboratory_examinations')->nullable(),
+                            'immunization_record' => fn () => $table->json('immunization_record')->nullable(),
+                        ] as $col => $add) {
+                            if (! Schema::hasColumn('check_ins', $col)) {
+                                $add();
+                            }
+                        }
+                    });
+                }
                 if (! Schema::hasTable('clinic_hours_settings')) {
                     Schema::create('clinic_hours_settings', function (Blueprint $table) {
                         $table->id();
