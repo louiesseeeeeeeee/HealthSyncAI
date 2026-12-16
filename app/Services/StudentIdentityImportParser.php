@@ -438,6 +438,16 @@ class StudentIdentityImportParser
             }
         }
 
+        if ($row['middle_name'] === '' && $row['first_name'] !== '') {
+            $ext = $this->extractMiddleFromFirstName($row['first_name']);
+            $row['first_name'] = $ext['first_name'];
+            $row['middle_name'] = $ext['middle_name'];
+        }
+
+        if ($row['year_level'] !== '') {
+            $row['year_level'] = $this->normalizeYearLevel($row['year_level']);
+        }
+
         return $row;
     }
 
@@ -683,5 +693,39 @@ class StudentIdentityImportParser
         ));
 
         return $this->normalizeTableRows($rawRows, $textPreview, $gemini);
+    }
+
+    private function extractMiddleFromFirstName(string $firstName): array
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', $firstName) ?? $firstName);
+        $tokens = array_values(array_filter(explode(' ', $clean), static fn ($t) => $t !== ''));
+
+        if (count($tokens) >= 2) {
+            $lastTok = $tokens[count($tokens) - 1];
+            if (preg_match('/^[A-Za-z]\.?$/', $lastTok)) {
+                array_pop($tokens);
+                return [
+                    'first_name' => implode(' ', $tokens),
+                    'middle_name' => strtoupper(rtrim($lastTok, '.') . '.'),
+                ];
+            }
+        }
+
+        return ['first_name' => $clean, 'middle_name' => ''];
+    }
+
+    private function normalizeYearLevel(string $raw): string
+    {
+        $v = strtolower(trim($raw));
+        return match (true) {
+            in_array($v, ['1', '1st', '1st year', '1st yr', 'first', 'first year', 'freshman', 'i'], true) => 'First',
+            in_array($v, ['2', '2nd', '2nd year', '2nd yr', 'second', 'second year', 'sophomore', 'ii'], true) => 'Second',
+            in_array($v, ['3', '3rd', '3rd year', '3rd yr', 'third', 'third year', 'junior', 'iii'], true) => 'Third',
+            in_array($v, ['4', '4th', '4th year', '4th yr', 'fourth', 'fourth year', 'senior', 'iv'], true) => 'Fourth',
+            in_array($v, ['5', '5th', '5th year', '5th yr', 'fifth', 'fifth year', 'v'], true) => 'Fifth',
+            preg_match('/^(?:grade\s*)?11$/i', $v) === 1 => 'Grade 11',
+            preg_match('/^(?:grade\s*)?12$/i', $v) === 1 => 'Grade 12',
+            default => trim($raw),
+        };
     }
 }
