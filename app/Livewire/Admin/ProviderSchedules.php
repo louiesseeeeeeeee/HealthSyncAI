@@ -270,19 +270,26 @@ class ProviderSchedules extends Component
                 if (\Carbon\Carbon::parse($date)->isSunday()) {
                     continue;
                 }
+                $provider = ClinicProvider::query()->find($validated['clinic_provider_id']);
+                $schedCols = array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('provider_schedules'));
+                $attrs = array_intersect_key([
+                    'start_time' => $validated['start_time'],
+                    'end_time' => $validated['end_time'],
+                    'availability_status' => $validated['availability_status'],
+                    'reason' => $validated['reason'] ?: null,
+                    'created_by_user_id' => auth()->id(),
+                    'updated_by_user_id' => auth()->id(),
+                    'user_id' => $provider?->user_id ?? auth()->id(),
+                    'day_of_week' => \Carbon\Carbon::parse($date)->dayOfWeek,
+                    'campus' => strtoupper((string) (auth()->user()?->campus ?? 'QC')),
+                ], $schedCols);
+
                 ProviderSchedule::updateOrCreate(
                     [
                         'clinic_provider_id' => $validated['clinic_provider_id'],
                         'scheduled_date' => $date,
                     ],
-                    [
-                        'start_time' => $validated['start_time'],
-                        'end_time' => $validated['end_time'],
-                        'availability_status' => $validated['availability_status'],
-                        'reason' => $validated['reason'] ?: null,
-                        'created_by_user_id' => auth()->id(),
-                        'updated_by_user_id' => auth()->id(),
-                    ]
+                    $attrs
                 );
                 $savedCount++;
             }
