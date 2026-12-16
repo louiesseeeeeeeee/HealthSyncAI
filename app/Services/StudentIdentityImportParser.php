@@ -612,4 +612,76 @@ class StudentIdentityImportParser
             'last_name' => $lastName ?? '',
         ];
     }
+
+    private function parseXlsxPurePhp(string $path, ?GeminiService $gemini): array
+    {
+        $zip = SimpleXlsxZip::openEntries($path, self::MAX_XML_BYTES);
+        $workbookXml = $zip->get('xl/workbook.xml') ?? throw new InvalidArgumentException('The XLSX workbook is missing workbook.xml.');
+        $relationshipsXml = $zip->get('xl/_rels/workbook.xml.rels') ?? throw new InvalidArgumentException('The XLSX workbook is missing relationships.');
+        $workbook = $this->loadXml($workbookXml);
+        $relationships = $this->loadXml($relationshipsXml);
+        $workbookXPath = new DOMXPath($workbook);
+        $firstSheet = $workbookXPath->query('//*[local-name()="sheets"]/*[local-name()="sheet"]')->item(0);
+
+        if (! $firstSheet instanceof DOMElement) {
+            throw new InvalidArgumentException('The workbook does not contain a worksheet.');
+        }
+
+        $relationshipId = $firstSheet->getAttribute('r:id');
+        $relationshipsXPath = new DOMXPath($relationships);
+        $target = null;
+
+        foreach ($relationshipsXPath->query('//*[local-name()="Relationship"]') as $relationship) {
+            if ($relationship instanceof DOMElement && $relationship->getAttribute('Id') === $relationshipId) {
+                if ($relationship->getAttribute('TargetMode') === 'External') {
+                    throw new InvalidArgumentException('External workbook links are not supported.');
+                }
+                $target = $relationship->getAttribute('Target');
+                break;
+            }
+        }
+
+        if (! is_string($target) || $target === '' || str_contains($target, '..')) {
+            throw new InvalidArgumentException('The workbook worksheet reference is invalid.');
+        }
+
+        $sheetPath = str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/' . ltrim($target, '/');
+        if (! preg_match('#^xl/worksheets/[^/]+\.xml$#', $sheetPath)) {
+            throw new InvalidArgumentException('The workbook worksheet reference is unsupported.');
+        }
+
+        $sheetXml = $zip->get($sheetPath) ?? throw new InvalidArgumentException('The workbook worksheet XML is missing.');
+        $sheet = $this->loadXml($sheetXml);
+        $sharedStringsXml = $zip->get('xl/sharedStrings.xml');
+        $sharedStrings = $sharedStringsXml !== null ? $this->sharedStrings($this->loadXml($sharedStringsXml)) : [];
+
+        $xpath = new DOMXPath($sheet);
+        $rows = $xpath->query('//*[local-name()="sheetData"]/*[local-name()="row"]');
+        $rawRows = [];
+
+        foreach ($rows as $rowElement) {
+            if (! $rowElement instanceof DOMElement) {
+                continue;
+            }
+            $values = $this->xlsxRow($rowElement, $sharedStrings);
+            if (! $this->hasValues($values)) {
+                continue;
+            }
+            $rawRows[] = array_values($values);
+            if (count($rawRows) > self::MAX_ROWS + 1) {
+                throw new InvalidArgumentException('The workbook may contain at most 500 student rows.');
+            }
+        }
+
+        if ($rawRows === []) {
+            throw new InvalidArgumentException('The workbook is empty.');
+        }
+
+        $textPreview = implode("\n", array_map(
+            static fn (array $r): string => implode("\t", array_map(static fn ($v) => (string) $v, $r)),
+            array_slice($rawRows, 0, 200)
+        ));
+
+        return $this->normalizeTableRows($rawRows, $textPreview, $gemini);
+    }
 }
