@@ -80,7 +80,13 @@
 
                 <?php
                     $staffCampus = strtolower((string) (auth()->user()->campus ?: 'qc'));
-                    $staffClinicHours = \App\Models\ClinicHoursSetting::forCampus($staffCampus);
+                    try {
+                        $staffClinicHours = \Illuminate\Support\Facades\Schema::hasTable('clinic_hours_settings')
+                            ? \App\Models\ClinicHoursSetting::forCampus($staffCampus)
+                            : null;
+                    } catch (\Throwable $e) {
+                        $staffClinicHours = null;
+                    }
                     $fmtClinicTime = fn (?string $t) => $t
                         ? \Carbon\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i A')
                         : '—';
