@@ -2,221 +2,219 @@
 
 namespace App\Livewire;
 
-use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Patient;
 use App\Support\ClinicTime;
 use Illuminate\Contracts\View\View;
-use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 class PatientProfile extends Component
 {
-    private const VACCINE_CATEGORIES = ['Routine', 'COVID-19', 'Other'];
-
-    private const COVID_BRANDS = [
-        'AstraZeneca',
-        'Johnson & Johnson',
-        'Moderna',
-        'Novavax',
-        'Pfizer-BioNTech',
-        'Sinovac/CoronaVac',
-        'Other',
-    ];
-
-    private const OTHER_VACCINE_TYPES = [
-        'Hepatitis B',
-        'Influenza',
-        'MMR',
-        'Tetanus',
-        'Varicella',
-        'Other',
-    ];
-
-    use AuthorizesClinicStaff;
-
     public Patient $patient;
 
-    public string $vaccineCategory = '';
+    // Top Paper Header & Emergency Contact
+    public string $age = '';
+    public string $gender = '';
+    public string $civilStatus = '';
+    public string $strandCourse = '';
+    public string $address = '';
+    public string $phone = '';
+    public string $emergencyContactName = '';
+    public string $emergencyContactRelationship = '';
+    public string $emergencyContactPhone = '';
+    public string $bloodType = '';
+    public string $allergies = '';
 
-    public string $vaccineCovidBrand = '';
+    // Front & Back WCC School Health Examination Card (QR-CDMC-020)
+    /** @var array<string, mixed> */
+    public array $healthCard = [];
 
-    public string $vaccineOtherType = '';
+    // New Treatment Row Inputs for Back Page (Medical Treatment Record)
+    public string $newTreatmentDate = '';
+    public string $newTreatmentComplaint = '';
+    public string $newTreatmentDone = '';
+    public string $newTreatmentRemarks = '';
+    public string $newTreatmentAttendedBy = '';
 
-    public string $vaccineName = '';
+    public function bootAuthorizeHealthCardViewer(): void
+    {
+        $user = auth()->user();
 
-    public string $vaccineDose = '';
-
-    public string $vaccineAdministeredAt = '';
-
-    public string $vaccineLotNumber = '';
-
-    public string $vaccineNotes = '';
-
-    public string $referralDestination = '';
-
-    public string $referralSpecialty = '';
-
-    public string $referralReason = '';
-
-    public string $referralDate = '';
-
-    public string $referralNotes = '';
-
-    public string $consentType = '';
-
-    public string $consentStatus = 'granted';
-
-    public string $consentRecordedAt = '';
-
-    public string $consentNotes = '';
+        abort_unless(
+            $user?->hasWorkspaceAccess() && (
+                $user->isClinicStaff()
+                || $user->isAdmin()
+                || $user->isPhysician()
+                || ($user->role === 'dentist')
+            ),
+            403,
+        );
+    }
 
     public function mount(Patient $patient): void
     {
         $this->patient = $patient;
-        $this->vaccineAdministeredAt = ClinicTime::today()->toDateString();
-        $this->referralDate = ClinicTime::today()->toDateString();
-        $this->consentRecordedAt = ClinicTime::now()->format('Y-m-d\TH:i');
-    }
 
-    public function recordVaccination(): void
-    {
-        $validated = $this->validate([
-            'vaccineCategory' => ['required', Rule::in(self::VACCINE_CATEGORIES)],
-            'vaccineCovidBrand' => [
-                'exclude_unless:vaccineCategory,COVID-19',
-                'required',
-                Rule::in(self::COVID_BRANDS),
+        $saved = is_array($patient->health_examination_card) ? $patient->health_examination_card : [];
+
+        $this->age = (string) ($saved['age'] ?? ($patient->date_of_birth ? $patient->date_of_birth->age : ''));
+        $this->gender = (string) ($patient->gender ?? ($saved['gender'] ?? ''));
+        $this->civilStatus = (string) ($saved['civil_status'] ?? '');
+        $this->strandCourse = (string) ($saved['strand_course'] ?? '');
+        $this->address = (string) ($patient->address ?? '');
+        $this->phone = (string) ($patient->phone ?? '');
+        $this->emergencyContactName = (string) ($patient->emergency_contact_name ?? '');
+        $this->emergencyContactRelationship = (string) ($patient->emergency_contact_relationship ?? '');
+        $this->emergencyContactPhone = (string) ($patient->emergency_contact_phone ?? '');
+        $this->bloodType = (string) ($patient->blood_type ?? ($saved['laboratory_examinations']['blood_typing']['result'] ?? ''));
+        $this->allergies = (string) ($patient->allergies ?? ($saved['personal_medical_history']['allergies']['details'] ?? ''));
+
+        $defaultCard = [
+            'family_history' => [],
+            'personal_medical_history' => ['last_hospitalization' => 'None'],
+            'social_history' => [
+                'smoking' => ['status' => 'N', 'age_started' => '', 'sticks_per_day' => ''],
+                'alcohol' => ['status' => 'N', 'frequency' => ''],
             ],
-            'vaccineOtherType' => [
-                'exclude_unless:vaccineCategory,Other',
-                'required',
-                Rule::in(self::OTHER_VACCINE_TYPES),
+            'laboratory_examinations' => [],
+            'immunization_record' => [],
+            'nursing_findings' => [],
+            'exam_checklist' => [
+                'cbc' => ['status' => 'incomplete', 'reason' => ''],
+                'drug_test' => ['status' => 'incomplete', 'reason' => ''],
+                'urinalysis' => ['status' => 'incomplete', 'reason' => ''],
+                'physical_exam' => ['status' => 'incomplete', 'reason' => ''],
+                'chest_xray' => ['status' => 'incomplete', 'reason' => ''],
             ],
-            'vaccineName' => ['required', 'string', 'max:150'],
-            'vaccineDose' => ['nullable', 'string', 'max:100'],
-            'vaccineAdministeredAt' => ['required', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
-            'vaccineLotNumber' => ['nullable', 'string', 'max:100'],
-            'vaccineNotes' => ['nullable', 'string', 'max:5000'],
-        ]);
+            'clearance' => [
+                'status' => '',
+                'recommendations' => '',
+                'sports' => '',
+                'examined_by' => '',
+                'designation' => '',
+            ],
+            'treatment_records' => [],
+        ];
 
-        $this->patient->vaccinations()->create([
-            'vaccine_name' => $validated['vaccineName'],
-            'vaccine_category' => $validated['vaccineCategory'],
-            'covid_brand' => $validated['vaccineCovidBrand'] ?? null,
-            'other_vaccine_type' => $validated['vaccineOtherType'] ?? null,
-            'dose' => $validated['vaccineDose'] ?: null,
-            'administered_at' => $validated['vaccineAdministeredAt'],
-            'administered_by' => auth()->user()->name,
-            'lot_number' => $validated['vaccineLotNumber'] ?: null,
-            'notes' => $validated['vaccineNotes'] ?: null,
-            'recorded_by_user_id' => auth()->id(),
-        ]);
-
-        session()->flash('status', 'Vaccination record was added.');
-        $this->resetVaccinationForm();
+        $this->healthCard = array_replace_recursive($defaultCard, $saved);
+        $this->newTreatmentDate = ClinicTime::today()->toDateString();
+        $this->newTreatmentAttendedBy = auth()->user()?->name ?? '';
     }
-
-    public function recordReferral(): void
+    public function addTreatmentRow(): void
     {
-        $validated = $this->validate([
-            'referralDestination' => ['required', 'string', 'max:150'],
-            'referralSpecialty' => ['nullable', 'string', 'max:150'],
-            'referralReason' => ['nullable', 'string', 'max:5000'],
-            'referralDate' => ['required', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
-            'referralNotes' => ['nullable', 'string', 'max:5000'],
+        $this->validate([
+            'newTreatmentDate' => ['required', 'date'],
+            'newTreatmentComplaint' => ['required', 'string', 'max:255'],
+            'newTreatmentDone' => ['required', 'string', 'max:255'],
+            'newTreatmentRemarks' => ['nullable', 'string', 'max:255'],
+            'newTreatmentAttendedBy' => ['required', 'string', 'max:150'],
         ]);
 
-        $this->patient->referrals()->create([
-            'referred_to' => trim($validated['referralDestination']),
-            'specialty' => filled($validated['referralSpecialty']) ? trim($validated['referralSpecialty']) : null,
-            'reason' => filled($validated['referralReason']) ? trim($validated['referralReason']) : null,
-            'referred_at' => $validated['referralDate'],
-            'status' => 'referred',
-            'notes' => filled($validated['referralNotes']) ? trim($validated['referralNotes']) : null,
-            'recorded_by_user_id' => auth()->id(),
-        ]);
+        $records = is_array($this->healthCard['treatment_records'] ?? null)
+            ? $this->healthCard['treatment_records']
+            : [];
 
-        session()->flash('status', 'Patient referral was recorded.');
-        $this->resetReferralForm();
+        $records[] = [
+            'date' => $this->newTreatmentDate,
+            'chief_complaint' => trim($this->newTreatmentComplaint),
+            'treatment_done' => trim($this->newTreatmentDone),
+            'remarks' => trim($this->newTreatmentRemarks),
+            'attended_by' => trim($this->newTreatmentAttendedBy),
+        ];
+
+        $this->healthCard['treatment_records'] = $records;
+        $this->saveHealthExaminationCard();
+
+        $this->newTreatmentComplaint = '';
+        $this->newTreatmentDone = '';
+        $this->newTreatmentRemarks = '';
+        session()->flash('status', 'Medical treatment entry added to the WCC School Health Examination Card.');
     }
 
-    public function recordConsent(): void
+    public function removeTreatmentRow(int $index): void
     {
-        $validated = $this->validate([
-            'consentType' => ['required', Rule::in([
-                'Treatment',
-                'Privacy notice',
-                'Telehealth',
-                'Release of information',
-                'Other',
-            ])],
-            'consentStatus' => ['required', Rule::in(['granted', 'declined', 'revoked'])],
-            'consentRecordedAt' => ['required', 'date'],
-            'consentNotes' => ['nullable', 'string', 'max:5000'],
-        ]);
+        $records = is_array($this->healthCard['treatment_records'] ?? null)
+            ? $this->healthCard['treatment_records']
+            : [];
 
-        $this->patient->consents()->create([
-            'consent_type' => $validated['consentType'],
-            'status' => $validated['consentStatus'],
-            'recorded_at' => $validated['consentRecordedAt'],
-            'recorded_by_user_id' => auth()->id(),
-            'notes' => $validated['consentNotes'] ?: null,
-        ]);
-
-        session()->flash('status', 'Consent decision was recorded.');
-        $this->resetConsentForm();
+        if (isset($records[$index])) {
+            array_splice($records, $index, 1);
+            $this->healthCard['treatment_records'] = array_values($records);
+            $this->saveHealthExaminationCard();
+        }
     }
 
+    public function saveHealthExaminationCard(): void
+    {
+        $this->validate([
+            'age' => ['nullable', 'string', 'max:10'],
+            'gender' => ['nullable', 'string', 'max:30'],
+            'civilStatus' => ['nullable', 'string', 'max:30'],
+            'strandCourse' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'emergencyContactName' => ['nullable', 'string', 'max:150'],
+            'emergencyContactRelationship' => ['nullable', 'string', 'max:80'],
+            'emergencyContactPhone' => ['nullable', 'string', 'max:30'],
+            'bloodType' => ['nullable', 'string', 'max:15'],
+            'allergies' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $cardToSave = $this->healthCard;
+        $cardToSave['age'] = trim($this->age);
+        $cardToSave['civil_status'] = trim($this->civilStatus);
+        $cardToSave['strand_course'] = trim($this->strandCourse);
+
+        $this->patient->update([
+            'gender' => trim($this->gender) ?: $this->patient->gender,
+            'address' => trim($this->address) ?: $this->patient->address,
+            'phone' => trim($this->phone) ?: $this->patient->phone,
+            'emergency_contact_name' => trim($this->emergencyContactName) ?: null,
+            'emergency_contact_relationship' => trim($this->emergencyContactRelationship) ?: null,
+            'emergency_contact_phone' => trim($this->emergencyContactPhone) ?: null,
+            'blood_type' => trim($this->bloodType) ?: null,
+            'allergies' => trim($this->allergies) ?: null,
+            'health_examination_card' => $cardToSave,
+        ]);
+
+        session()->flash('status', 'WCC School Health Examination Card (QR-CDMC-020) saved.');
+    }
     public function render(): View
     {
-        $profilePatient = Patient::query()
-            ->with([
-                'identity',
-                'vaccinations' => fn ($query) => $query->orderByDesc('administered_at')->orderByDesc('id'),
-                'vaccinations.recordedBy',
-                'referrals' => fn ($query) => $query->orderByDesc('referred_at')->orderByDesc('id'),
-                'referrals.recordedBy',
-                'consents' => fn ($query) => $query->orderByDesc('recorded_at')->orderByDesc('id'),
-                'consents.recordedBy',
-            ])
-            ->withCount(['appointments', 'medicalRecords'])
-            ->findOrFail($this->patient->getKey());
+        $this->patient->load([
+            'identity:id,patient_id,school_id,employee_id,identity_type,program,year_level,department,position,identity_verified_at',
+            'checkIns' => fn ($query) => $query->latest('check_in_date')->latest('id')->limit(10),
+        ]);
 
         return view('livewire.patient-profile', [
-            'profilePatient' => $profilePatient,
-            'vaccineCategories' => self::VACCINE_CATEGORIES,
-            'covidBrands' => self::COVID_BRANDS,
-            'otherVaccineTypes' => self::OTHER_VACCINE_TYPES,
+            'patient' => $this->patient,
+            'gradeColumns' => [
+                'grade_11' => 'Grade 11',
+                'grade_12' => 'Grade 12',
+                'college_1' => '1st Year Coll.',
+                'college_2' => '2nd Year Coll.',
+                'college_3' => '3rd Year Coll.',
+                'college_4' => '4th Year Coll.',
+            ],
+            'findingRows' => [
+                'date_of_exam' => 'Date of Examination',
+                'height_cm' => 'Height (cm.)',
+                'weight_kg' => 'Weight (kg.)',
+                'bmi' => 'BMI',
+                'bp_rr_hr' => 'BP/RR/HR',
+                'temperature' => 'Temperature',
+                'lmp_female' => 'LMP (female)',
+                'hernia_male' => 'Hernia (male)',
+                'vision_r' => 'Vision, R',
+                'vision_l' => 'Vision, L',
+                'auditory_screening' => 'Auditory Screening',
+                'skin_scalp' => 'Skin/Scalp',
+                'eyes_ears_nose' => 'Eyes, Ears, Nose',
+                'mouth_throat_neck' => 'Mouth, Throat, Neck',
+                'lungs_heart' => 'Lungs, Heart',
+                'abdomen' => 'Abdomen',
+                'musculoskeletal' => 'Musculoskeletal (ROM)',
+                'others' => 'Others (specify)',
+            ],
         ]);
-    }
-
-    private function resetVaccinationForm(): void
-    {
-        $this->reset(
-            'vaccineCategory',
-            'vaccineCovidBrand',
-            'vaccineOtherType',
-            'vaccineName',
-            'vaccineDose',
-            'vaccineLotNumber',
-            'vaccineNotes',
-        );
-        $this->vaccineAdministeredAt = ClinicTime::today()->toDateString();
-        $this->resetValidation();
-    }
-
-    private function resetReferralForm(): void
-    {
-        $this->reset('referralDestination', 'referralSpecialty', 'referralReason', 'referralNotes');
-        $this->referralDate = ClinicTime::today()->toDateString();
-        $this->resetValidation();
-    }
-
-    private function resetConsentForm(): void
-    {
-        $this->reset('consentType', 'consentNotes');
-        $this->consentStatus = 'granted';
-        $this->consentRecordedAt = ClinicTime::now()->format('Y-m-d\TH:i');
-        $this->resetValidation();
     }
 }

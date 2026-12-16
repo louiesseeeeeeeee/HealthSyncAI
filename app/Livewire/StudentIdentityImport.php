@@ -44,7 +44,7 @@ class StudentIdentityImport extends Component
     public function preview(StudentIdentityImportParser $parser): void
     {
         $validated = $this->validate([
-            'upload' => ['required', 'file', 'max:5120'],
+            'upload' => ['required', 'file', 'max:25600'],
         ]);
         $extension = strtolower($validated['upload']->getClientOriginalExtension());
         $path = $validated['upload']->getRealPath();
@@ -129,9 +129,10 @@ class StudentIdentityImport extends Component
                     'last_name' => $row['last_name'],
                     'date_of_birth' => $row['date_of_birth'] ?: null,
                     'program' => $row['program'] ?: null,
-                    'year_level' => $row['year_level'],
+                    'year_level' => $row['year_level'] ?: null,
                 ]);
                 $identity->forceFill([
+                    'campus' => strtoupper(trim((string) (auth()->user()?->campus ?: 'QC'))),
                     'created_by_user_id' => auth()->id(),
                     'updated_by_user_id' => auth()->id(),
                 ])->save();
@@ -153,8 +154,35 @@ class StudentIdentityImport extends Component
         $this->resetValidation();
         session()->flash(
             'status',
-            "{$created} student identities were imported as unverified records. {$skipped} rows were skipped.",
+            "{$created} student identities were imported into the student identity directory. {$skipped} rows were skipped.",
         );
+    }
+
+
+    public function updatedPreviewRows(): void
+    {
+        if ($this->previewRows !== []) {
+            $this->previewRows = $this->classifyRows($this->previewRows);
+        }
+    }
+
+
+    public function removeRow(int $index): void
+    {
+        if (! isset($this->previewRows[$index])) {
+            return;
+        }
+
+        unset($this->previewRows[$index]);
+        $this->previewRows = array_values($this->previewRows);
+
+        if ($this->previewRows === []) {
+            $this->reset('upload', 'previewRows');
+            $this->resetValidation();
+            return;
+        }
+
+        $this->previewRows = $this->classifyRows($this->previewRows);
     }
 
     public function discardPreview(): void
@@ -230,20 +258,34 @@ class StudentIdentityImport extends Component
                 'last_name' => ['required', 'string', 'max:100'],
                 'date_of_birth' => ['nullable', 'date', 'before_or_equal:'.ClinicTime::today()->toDateString()],
                 'program' => ['nullable', 'string', 'max:150'],
-                'year_level' => ['required', Rule::in(User::STUDENT_YEAR_LEVELS)],
+                'year_level' => ['nullable', 'string', 'max:50'],
             ]);
             $errors = array_values($validator->errors()->all());
             $schoolId = $row['school_id'];
+            $campusMismatch = false;
+            $activeCampus = strtolower(trim((string) (auth()->user()?->campus ?: session('active_campus', 'qc'))));
+
+            if ($schoolId !== '') {
+                if (in_array($activeCampus, ['qc', 'quezon_city', 'quezon city'], true) && str_contains($schoolId, '-AC')) {
+                    $campusMismatch = true;
+                    $errors[] = 'This student ID belongs to Antipolo Campus (-AC), not Quezon City Campus.';
+                } elseif (in_array($activeCampus, ['ac', 'antipolo', 'antipolo_city', 'antipolo city'], true) && str_contains($schoolId, '-QC')) {
+                    $campusMismatch = true;
+                    $errors[] = 'This student ID belongs to Quezon City Campus (-QC), not Antipolo Campus.';
+                }
+            }
 
             if ($schoolId !== '' && ($idCounts[$schoolId] ?? 0) > 1) {
-                $errors[] = 'This school ID appears more than once in the file.';
+                $errors[] = 'This student ID appears more than once in the file.';
             } elseif ($schoolId !== '' && isset($existingIds[$schoolId])) {
-                $errors[] = 'This school ID already exists in the identity directory.';
+                $errors[] = 'This student ID already exists in the identity directory.';
             }
+
+            $status = $errors === [] ? 'ready' : ($campusMismatch ? 'campus_mismatch' : 'skipped');
 
             $classified[] = [
                 ...$row,
-                'import_status' => $errors === [] ? 'ready' : 'skipped',
+                'import_status' => $status,
                 'errors' => $errors,
             ];
         }

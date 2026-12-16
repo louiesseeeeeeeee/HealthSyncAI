@@ -22,5 +22,7 @@
         @endauth
 
         @livewireScripts
-    </body>
+        @include('partials.workspace-ai-assistant')
+    <x-wcc-confirm-modal />
+</body>
 </html>

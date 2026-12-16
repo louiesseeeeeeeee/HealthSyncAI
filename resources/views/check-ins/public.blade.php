@@ -1,7 +1,30 @@
 <x-guest-layout>
-    <main
+    <style>
+.public-checkin-layout { display: flex; flex-direction: column; gap: 1.25rem; width: 100%; }
+.public-checkin-right-pinned { order: -1; width: 100%; }
+.public-checkin-left-scroll { width: 100%; min-width: 0; }
+@media (min-width: 1024px) {
+  .public-checkin-layout { display: block; }
+  .public-checkin-left-scroll { margin-right: 450px !important; width: auto !important; }
+  .public-checkin-right-pinned {
+    order: 0 !important;
+    position: fixed !important;
+    top: 4.75rem !important;
+    right: 1.5rem !important;
+    width: 415px !important;
+    padding-bottom: 1.5rem !important;
+    max-height: calc(100vh - 5.5rem) !important;
+    overflow-y: auto !important;
+    z-index: 30 !important;
+  }
+}
+</style>
+<main
         class="min-h-screen bg-slate-50 pb-24"
         x-data="{
+            selectedCampus: @js(old('campus', $patient?->
+        
+campus ?? '')),
             showSkipToForm: true,
             updateSkipButton() {
                 const form = document.getElementById('patient-check-in-form');
@@ -10,19 +33,72 @@
         }"
         x-init="$nextTick(() => updateSkipButton())"
         x-on:scroll.window.passive="updateSkipButton()"
+        x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
     >
+        {{-- Campus Selection Popup Modal (Shows before Guided Intake & Form) --}}
+        <div
+            x-cloak
+            x-show="selectedCampus === ''"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="public-campus-heading"
+        >
+            <div class="w-full max-w-md overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-2xl">
+                <div class="bg-[#192f52] px-6 py-6 text-center text-white">
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">World Citi Colleges · HealthSyncAI</p>
+                    <h2 id="public-campus-heading" class="mt-2 text-2xl font-bold tracking-tight">Select Your Campus</h2>
+                    <p class="mt-1 text-sm text-blue-100">Choose your campus clinic before starting intake or booking.</p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2">
+                    <button
+                        type="button"
+                        x-on:click="selectedCampus = 'QC'"
+                        class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                        <span class="text-lg font-bold text-[#192f52]">Quezon City</span>
+                        <span class="mt-1 text-xs font-medium text-slate-600">WCC QC Campus Clinic</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        x-on:click="selectedCampus = 'Antipolo'"
+                        class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                        <span class="text-lg font-bold text-[#192f52]">Antipolo</span>
+                        <span class="mt-1 text-xs font-medium text-slate-600">WCC Antipolo Campus Clinic</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <header class="border-b border-slate-200 bg-white">
             <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
                     <x-wcc-logo image-class="h-8 w-auto" />
                     <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
                 </a>
-                <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Public check-in · No account required</span>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button
+                        type="button"
+                        x-cloak
+                        x-show="selectedCampus !== ''"
+                        x-on:click="selectedCampus = ''"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#192f52] hover:bg-blue-100"
+                    >
+                        <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
+                        <span class="text-blue-600 underline">Switch</span>
+                    </button>
+                    
+                </div>
             </div>
         </header>
 
-        <div class="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 lg:py-12">
-        @include('check-ins.guided-intake')
+        <div class="w-full px-4 pt-6 sm:px-8">
+    <div class="public-checkin-layout">
+        <div class="public-checkin-left-scroll space-y-6">
+            @include('check-ins.guided-intake')
 
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>
@@ -45,7 +121,8 @@
                 action="{{ request()->fullUrl() }}"
                 class="mt-7 space-y-5"
                 x-data="{
-                    visitType: @js(old('visit_type', 'walk_in')),
+                    hasHealthCard: @js((bool) old('has_health_card', $patient !== null && is_array($patient->health_examination_card) && $patient->health_examination_card !== [])),
+            visitType: @js(old('visit_type', 'walk_in')),
                     selectedDate: @js(old('requested_date', \App\Support\ClinicTime::today()->toDateString())),
                     selectedTime: @js(old('requested_time', '')),
                     availableSlots: [],
@@ -69,9 +146,25 @@
                     }
                 }"
                 x-init="if (visitType === 'online_appointment') loadAvailableSlots()"
+            @healthsync-autofill-appointment.window="async (e) => { const d = e.detail || {}; if (d.has_health_card) { hasHealthCard = true; } if (d.should_book_online || d.date || d.time) { visitType = 'online_appointment'; if (d.date) { selectedDate = d.date; } await loadAvailableSlots(); } if (d.time) { await $nextTick(); const norm = String(d.time).trim().slice(0, 5); const match = (availableSlots || []).find(s => String(s.time).startsWith(norm)); selectedTime = match ? match.time : norm; } }"
             >
+        
+
                 @csrf
+                @if ($errors->any())
+                    <div role="alert" class="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+                        <p class="font-bold">Please check the following before submitting:</p>
+                        <ul class="mt-1 list-disc pl-4 space-y-0.5">
+                            @foreach ($errors->all() as $err)
+                                <li>{{ $err }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                                <input type="hidden" name="campus" x-model="selectedCampus">
                 <input type="hidden" name="symptom_main_complaint">
+
                 <input type="hidden" name="symptom_symptoms">
                 <input type="hidden" name="symptom_started_when">
                 <input type="hidden" name="symptom_duration_days">
@@ -128,69 +221,9 @@
                     <p class="text-xs leading-5 text-slate-600 sm:col-span-2">Available times are weekdays, 8:00 AM–4:30 PM, with up to {{ $hourlyCapacity }} appointments per hour. Requests count toward capacity but are not confirmed until clinic staff review them. Provide an email address for appointment updates.</p>
                 </fieldset>
 
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <label class="text-sm font-medium text-slate-700">First name
-                        <input name="first_name" value="{{ old('first_name', $patient?->first_name) }}" required maxlength="100" autocomplete="given-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        @error('first_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Middle name <span class="font-normal text-slate-400">Optional</span>
-                        <input name="middle_name" value="{{ old('middle_name', $patient?->middle_name) }}" maxlength="100" autocomplete="additional-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        @error('middle_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Last name
-                        <input name="last_name" value="{{ old('last_name', $patient?->last_name) }}" required maxlength="100" autocomplete="family-name" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        @error('last_name') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Date of birth
-                        <input name="date_of_birth" type="date" value="{{ old('date_of_birth', $patient?->date_of_birth?->toDateString()) }}" @readonly($patient !== null) class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        @error('date_of_birth') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Phone
-                        <input name="phone" type="tel" value="{{ old('phone', $patient?->phone) }}" maxlength="30" autocomplete="tel" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        @error('phone') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <label class="text-sm font-medium text-slate-700">Gender
-                        <select name="gender" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                            <option value="">Not specified</option>
-                            <option value="Female" @selected(old('gender', $patient?->gender) === 'Female')>Female</option>
-                            <option value="Male" @selected(old('gender', $patient?->gender) === 'Male')>Male</option>
-                            <option value="Other" @selected(old('gender', $patient?->gender) === 'Other')>Other</option>
-                        </select>
-                        @error('gender') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                </div>
-                <label class="block text-sm font-medium text-slate-700">Email <span x-show="visitType === 'online_appointment'" class="font-normal text-slate-500">(required for appointment requests)</span>
-                    <input name="email" type="email" value="{{ old('email', $patient?->email) }}" maxlength="255" autocomplete="email" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                    @error('email') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                </label>
-                <label class="block text-sm font-medium text-slate-700">Address
-                    <input name="address" value="{{ old('address', $patient?->address) }}" maxlength="255" autocomplete="street-address" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                    @error('address') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                </label>
-                @unless ($patient)
-                    <label class="block text-sm font-medium text-slate-700">Existing patient number <span class="font-normal text-slate-400">Optional for returning patients</span>
-                        <input name="existing_patient_number" value="{{ old('existing_patient_number') }}" maxlength="30" autocomplete="off" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                        <span class="mt-1 block text-xs font-normal text-slate-500">If you have one, clinic staff can use it to find your existing record.</span>
-                        @error('existing_patient_number') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                    </label>
-                    <fieldset class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <legend class="text-sm font-medium text-slate-700">Student or employee ID <span class="font-normal text-slate-400">Optional; provide both fields together</span></legend>
-                        <label class="text-sm font-medium text-slate-700">Identity type
-                            <select name="identity_type" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                                <option value="">Select type</option>
-                                <option value="student" @selected(old('identity_type') === 'student')>Student</option>
-                                <option value="employee" @selected(old('identity_type') === 'employee')>Employee</option>
-                            </select>
-                            @error('identity_type') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                        </label>
-                        <label class="text-sm font-medium text-slate-700">Student/employee number
-                            <input name="identity_number" value="{{ old('identity_number') }}" maxlength="100" autocomplete="off" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">
-                            @error('identity_number') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
-                        </label>
-                    </fieldset>
-                @endunless
                 <label class="block text-sm font-medium text-slate-700">Reason for visit <span class="font-normal text-slate-400">Optional</span>
-                    <textarea name="reason_for_visit" rows="3" maxlength="2000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
+                    <input type="hidden" name="symptom_summary" id="ai-symptom-summary-input" value="{{ old('symptom_summary') }}">
+                    <textarea name="reason_for_visit" rows="4" maxlength="4000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
                     @error('reason_for_visit') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
                 <details class="rounded-2xl border border-slate-200 p-4">
@@ -227,52 +260,119 @@
                     </label>
                     </fieldset>
                 </details>
+                                <div x-cloak x-show="hasHealthCard" class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs font-semibold text-emerald-900">✓ WCC School Health Examination Card is already on file. Confirm your Student ID &amp; Name below and submit your visit.</p>
+        <button type="button" @click="hasHealthCard = false" class="text-xs font-semibold text-blue-700 underline">Update Health Card Instead</button>
+    </div>
+    <input type="hidden" name="has_health_card" :value="hasHealthCard ? 1 : 0">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label class="text-xs font-semibold text-slate-700">Student ID<input type="text" name="identity_number" value="{{ old('identity_number') }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+        <label class="text-xs font-semibold text-slate-700">First Name *<input type="text" name="first_name" value="{{ old('first_name', $patient?->first_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+        <label class="text-xs font-semibold text-slate-700">Last Name *<input type="text" name="last_name" value="{{ old('last_name', $patient?->last_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+        <label class="text-xs font-semibold text-slate-700">Email Address<input type="email" name="email" value="{{ old('email', $patient?->email) }}" :disabled="!hasHealthCard" placeholder="you@example.com" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+    </div>
+</div>
+<div x-show="!hasHealthCard" x-bind:inert="hasHealthCard" x-effect="$el.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = hasHealthCard; if (hasHealthCard) el.removeAttribute('required'); })">
+    @include('check-ins.partials.health-examination-card')
+</div>
+
                 <label class="flex items-start gap-3 text-sm leading-5 text-slate-600">
                     <input type="checkbox" name="consent_given" value="1" required @checked(old('consent_given')) class="mt-1 rounded border-slate-300 text-blue-700 focus:ring-blue-600">
-                    <span>I consent to the clinic using this information for my visit, including any guided-intake answers I submit. The summary will be saved with this request and linked to my patient record when staff verifies it. Only authorized clinic personnel can review it.
+                    <span>I consent to the clinic using this information for my visit, including any guided-intake answers and health/vaccination records I submit. The summary will be saved with this request and linked to my patient record when staff verifies it. Only authorized clinic personnel can review it.
                         @error('consent_given') <span class="block text-rose-600">{{ $message }}</span> @enderror
                     </span>
                 </label>
-                <button type="submit" class="min-h-12 w-full rounded-xl bg-[#192f52] px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-[#29456c] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">Submit for review <span aria-hidden="true">→</span></button>
+
+                <button type="submit" class="min-h-12 w-full rounded-xl bg-[#192f52] px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-[#29456c] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
+                    Submit appointment <span aria-hidden="true">→</span>
+                </button>
             </form>
             <p class="mt-5 text-xs leading-5 text-slate-500">Please do not use this form for urgent medical needs. Contact clinic staff directly for urgent assistance.</p>
         </section>
 
-        <aside class="rounded-2xl bg-[#192f52] p-6 text-white shadow-sm sm:p-7">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-blue-200">A simple start to your visit</p>
-            <h2 class="mt-2 text-xl font-semibold">How check-in works</h2>
-            <ol class="mt-7 space-y-6">
-                <li class="flex gap-4">
-                    <span class="text-xs font-semibold text-blue-200">01</span>
-                    <span><strong class="block text-sm">Submit your details</strong><small class="mt-1 block leading-5 text-blue-100">Complete this secure check-in form.</small></span>
-                </li>
-                <li class="flex gap-4">
-                    <span class="text-xs font-semibold text-blue-200">02</span>
-                    <span><strong class="block text-sm">Staff verification</strong><small class="mt-1 block leading-5 text-blue-100">Clinic staff review your information before registration.</small></span>
-                </li>
-                <li class="flex gap-4">
-                    <span class="text-xs font-semibold text-blue-200">03</span>
-                    <span><strong class="block text-sm">Join the queue</strong><small class="mt-1 block leading-5 text-blue-100">You’ll be queued after your details are verified.</small></span>
-                </li>
-            </ol>
-            <div class="mt-7 border-t border-white/15 pt-5 text-xs leading-5 text-blue-100">
-                <p>For urgent medical concerns, please speak to clinic staff directly.</p>
-                <p class="mt-4 text-blue-200">Your information is visible only to authorized clinic personnel.</p>
+        
+                        <aside class="public-checkin-right-pinned" style="display: flex; flex-direction: column; gap: 1rem;">
+            {{-- 1. Urgent Medical Notice (Red) --}}
+            <div role="alert" style="border: 1.5px solid #e11d48; background-color: #fff1f2; color: #881337; padding: 1rem 1.2rem;" class="rounded-2xl shadow-sm space-y-1.5">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span style="background-color: #e11d48; color: #ffffff; width: 1.25rem; height: 1.25rem; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 9999px; font-weight: 800; font-size: 0.7rem; flex-shrink: 0;">!</span>
+                    <span style="color: #9f1239; letter-spacing: 0.06em; line-height: 1;" class="text-xs font-bold uppercase">Urgent Medical Notice</span>
+                </div>
+                <p style="color: #881337; margin: 0;" class="text-xs font-medium leading-5">For urgent medical concerns, please speak to clinic staff directly at the clinic counter immediately instead of waiting online.</p>
+            </div>
+
+                        {{-- Live Clinic Provider Presence (In / Out) --}}
+            @php($liveProviders = \App\Models\User::query()->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])->where('approval_status', \App\Models\User::APPROVAL_APPROVED)->where('is_active', true)->orderBy('name')->get())
+            @php($cpByUserId = \App\Models\ClinicProvider::query()->whereIn('user_id', $liveProviders->pluck('id'))->get()->keyBy('user_id'))
+            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d;" class="rounded-2xl shadow-sm overflow-hidden">
+                <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 0.9rem 1.2rem;">
+                    <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem;" class="font-bold uppercase">Clinic Doctors &amp; Dentists On Duty</p>
+                    <p style="color: #dbeafe; margin: 0.2rem 0 0 0; font-size: 0.72rem;">Live clinic presence updated by staff</p>
+                </div>
+                <div style="padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem;">
+                    @forelse ($liveProviders as $prov)
+                        @php($inClinic = (bool) ($cpByUserId->get($prov->id)?->is_present_in_clinic ?? false))
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.65rem; border-radius: 0.65rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                            <div>
+                                <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #172b4d;">{{ $prov->name }}</p>
+                                <p style="margin: 0.1rem 0 0 0; font-size: 0.68rem; color: #64748b;">{{ (($cpByUserId->get($prov->id)?->provider_type ?? $prov->role) === 'dentist' ? 'Dentist' : 'Physician') }}</p>
+                            </div>
+                            <span style="font-size: 0.68rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px; background-color: {{ $inClinic ? '#dcfce7' : '#f1f5f9' }}; color: {{ $inClinic ? '#166534' : '#64748b' }};">
+                                {{ $inClinic ? '● In Clinic' : '○ Out' }}
+                            </span>
+                        </div>
+                    @empty
+                        <p style="margin: 0; font-size: 0.75rem; color: #64748b;">No active providers listed.</p>
+                    @endforelse
+                </div>
+            </div>
+
+            {{-- 2. WCC QC Campus Dental & Medical Clinic — Contact & Official Updates --}}
+            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important;" class="rounded-2xl shadow-sm">
+                <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.1rem 1.3rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
+                    <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.78rem;" class="font-bold uppercase">WCC QC Campus Dental &amp; Medical Clinic</p>
+                    <p style="color: #dbeafe; margin: 0.25rem 0 0 0; font-size: 0.75rem;" class="font-normal">Contact &amp; Official Updates</p>
+                </div>
+                <div style="padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.1rem;">
+                    <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                        <p style="color: #1c3559; letter-spacing: 0.06em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
+                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Contact Number:</strong> <a href="tel:09398960296" style="color: #1c3559;" class="font-semibold underline">0939-896-0296</a></p>
+                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> Cdmc Nurses</p>
+                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:campusdentalmedicalclinic@gmail.com" style="color: #1c3559;" class="font-semibold underline">campusdentalmedicalclinic@gmail.com</a></p>
+                    </div>
+                    <div style="background-color: #eaf0f8; border: 1px solid #cbd5e1; padding: 0.95rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; height: auto !important;" class="rounded-xl">
+                        <p style="color: #1c3559; letter-spacing: 0.06em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">For the Latest Announcement</p>
+                        <p style="color: #0f172a; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong>Facebook Page:</strong> WCC QC Campus Dental and Medical Clinic</p>
+                    </div>
+                </div>
+            </div>
+
+            {{-- 3. How Check-In Works --}}
+            <div style="background: linear-gradient(160deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 0.9rem;" class="rounded-2xl shadow-sm">
+                <div>
+                    <p style="color: #93c5fd; letter-spacing: 0.08em; margin: 0;" class="text-[10px] font-bold uppercase">A simple start to your visit</p>
+                    <h2 style="margin: 0.25rem 0 0 0;" class="text-base font-bold text-white">How check-in works</h2>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 0.75rem;" class="text-xs">
+                    <div class="flex items-start gap-2.5">
+                        <span style="background-color: rgba(255,255,255,0.14); color: #93c5fd; width: 1.55rem; height: 1.55rem;" class="mt-0.5 inline-flex shrink-0 items-center justify-center rounded-lg text-[11px] font-bold">01</span>
+                        <div><p style="margin: 0;" class="font-semibold text-white">Submit your details</p><p style="color: #dbeafe; margin: 0.15rem 0 0 0;" class="leading-4">Complete this secure appointment and check-in form.</p></div>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <span style="background-color: rgba(255,255,255,0.14); color: #93c5fd; width: 1.55rem; height: 1.55rem;" class="mt-0.5 inline-flex shrink-0 items-center justify-center rounded-lg text-[11px] font-bold">02</span>
+                        <div><p style="margin: 0;" class="font-semibold text-white">Staff verification</p><p style="color: #dbeafe; margin: 0.15rem 0 0 0;" class="leading-4">Clinic staff review your information before registration.</p></div>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <span style="background-color: rgba(255,255,255,0.14); color: #93c5fd; width: 1.55rem; height: 1.55rem;" class="mt-0.5 inline-flex shrink-0 items-center justify-center rounded-lg text-[11px] font-bold">03</span>
+                        <div><p style="margin: 0;" class="font-semibold text-white">Join the queue</p><p style="color: #dbeafe; margin: 0.15rem 0 0 0;" class="leading-4">You will be queued after your details are verified.</p></div>
+                    </div>
+                </div>
+                <p style="border-top: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; margin: 0;" class="pt-2.5 text-[11px]">Your information is visible only to authorized clinic personnel.</p>
             </div>
         </aside>
-        </div>
-
-        <button
-            x-cloak
-            x-show="showSkipToForm"
-            type="button"
-            x-on:click="document.getElementById('patient-check-in-form').scrollIntoView({ behavior: 'smooth', block: 'start' })"
-            aria-label="Skip assistant — Go to check-in form"
-            aria-controls="patient-check-in-form"
-            class="fixed bottom-4 right-4 z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white p-0 text-sm font-semibold text-[#192f52] shadow-lg shadow-slate-900/15 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 sm:bottom-6 sm:right-6 sm:h-auto sm:w-auto sm:px-4 sm:py-3"
-        >
-            <span aria-hidden="true" class="text-lg leading-none">↓</span>
-            <span class="sr-only sm:not-sr-only">Skip assistant — Go to check-in form</span>
-        </button>
-    </main>
+    </div>
+</div>
+</main>
 </x-guest-layout>
+

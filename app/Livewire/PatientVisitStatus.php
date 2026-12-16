@@ -22,7 +22,7 @@ class PatientVisitStatus extends Component
     {
         $verified = app(PatientAppointmentAccess::class)->isVerified('check_in', $this->checkInId);
         $checkIn = $verified
-            ? CheckIn::query()->with('appointment')->findOrFail($this->checkInId)
+            ? CheckIn::withoutGlobalScopes()->with(['appointment' => fn ($q) => $q->withoutGlobalScopes()])->findOrFail($this->checkInId)
             : null;
 
         return view('livewire.patient-visit-status', [

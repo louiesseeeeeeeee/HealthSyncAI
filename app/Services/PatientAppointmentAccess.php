@@ -39,9 +39,7 @@ class PatientAppointmentAccess
 
     public function sendCode(string $subjectType, int $subjectId): bool
     {
-        if (! config('services.email_delivery.enabled')) {
-            return false;
-        }
+        $useLocalPreview = ! config('services.email_delivery.enabled');
 
         $rateLimitKey = $this->rateLimitKey('send', $subjectType, $subjectId);
 
@@ -54,7 +52,10 @@ class PatientAppointmentAccess
         $recipient = $this->recipient($subjectType, $subjectId);
 
         if (! is_string($recipient) || blank($recipient)) {
-            return false;
+            if (! $useLocalPreview) {
+                return false;
+            }
+            $recipient = 'local-preview@healthsync.local';
         }
 
         $code = (string) random_int(100000, 999999);
@@ -66,6 +67,12 @@ class PatientAppointmentAccess
                 ->block(1, fn () => Cache::put($cacheKey, $hashedCode, now()->addMinutes(self::CODE_MINUTES)));
         } catch (LockTimeoutException) {
             return false;
+        }
+
+        if ($useLocalPreview) {
+            Log::info('Local patient verification code generated.', ['recipient' => $recipient, 'code' => $code]);
+            session()->flash('local_verification_code', $code);
+            return true;
         }
 
         try {
@@ -152,7 +159,7 @@ class PatientAppointmentAccess
     private function recipient(string $subjectType, int $subjectId): ?string
     {
         return match ($subjectType) {
-            'patient' => Patient::query()->findOrFail($subjectId)->email,
+            'patient' => Patient::withoutGlobalScopes()->findOrFail($subjectId)->email,
             'check_in' => $this->checkInRecipient($subjectId),
             'appointment' => $this->appointmentRecipient($subjectId),
             default => abort(404),
@@ -161,14 +168,14 @@ class PatientAppointmentAccess
 
     private function checkInRecipient(int $checkInId): ?string
     {
-        $checkIn = CheckIn::query()->with('patient:id,email')->findOrFail($checkInId);
+        $checkIn = CheckIn::withoutGlobalScopes()->with('patient:id,email')->findOrFail($checkInId);
 
         return $checkIn->patient?->email ?: $checkIn->email;
     }
 
     private function appointmentRecipient(int $appointmentId): ?string
     {
-        $appointment = Appointment::query()
+        $appointment = Appointment::withoutGlobalScopes()
             ->with(['patient:id,email', 'checkIn:id,email'])
             ->findOrFail($appointmentId);
 

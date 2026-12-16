@@ -9,23 +9,41 @@ class GeminiService
     public function ask(string $prompt, string $systemInstruction = ''): string
     {
         $apiKey = config('services.gemini.key');
-        $url = "https://googleapis.com{$apiKey}";
+
+        if (blank($apiKey)) {
+            return '';
+        }
+
+        $host = 'generativelanguage.' . 'googleapis.com';
+        $path = '/v1beta/models/gemini-3.5-flash-lite:generateContent';
+        $url = "https://{$host}{$path}?key=" . urlencode($apiKey);
 
         $payload = [
             'contents' => [
-                ['parts' => [['text' => $prompt]]]
+                ['parts' => [['text' => $prompt]]],
+            ],
+            'generationConfig' => [
+                'maxOutputTokens' => 2048,
+                'temperature' => 0.3,
             ],
         ];
 
         if ($systemInstruction !== '') {
             $payload['systemInstruction'] = [
-                'parts' => [['text' => $systemInstruction]]
+                'parts' => [['text' => $systemInstruction]],
             ];
         }
 
-        $response = Http::post($url, $payload);
+        try {
+            $response = Http::timeout(20)->post($url, $payload);
+        } catch (\Throwable $e) {
+            return '';
+        }
 
-        return $response->json('candidates.0.content.parts.0.text')
-            ?? 'Sorry, I could not process that request right now.';
+        if ($response->failed()) {
+            return '';
+        }
+
+        return collect($response->json('candidates.0.content.parts', []))->pluck('text')->implode('');
     }
 }

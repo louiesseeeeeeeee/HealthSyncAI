@@ -22,7 +22,7 @@ use Livewire\WithPagination;
 
 class Patients extends Component
 {
-    use AuthorizesClinicStaff;
+    public function bootAuthorizePatients(): void { $u = auth()->user(); abort_unless($u?->hasWorkspaceAccess() && ($u->isClinicStaff() || $u->isAdmin() || $u->isPhysician() || $u->role === 'dentist'), 403); }
     use WithPagination;
 
     public string $search = '';

@@ -10,38 +10,52 @@ use RuntimeException;
 
 class DailyPatientNumberAllocator
 {
-    private const BRANCH_CODE = 'QC';
+    private const MAX_DAILY_SEQUENCE = 9999;
 
-    private const MAX_DAILY_SEQUENCE = 999;
-
-    public function nextNumber(): string
+    public function nextNumber(string $campus = 'qc', ?string $visitDate = null): string
     {
         if (DB::connection()->getDriverName() === 'sqlite') {
             DB::statement('PRAGMA busy_timeout = 5000');
         }
 
-        $registrationDate = ClinicTime::today()->toDateString();
+        $branchCode = $this->branchCodeFor($campus);
+        $registrationDate = $visitDate ?? ClinicTime::today()->toDateString();
 
         if (DB::transactionLevel() === 0) {
             return DB::transaction(
-                fn (): string => $this->nextNumberWithinTransaction($registrationDate),
+                fn (): string => $this->nextNumberWithinTransaction($branchCode, $registrationDate),
                 5,
             );
         }
 
-        return $this->nextNumberWithinTransaction($registrationDate);
+        return $this->nextNumberWithinTransaction($branchCode, $registrationDate);
     }
 
-    private function nextNumberWithinTransaction(string $registrationDate): string
+    public function branchCodeFor(string $campus): string
+    {
+        return match (strtolower(trim($campus))) {
+            'antipolo', 'ant' => 'ANT',
+            default => 'QC',
+        };
+    }
+    public function formatForVisit(string $campus, string $visitDate, int $queueNumber): string
+    {
+        $branchCode = $this->branchCodeFor($campus);
+        $dateSegment = ClinicTime::parseAppointment($visitDate)->format('Ymd');
+
+        return sprintf('PAT%s-%s-%04d', $branchCode, $dateSegment, $queueNumber);
+    }
+
+    private function nextNumberWithinTransaction(string $branchCode, string $registrationDate): string
     {
         DB::table('daily_patient_number_counters')->insertOrIgnore([
-            'branch_code' => self::BRANCH_CODE,
+            'branch_code' => $branchCode,
             'registration_date' => $registrationDate,
             'last_sequence' => 0,
         ]);
 
         $counter = DB::table('daily_patient_number_counters')
-            ->where('branch_code', self::BRANCH_CODE)
+            ->where('branch_code', $branchCode)
             ->where('registration_date', $registrationDate)
             ->lockForUpdate()
             ->first();
@@ -51,7 +65,7 @@ class DailyPatientNumberAllocator
         }
 
         $dateSegment = ClinicTime::parseAppointment($registrationDate)->format('Ymd');
-        $prefix = 'PAT'.self::BRANCH_CODE.'-'.$dateSegment;
+        $prefix = 'PAT'.$branchCode.'-'.$dateSegment;
         $highestExistingSequence = Patient::withTrashed()
             ->where('patient_number', 'like', $prefix.'-%')
             ->pluck('patient_number')
@@ -70,10 +84,10 @@ class DailyPatientNumberAllocator
         }
 
         DB::table('daily_patient_number_counters')
-            ->where('branch_code', self::BRANCH_CODE)
+            ->where('branch_code', $branchCode)
             ->where('registration_date', $registrationDate)
             ->update(['last_sequence' => $nextSequence]);
 
-        return sprintf('PAT%s-%s-%03d', self::BRANCH_CODE, $dateSegment, $nextSequence);
+        return sprintf('PAT%s-%s-%04d', $branchCode, $dateSegment, $nextSequence);
     }
 }

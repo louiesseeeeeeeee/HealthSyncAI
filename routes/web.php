@@ -49,26 +49,220 @@ Route::get('/patient-check-in', [PatientCheckInController::class, 'showPublic'])
 Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'])
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
- Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini) {
+ Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini, \App\Services\AppointmentAvailability $availability) {
     $data = $request->validate([
         'action' => ['required', 'in:chat,summarize'],
         'messages' => ['required', 'array', 'min:1'],
         'messages.*.speaker' => ['required', 'string'],
         'messages.*.text' => ['required', 'string', 'max:1000'],
+        'campus' => ['nullable', 'string', 'max:30'],
     ]);
 
     $transcript = collect($data['messages'])
         ->map(fn (array $m): string => ($m['speaker'] === 'patient' ? 'Visitor: ' : 'Assistant: ') . $m['text'])
         ->implode("\n");
 
-    if ($data['action'] === 'chat') {
-        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant. "
-            . "Ask 1 brief follow-up question to understand the visitor's symptoms (what hurts, how long, severity). "
-            . "STRICT RULES: NEVER diagnose any medical condition and NEVER prescribe or recommend any medications, drugs, or dosages. "
-            . "Keep replies concise (2 to 3 sentences).";
+    $rawCampus = strtolower(trim((string) ($data['campus'] ?? 'qc')));
+    $activeCampusKey = str_contains($rawCampus, 'anti') ? 'antipolo' : 'qc';
+    $activeCampusUpper = $activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC';
+
+    $fmtHours = function (string $cKey): string {
+        $h = \App\Models\ClinicHoursSetting::forCampus($cKey);
+        $wd = $h->weekday_open ? date('g:i A', strtotime($h->weekday_start)) . ' - ' . date('g:i A', strtotime($h->weekday_end)) : 'Closed';
+        $sat = $h->saturday_open ? date('g:i A', strtotime($h->saturday_start)) . ' - ' . date('g:i A', strtotime($h->saturday_end)) : 'Closed';
+        $ln = date('g:i A', strtotime($h->lunch_start)) . ' - ' . date('g:i A', strtotime($h->lunch_end));
+        return 'Mon-Fri ' . $wd . ', Sat ' . $sat . ' (Lunch break: ' . $ln . '; Sunday: Closed)';
+    };
+
+    $qcHoursText = $fmtHours('qc');
+    $antipoloHoursText = $fmtHours('antipolo');
+
+    $buildCampusContext = function (string $cKey, string $cUpper) use ($availability): string {
+            $todayDateStr = \App\Support\ClinicTime::today()->toDateString();
+            $todayPostedSchedules = \App\Models\ProviderSchedule::withoutGlobalScopes()
+                ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
+                ->whereDate('scheduled_date', $todayDateStr)
+                ->where('availability_status', 'available')
+                ->get();
+
+            $presence = \App\Models\User::withoutGlobalScopes()
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $cUpper])
+                ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST, \App\Models\User::ROLE_CLINIC_STAFF])
+                ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(function ($u) use ($todayPostedSchedules) {
+                    $inClinic = (bool) \Illuminate\Support\Facades\DB::table('clinic_providers')
+                        ->where('user_id', $u->id)
+                        ->value('is_present_in_clinic');
+
+                    $userSchedules = $todayPostedSchedules->filter(
+                        fn ($s) => (int) ($s->clinicProvider?->user_id ?? 0) === (int) $u->id
+                    );
+
+                    $roleLabel = match ($u->role) {
+                        \App\Models\User::ROLE_DENTIST => 'Dentist',
+                        \App\Models\User::ROLE_PHYSICIAN => 'Physician',
+                        default => 'Nurse / Clinic Staff',
+                    };
+
+                    if ($userSchedules->isNotEmpty()) {
+                        $hours = $userSchedules->map(fn ($s) => \Carbon\Carbon::parse($s->start_time)->format('g:i A') . ' - ' . \Carbon\Carbon::parse($s->end_time)->format('g:i A'))->implode(', ');
+                        return "- {$u->name} ({$roleLabel}): AVAILABLE / SCHEDULED TODAY ({$hours})";
+                    }
+
+                    return "- {$u->name} ({$roleLabel}): " . ($inClinic ? 'IN CLINIC (ON DUTY NOW)' : 'NOT SCHEDULED TODAY');
+                })
+                ->implode("\n");
+        if ($presence === '') {
+            $presence = "- No physicians or dentists currently marked In Clinic.";
+        }
+
+        $today = \App\Support\ClinicTime::today();
+        $endOfWeek = $today->copy()->endOfWeek(\Carbon\Carbon::SATURDAY);
+        if ($endOfWeek->lt($today)) {
+            $endOfWeek = $today->copy();
+        }
+
+        $schedules = \App\Models\ProviderSchedule::withoutGlobalScopes()
+            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
+            ->whereBetween('scheduled_date', [$today->toDateString(), $endOfWeek->toDateString()])
+            ->where('availability_status', 'available')
+            ->whereHas('clinicProvider', function ($q) use ($cUpper) {
+                $q->withoutGlobalScopes()
+                    ->where('is_active', true)
+                    ->where(function ($pq) use ($cUpper) {
+                        $pq->whereHas('user', fn ($uq) => $uq->withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $cUpper]))
+                           ->orWhere(function ($noUser) use ($cUpper) {
+                               $noUser->whereNull('user_id')
+                                      ->when($cUpper === 'ANTIPOLO', fn ($q2) => $q2->whereRaw('UPPER(name) LIKE ?', ['%ANTIPOLO%']))
+                                      ->when($cUpper === 'QC', fn ($q2) => $q2->whereRaw('UPPER(name) NOT LIKE ?', ['%ANTIPOLO%']));
+                           });
+                    });
+            })
+            ->orderBy('scheduled_date')
+            ->orderBy('start_time')
+            ->get();
+
+        $scheduleLines = $schedules->groupBy(fn ($s) => $s->clinic_provider_id . '|' . $s->scheduled_date->toDateString())
+            ->map(function ($provDaySchedules) use ($availability, $cKey) {
+                $first = $provDaySchedules->first();
+                $date = $first->scheduled_date->toDateString();
+                $type = ucfirst($first->clinicProvider->provider_type ?? 'Provider');
+                $name = $first->clinicProvider->name ?? $type;
+                $shiftStr = $provDaySchedules->map(fn ($s) => \Carbon\Carbon::parse($s->start_time)->format('g:i A') . ' - ' . \Carbon\Carbon::parse($s->end_time)->format('g:i A'))->implode(', ');
+
+                $clinicHrs = \App\Models\ClinicHoursSetting::forCampus($cKey);
+                $isSat = \Carbon\Carbon::parse($date)->isSaturday();
+                $cStart = substr((string) ($isSat ? ($clinicHrs->saturday_start ?: '08:00') : ($clinicHrs->weekday_start ?: '08:00')), 0, 5);
+                $cEnd = substr((string) ($isSat ? ($clinicHrs->saturday_end ?: '17:00') : ($clinicHrs->weekday_end ?: '17:00')), 0, 5);
+                    $provMinStart = $provDaySchedules->map(fn ($ps) => substr((string) $ps->start_time, 0, 5))->min();
+                    $provMaxEnd = $provDaySchedules->map(fn ($ps) => substr((string) $ps->end_time, 0, 5))->max();
+                    if ($provMinStart && $provMinStart < $cStart) { $cStart = $provMinStart; }
+                    if ($provMaxEnd && $provMaxEnd > $cEnd) { $cEnd = $provMaxEnd; }
+                $lStart = substr((string) ($clinicHrs->lunch_start ?: '12:00'), 0, 5);
+                $lEnd = substr((string) ($clinicHrs->lunch_end ?: '13:00'), 0, 5);
+
+                $dailyAll = collect($availability->dailySlots($date, null, null, null, $cKey))->keyBy('time');
+                    $candidateTimes = collect();
+                    foreach ($provDaySchedules as $ps) {
+                        $cursor = \App\Support\ClinicTime::parseAppointment($date . ' ' . $ps->start_time);
+                        $endLimit = \App\Support\ClinicTime::parseAppointment($date . ' ' . $ps->end_time);
+                        while ($cursor->copy()->addHour()->lessThanOrEqualTo($endLimit)) {
+                            $candidateTimes->put($cursor->format('H:i'), $cursor->copy());
+                            $cursor->addHour();
+                        }
+                    }
+                    $rawSlots = $candidateTimes->sortKeys()->map(function ($dt, $t) use ($dailyAll, $lStart, $lEnd) {
+                        if ($t >= $lStart && $t < $lEnd) return null;
+                        if ($dt->lessThanOrEqualTo(\App\Support\ClinicTime::now())) return null;
+                        $existing = $dailyAll->get($t);
+                        if ($existing && isset($existing['remaining']) && (int) $existing['remaining'] <= 0) return null;
+                        return [
+                            'time' => $t,
+                            'label' => $dt->format('g:i A'),
+                            'remaining' => $existing['remaining'] ?? 4,
+                        ];
+                    });
+
+                $timesOnly = $rawSlots->pluck('label')->implode(', ');
+                $timesWithCounts = $rawSlots->map(function ($slot) {
+                    $lbl = $slot['label'] ?? '';
+                    $rem = $slot['remaining'] ?? ($slot['slots_left'] ?? null);
+                    return $rem !== null ? "{$lbl} ({$rem} slot" . ((int) $rem === 1 ? '' : 's') . " left)" : $lbl;
+                })->implode(', ');
+
+                $dayName = \Carbon\Carbon::parse($date)->format('l, M j, Y');
+                if ($timesOnly === '') {
+                    return "• {$type} — {$name} | {$dayName} (Duty: {$shiftStr}) | Status: Fully booked";
+                }
+                return "• {$type} — {$name} | {$dayName} (Duty: {$shiftStr}) | Open times: {$timesOnly} | Slot counts (share ONLY if asked): {$timesWithCounts}";
+            });
+
+        $schedText = $scheduleLines->isEmpty()
+            ? "No physician or dentist schedules are currently posted for this week."
+            : $scheduleLines->implode("\n");
+
+        return "Live Provider On-Duty Status:\n{$presence}\n\nTHIS WEEK'S Schedules & Available Hours (Current Week Only):\n{$schedText}";
+    };
+
+        if ($data['action'] === 'chat') {
+        $nowManila = \App\Support\ClinicTime::now();
+        $todayStr = $nowManila->format('l, F j, Y');
+        $tomorrowStr = $nowManila->copy()->addDay()->format('l, F j, Y');
+        $activeCampusName = $activeCampusKey === 'antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
+        $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
+        $activeCampusContext = $buildCampusContext($activeCampusKey, $activeCampusUpper);
+
+        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}. "
+            . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
+            . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
+            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n"
+            . "ACTIVE CAMPUS ({$activeCampusName}) LIVE SCHEDULES & SLOTS:\n{$activeCampusContext}\n\n"
+            . "STRICT RULES:\n"
+            . "1. ONLY talk about {$activeCampusName}. NEVER mention the other campus unless the visitor explicitly asks about it or provides a Student ID from the other campus.\n"
+            . "2. CLINIC HOURS: When asked about clinic hours TODAY (or a specific day like tomorrow/Saturday), state ONLY that specific day's hours for {$activeCampusName} (do NOT list other days unless asked for weekly hours). Use **bold** text and • bullets (NEVER use * asterisks). DO NOT list provider schedules or slots unless asked about booking or available schedules.\n"
+            . "3. ASK PROVIDER TYPE FIRST: When asked about booking or available schedules WITHOUT specifying Physician or Dentist, ask first whether they need a Physician (Medical) or a Dentist (Dental).\n"
+            . "4. CLEAN SCANNABLE SCHEDULE TEMPLATE (THIS WEEK ONLY): Once they specify Physician or Dentist, format the response using this exact clean template (do NOT repeat the shift range alongside the open times, and exclude any fully booked hours):
+**[Physician or Dentist] — [Provider Name]** ([Campus Name])
+• **[Day, Date]**
+  Open times: [comma-separated available hours]
+Only include remaining slot counts per hour if the visitor explicitly asks how many slots are available. Do NOT list future weeks.\n"
+            . "5. STUDENTS ONLY: This portal is strictly for WCC students only. NEVER ask for or mention 'Employee ID', 'employee', 'staff', or 'Department' — always ask for 'Student ID' and 'Program / Course & Year Level'.\n"
+            . "6. SAFETY: NEVER diagnose and NEVER prescribe or recommend medications. Keep replies concise and friendly.";
+
+        $aiReply = $gemini->ask($transcript, $instruction);
+
+        if ($aiReply === '') {
+            $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
+            $latestMsg = strtolower(trim((string) (collect($data['messages'])->last()['text'] ?? '')));
+            $allChatLower = strtolower($transcript);
+            $isDental = str_contains($allChatLower, 'tooth') || str_contains($allChatLower, 'dentist') || str_contains($allChatLower, 'dental') || str_contains($allChatLower, 'ngipin') || str_contains($allChatLower, 'cavity');
+            $isMedical = str_contains($allChatLower, 'fever') || str_contains($allChatLower, 'headache') || str_contains($allChatLower, 'cough') || str_contains($allChatLower, 'physician') || str_contains($allChatLower, 'doctor') || str_contains($allChatLower, 'lagnat') || str_contains($allChatLower, 'sakit ng ulo') || str_contains($allChatLower, 'consult');
+
+            if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
+                $aiReply = "For {$activeCampusName}, our official clinic hours are **{$activeHours}**. Would you like to book an appointment with a Physician or Dentist?";
+            } elseif ($isDental || $isMedical) {
+                $targetType = $isDental ? 'Dentist' : 'Physician';
+                $matchingLines = collect(explode("\n", $activeCampusContext))
+                    ->filter(fn ($line) => str_starts_with(trim($line), "• {$targetType}"))
+                    ->map(fn ($line) => preg_replace('/\s*\|\s*Slot counts.*$/', '', $line))
+                    ->implode("\n");
+                if ($matchingLines !== '') {
+                    $aiReply = "Here are this week's available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\nWhat date and time would you prefer? (Please also share your Full Name and Student ID if you haven't yet.)";
+                } else {
+                    $aiReply = "I have noted your concern for **{$activeCampusName}**. Currently there are no **{$targetType}** shifts posted for the rest of this week, or you may submit a walk-in/appointment request below. Please share your preferred date and time.";
+                }
+            } elseif (str_contains($latestMsg, 'book') || str_contains($latestMsg, 'appointment') || str_contains($latestMsg, 'sched')) {
+                $aiReply = "I can help you check this week's available schedules at **{$activeCampusName}**. Do you need a **Physician** (medical concern) or a **Dentist** (dental concern)?";
+            }
+        }
 
         return response()->json([
-            'reply' => $gemini->ask($transcript, $instruction),
+            'reply' => $aiReply,
+            'qc_hours' => $qcHoursText,
+            'antipolo_hours' => $antipoloHoursText,
         ]);
     }
 
@@ -80,14 +274,63 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         . "• Clinic Visit Recommendation: Clearly state whether they SHOULD visit the clinic (e.g., 'Recommended to visit the clinic for evaluation' or 'Urgent clinic visit recommended') or if it appears mild and does not urgently require a clinic visit.\n"
         . "• Suggested Provider: Physician or Dentist.";
 
-    return response()->json([
-        'summary' => $gemini->ask($transcript, $summaryInstruction),
-    ]);
+    $summary = $gemini->ask($transcript, $summaryInstruction);
+    $todayIso = \App\Support\ClinicTime::today()->toDateString();
+    $todayDayName = \App\Support\ClinicTime::today()->format('l');
+    $jsonPrompt = "Today is {$todayIso} ({$todayDayName}). Extract JSON ONLY from the conversation below with keys: "
+        . "first_name (string or null), middle_name (string or null), last_name (string or null), student_id (string or null), "
+        . "date (YYYY-MM-DD string or null; if visitor said today use {$todayIso}; if visitor said a day like Friday, compute the exact YYYY-MM-DD), "
+        . "time (24-hour HH:MM string like 13:00 for 1pm or 08:00 for 8am, or null), "
+        . "provider_type (\"physician\" or \"dentist\" or null), "
+        . "should_book_online (boolean true whenever the visitor agreed to or requested an appointment date or time, false only for immediate walk-in without scheduling).\n\n"
+        . $transcript;
+    $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim((string) $gemini->ask($transcript, $jsonPrompt)));
+    $dec = json_decode(trim((string) $raw), true);
+    $smartData = null;
+    if (is_array($dec)) {
+        $sid = strtoupper(trim((string) ($dec['student_id'] ?? '')));
+        $fn = mb_strtolower(trim((string) ($dec['first_name'] ?? '')));
+        $ln = mb_strtolower(trim((string) ($dec['last_name'] ?? '')));
+        $idRec = ($sid !== '' || ($fn !== '' && $ln !== '')) ? \App\Models\PatientIdentity::withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $activeCampusUpper])->when($sid !== '', fn ($q) => $q->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid]))->when($sid === '' && $fn !== '' && $ln !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln]))->first() : null;
+        $pat = ($fn !== '' && $ln !== '') ? \App\Models\Patient::withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $activeCampusUpper])->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln])->first() : null;
+        $linked = $pat ?? $idRec?->patient;
+        $em = \App\Models\Checkin::query()->whereDate('check_in_date', \App\Support\ClinicTime::today()->toDateString())->where('visit_type', 'emergency')->whereNull('time_out_at')->where(function ($q) use ($linked, $sid, $fn, $ln) {
+            if ($linked) $q->where('patient_id', $linked->id);
+            if ($sid !== '') $q->orWhereRaw('UPPER(TRIM(identity_number)) = ?', [$sid]);
+            if ($fn !== '' && $ln !== '') $q->orWhere(fn ($s) => $s->whereRaw('LOWER(TRIM(first_name)) = ?', [$fn])->whereRaw('LOWER(TRIM(last_name)) = ?', [$ln]));
+        })->latest()->first();
+        $qrOpen = $em !== null;
+        $card = is_array($linked?->health_examination_card) ? $linked->health_examination_card : [];
+        $hasCard = !$qrOpen && $linked !== null && !empty(array_filter($card, fn ($k) => !str_starts_with((string) $k, '_'), ARRAY_FILTER_USE_KEY));
+        $smartData = array_merge($dec, [
+            'has_existing_record' => $qrOpen ? false : ($idRec !== null || $linked !== null),
+            'has_health_card' => $hasCard,
+            'is_emergency_qr_completion' => $qrOpen,
+            'first_name' => $dec['first_name'] ?: ($em?->first_name ?: ($linked?->first_name ?: $idRec?->first_name)),
+            'middle_name' => $dec['middle_name'] ?: ($em?->middle_name ?: ($linked?->middle_name ?: $idRec?->middle_name)),
+            'last_name' => $dec['last_name'] ?: ($em?->last_name ?: ($linked?->last_name ?: $idRec?->last_name)),
+            'student_id' => $dec['student_id'] ?: ($em?->identity_number ?: ($idRec?->school_id ?: $linked?->patient_number)),
+            'date_of_birth' => ($em?->date_of_birth ?? $linked?->date_of_birth)?->toDateString(),
+            'gender' => $em?->gender ?: $linked?->gender,
+            'civil_status' => $card['civil_status'] ?? null,
+            'strand_course' => $card['strand_course'] ?? null,
+            'phone' => $em?->phone ?: $linked?->phone,
+            'address' => $em?->address ?: $linked?->address,
+            'email' => $em?->email ?: $linked?->email,
+            'emergency_contact_name' => $em?->emergency_contact_name ?: $linked?->emergency_contact_name,
+            'emergency_contact_relationship' => $em?->emergency_contact_relationship ?: $linked?->emergency_contact_relationship,
+            'emergency_contact_number' => $em?->emergency_contact_number ?: $linked?->emergency_contact_phone,
+        ]);
+    }
+    return response()->json(['summary' => $summary, 'smart_appointment' => $smartData]);
 })->middleware('throttle:30,1')->name('patient-check-in.ai-intake');
 
 Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
     ->middleware('throttle:30,1')
     ->name('patient-appointments.availability');
+Route::bind('checkIn', fn ($value) => \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($value));
+Route::bind('appointment', fn ($value) => \App\Models\Appointment::withoutGlobalScopes()->findOrFail($value));
+
 Route::get('/patient-visits/{checkIn}', [PatientCheckInController::class, 'status'])
     ->middleware('signed')
     ->name('patient-visits.status');
@@ -123,9 +366,6 @@ Route::middleware([
             return redirect()->route('super-admin.dashboard');
         }
 
-        if ($user->hasWorkspaceAccess() && $user->isPhysician()) {
-            return redirect()->route('physician.consultations');
-        }
 
         $stats = [];
         $pendingCheckIns = collect();
@@ -152,7 +392,6 @@ Route::middleware([
                         ->where('identity_type', 'student')
                         ->whereNotNull('identity_verified_at')
                         ->count(),
-                    'Employee identities' => PatientIdentity::query()->where('identity_type', 'employee')->count(),
                     'Verified employee identities' => PatientIdentity::query()
                         ->where('identity_type', 'employee')
                         ->whereNotNull('identity_verified_at')
@@ -161,13 +400,18 @@ Route::middleware([
                 ]
                 : $clinicStats;
             if ($user->isAdmin()) {
-                $recentActivity = SecurityEvent::query()
-                    ->forStaffActivity()
-                    ->with('actor:id,name')
-                    ->orderByDesc('occurred_at')
-                    ->limit(8)
-                    ->get();
-            }
+            $recentActivity = \App\Models\WorkspaceClickLog::query()
+                ->with('user:id,name,role')
+                ->where('campus', strtolower((string) ($user->campus ?: 'qc')))
+                ->whereIn('role', [\App\Models\User::ROLE_CLINIC_STAFF, \App\Models\User::ROLE_ADMIN])
+                ->where('element_label', '!=', 'Clicked div')
+                ->where('element_label', '!=', '')
+                ->whereRaw("element_label GLOB '*[^0-9]*'")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get();
+        }
 
             if ($user->hasWorkspaceAccess() && ($user->isClinicStaff() || $user->isAdmin())) {
                 $pendingCheckIns = CheckIn::query()
@@ -234,13 +478,83 @@ Route::middleware([
         ]);
     })->name('dashboard');
 
-    Route::middleware('role:clinic_staff,admin')->group(function () {
+    Route::middleware('role:clinic_staff,admin,physician,dentist')->group(function () {
         Route::get('/patients', Patients::class)->name('patients');
-        Route::get('/patient-identities', PatientIdentityTracker::class)->name('patient-identities');
-        Route::get('/patient-identities/import', StudentIdentityImport::class)->name('patient-identities.import');
         Route::get('/patients/{patient}', PatientProfile::class)->name('patients.show');
         Route::get('/patients/{patient}/student-clinic-records', StudentClinicRecords::class)->name('student-clinic-records');
         Route::get('/patients/{patient}/qr', PatientQrCodeController::class)->name('patients.qr');
+    });
+
+    Route::middleware('role:clinic_staff,admin')->group(function () {
+        Route::get('/patient-identities', PatientIdentityTracker::class)->name('patient-identities');
+        Route::get('/provider-schedules', \App\Livewire\Admin\ProviderSchedules::class)->name('provider-schedules');
+
+        Route::get('/admin/reports/utilization-export', function (\Illuminate\Http\Request $request) {
+            $user = $request->user();
+            abort_unless($user && ($user->isAdmin() || $user->isSuperAdmin()), 403);
+            $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
+            $isSuper = method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+
+            $appointments = \App\Models\Appointment::withoutGlobalScopes()
+                ->with(['patient:id,patient_number,first_name,middle_name,last_name', 'physician:id,name'])
+                ->when(! $isSuper, fn ($q) => $q->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper]))
+                ->orderByDesc('scheduled_at')
+                ->limit(2000)
+                ->get();
+
+            $filename = 'wcc-' . strtolower($campusUpper) . '-clinic-utilization-report-' . now('Asia/Manila')->format('Y-m-d') . '.csv';
+
+            return response()->streamDownload(function () use ($appointments, $campusUpper) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['Campus', 'Appointment Code', 'Scheduled Date & Time', 'Patient Number', 'Student / Patient Name', 'Service / Type', 'Assigned Physician / Dentist', 'Status']);
+                foreach ($appointments as $appt) {
+                    fputcsv($out, [
+                        strtoupper((string) ($appt->campus ?: $campusUpper)),
+                        $appt->appointment_code ?? ('APT-' . $appt->id),
+                        $appt->scheduled_at?->format('Y-m-d h:i A') ?? '',
+                        $appt->patient?->patient_number ?? 'N/A',
+                        $appt->patient?->full_name ?? 'Unknown',
+                        $appt->appointment_type ?? '',
+                        $appt->physician?->name ?? ($appt->provider ?? 'Unassigned'),
+                        ucfirst(str_replace('_', ' ', (string) $appt->status)),
+                    ]);
+                }
+                fclose($out);
+            }, $filename);
+        })->name('admin.reports.utilization');
+
+        Route::get('/admin/reports/students-export', function (\Illuminate\Http\Request $request) {
+            $user = $request->user();
+            abort_unless($user && ($user->isAdmin() || $user->isSuperAdmin()), 403);
+            $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
+            $isSuper = method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+
+            $patients = \App\Models\Patient::withoutGlobalScopes()
+                ->withCount(['appointments', 'medicalRecords'])
+                ->when(! $isSuper, fn ($q) => $q->where(fn ($c) => $c->whereNull('campus')->orWhere('campus', '')->orWhereRaw('UPPER(TRIM(campus)) = ?', [$campusUpper])))
+                ->orderBy('id')
+                ->get();
+
+            $filename = 'wcc-' . strtolower($campusUpper) . '-student-health-roster-' . now('Asia/Manila')->format('Y-m-d') . '.csv';
+
+            return response()->streamDownload(function () use ($patients, $campusUpper) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['Campus', 'Patient Number', 'Student Number', 'Full Name', 'Program / Course', 'Total Appointments', 'Total Medical Records']);
+                foreach ($patients as $pat) {
+                    fputcsv($out, [
+                        strtoupper((string) ($pat->campus ?: $campusUpper)),
+                        $pat->patient_number ?? '',
+                        $pat->student_number ?? ($pat->school_id ?? ''),
+                        $pat->full_name ?? trim(($pat->first_name ?? '') . ' ' . ($pat->last_name ?? '')),
+                        $pat->course ?? ($pat->program ?? ($pat->department ?? 'N/A')),
+                        $pat->appointments_count ?? 0,
+                        $pat->medical_records_count ?? 0,
+                    ]);
+                }
+                fclose($out);
+            }, $filename);
+        })->name('admin.reports.students');
+        Route::get('/patient-identities/import', StudentIdentityImport::class)->name('patient-identities.import');
         Route::get('/appointments', Appointments::class)->name('appointments');
         Route::get('/medical-records', MedicalRecords::class)->name('medical-records');
         Route::get('/medical-supplies', MedicalSupplies::class)->name('medical-supplies');
@@ -258,7 +572,7 @@ Route::middleware([
 
     Route::middleware('role:super_admin')
         ->prefix('super-admin')
-        ->name('super-admin.')
+        ->name('super-admin.legacy.')
         ->group(function (): void {
             Route::get('/', Dashboard::class)->name('dashboard');
             Route::get('/accounts', Accounts::class)->name('accounts');
@@ -266,5 +580,1003 @@ Route::middleware([
             Route::get('/monitoring', SystemMonitoring::class)->name('monitoring');
             Route::get('/security', SecurityCenter::class)->name('security');
         });
+
+
+    // Super Admin Workspace Routes
+    Route::prefix('super-admin')->name('super-admin.')->group(function () {
+        Route::get('/dashboard', \App\Livewire\SuperAdmin\Dashboard::class)->name('dashboard');
+        Route::get('/accounts', \App\Livewire\SuperAdmin\Accounts::class)->name('accounts');
+        Route::get('/security', \App\Livewire\SuperAdmin\SecurityCenter::class)->name('security');
+        Route::get('/monitoring', \App\Livewire\SuperAdmin\SystemMonitoring::class)->name('monitoring');
+        Route::get('/security/export', function (\Illuminate\Http\Request $request) {
+            $logs = \App\Models\WorkspaceClickLog::query()->with('user:id,name')->latest()->limit(500)->get();
+            return response()->streamDownload(function () use ($logs) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['ID', 'User', 'Role', 'Action', 'Element', 'Page URL', 'Timestamp']);
+                foreach ($logs as $log) {
+                    fputcsv($out, [$log->id, $log->user?->name ?? 'System', $log->role, $log->action_type, $log->element_label, $log->page_url, $log->created_at]);
+                }
+                fclose($out);
+            }, 'security-audit-log.csv');
+        })->name('security.export');
+    });
+
+    // Workspace Telemetry, Notifications, AI Assistant & Queue Actions
+    Route::post('/workspace/track-click', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if ($user) {
+            \App\Models\WorkspaceClickLog::query()->create([
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'campus' => $user->campus ?? 'qc',
+                'action_type' => (string) $request->input('action_type', 'click'),
+                'element_label' => mb_substr((string) $request->input('element_label', 'Element'), 0, 255),
+                'page_url' => mb_substr((string) $request->input('page_url', '/dashboard'), 0, 255),
+            ]);
+        }
+        return response()->noContent();
+    })->name('workspace.track-click');
+
+    Route::get('/workspace/notifications/feed', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['notifications' => [], 'unread_count' => 0]);
+        }
+
+        $cacheKey = 'seen_notifs_user_' . $user->id;
+        $sessionSeen = (array) $request->session()->get($cacheKey, []);
+        if ($request->filled('markNotif')) { $sessionSeen[] = (string) $request->input('markNotif'); $request->session()->put($cacheKey, array_unique($sessionSeen)); }
+        $cacheSeen = (array) \Illuminate\Support\Facades\Cache::get($cacheKey, []);
+        $seenIds = array_unique(array_merge($sessionSeen, $cacheSeen));
+
+        $dbItems = $user->notifications()->latest()->limit(10)->get()->map(fn ($n) => [
+            'id' => (string) $n->id,
+            'title' => $n->data['title'] ?? 'Clinic Notification',
+            'message' => $n->data['message'] ?? ($n->data['body'] ?? ''),
+            'url' => $n->data['url'] ?? '',
+            'is_read' => $n->read_at !== null || in_array((string) $n->id, $seenIds, true),
+            'created_at' => $n->created_at?->diffForHumans(),
+        ]);
+
+        $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
+        $isAdminOrStaff = (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || (method_exists($user, 'isClinicStaff') && $user->isClinicStaff());
+        $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician()) || (method_exists($user, 'isDentist') && $user->isDentist()) || in_array($user?->role, ['physician', 'dentist'], true);
+
+        $roleItems = collect();
+
+        if ($isAdminOrStaff) {
+            $roleItems = \App\Models\CheckIn::withoutGlobalScopes()
+                ->where('status', 'pending')
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                ->latest()
+                ->limit(15)
+                ->get()
+                ->map(function ($ci) use ($seenIds) {
+                    $notifId = 'pending-checkin-' . $ci->id;
+                    $name = trim(($ci->first_name ?? '') . ' ' . ($ci->last_name ?? '')) ?: 'Patient';
+                    $type = $ci->visit_type === 'online_appointment' ? 'online appointment request' : 'walk-in check-in';
+                    return [
+                        'id' => $notifId,
+                        'title' => 'New Patient Check-In (Needs Review)',
+                        'message' => "{$name} submitted a {$type}.",
+                        'url' => url('/check-ins?highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#check-in-' . $ci->id),
+                        'is_read' => in_array($notifId, $seenIds, true),
+                        'created_at' => $ci->created_at?->diffForHumans(),
+                    ];
+                });
+        } elseif ($isPhysician) {
+            $roleItems = \App\Models\Appointment::query()
+                ->with('patient:id,first_name,middle_name,last_name,patient_number')
+                ->where('physician_user_id', $user->id)
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                ->whereNotIn('status', ['cancelled', 'completed'])
+                ->latest()
+                ->limit(15)
+                ->get()
+                ->map(function ($appt) use ($seenIds) {
+                    $notifId = 'assigned-appt-' . $appt->id;
+                    $patientName = $appt->patient?->full_name ?: 'Student/Patient';
+                    $sched = $appt->scheduled_at?->format('M d, Y · h:i A') ?? '';
+                    return [
+                        'id' => $notifId,
+                        'title' => 'Assigned Consultation',
+                        'message' => "{$patientName} ({$appt->appointment_type}) scheduled on {$sched}.",
+                        'url' => url('/physician/consultations?markNotif=' . urlencode($notifId)),
+                        'is_read' => in_array($notifId, $seenIds, true),
+                        'created_at' => $appt->updated_at?->diffForHumans() ?? $appt->created_at?->diffForHumans(),
+                    ];
+                });
+        }
+
+        $merged = $roleItems->concat($dbItems)
+            ->sortBy(fn ($item) => $item['is_read'] ? 1 : 0)
+            ->take(12)
+            ->values();
+
+        $unreadOnly = $merged->where('is_read', false)->count();
+
+        return response()->json([
+            'notifications' => $merged,
+            'unread_count' => $unreadOnly,
+        ]);
+    })->name('workspace.notifications.feed');
+
+    Route::post('/workspace/notifications/mark-seen', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+        $id = (string) $request->input('id', '');
+        if ($user && $id !== '') {
+            $cacheKey = 'seen_notifs_user_' . $user->id;
+            $seen = array_unique(array_merge(
+                (array) $request->session()->get($cacheKey, []),
+                (array) \Illuminate\Support\Facades\Cache::get($cacheKey, [])
+            ));
+            if (! in_array($id, $seen, true)) {
+                $seen[] = $id;
+            }
+            $request->session()->put($cacheKey, $seen);
+            $request->session()->save();
+            \Illuminate\Support\Facades\Cache::put($cacheKey, $seen, now()->addDays(30));
+
+            if (! str_starts_with($id, 'pending-checkin-')) {
+                $user->unreadNotifications()->where('id', $id)->get()->markAsRead();
+            }
+        }
+        return response()->json(['ok' => true]);
+    })->name('workspace.notifications.mark-seen');
+
+    Route::post('/workspace/ai-assistant', function (\Illuminate\Http\Request $request, \App\Services\GeminiService $gemini) {
+        $prompt = trim((string) $request->input('message', $request->input('prompt', '')));
+        if ($prompt === '') {
+            return response()->json(['reply' => 'Hey there! How can I help you with clinic operations today?', 'patient_links' => []]);
+        }
+
+        $user = $request->user();
+        $isSuperAdmin = $user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+        $isAdmin = $user && method_exists($user, 'isAdmin') && $user->isAdmin();
+        $isPhysician = $user && method_exists($user, 'isPhysician') && $user->isPhysician();
+        $isClinicStaff = $user && method_exists($user, 'isClinicStaff') && $user->isClinicStaff();
+
+        $roleLabel = match (true) {
+            $isSuperAdmin => 'Super Admin',
+            $isAdmin => 'Clinic Admin',
+            $isPhysician => 'Physician / Dentist',
+            $isClinicStaff => 'Clinic Staff / Nurse',
+            default => 'Student / Patient',
+        };
+
+        $campus = strtolower((string) ($user?->campus ?: 'qc'));
+        $campusLabel = $campus === 'antipolo' ? 'Antipolo Campus' : 'Quezon City (QC) Campus';
+        $today = \App\Support\ClinicTime::today()->toDateString();
+
+        if ($user && !$isSuperAdmin && preg_match("/\bemergency\b/i", $prompt)) {
+            $cleaned = trim((string) preg_replace("/\b(emergency|patient|time[\s-]?in|log|admit|urgent|now|please|for|a|an|the)\b/i", "", $prompt));
+            $cleaned = trim((string) preg_replace("/\s+/", " ", $cleaned));
+
+            $patient = null;
+            if ($cleaned !== "") {
+                $patient = \App\Models\Patient::query()
+                    ->where("patient_number", $cleaned)
+                    ->orWhereHas("identity", fn ($q) => $q->where("school_id", $cleaned))
+                    ->orWhereRaw("TRIM(CONCAT_WS(\" \", first_name, middle_name, last_name)) LIKE ?", ["%" . $cleaned . "%"])
+                    ->orWhereRaw("TRIM(CONCAT_WS(\" \", first_name, last_name)) LIKE ?", ["%" . $cleaned . "%"])
+                    ->first();
+            }
+
+            $emergencyCountToday = \App\Models\Checkin::query()
+                ->whereDate("check_in_date", $today)
+                ->where("visit_type", "emergency")
+                ->count() + 1;
+
+            if ($patient) {
+                $firstName = $patient->first_name;
+                $middleName = $patient->middle_name;
+                $lastName = $patient->last_name;
+                $displayLabel = trim("$firstName $lastName") . ($patient->patient_number ? " ({$patient->patient_number})" : "");
+            } elseif ($cleaned !== "") {
+                $parts = preg_split("/\s+/", $cleaned, -1, PREG_SPLIT_NO_EMPTY);
+                $firstName = $parts[0] ?? "Emergency";
+                $middleName = null;
+                $lastName = count($parts) > 1 ? implode(" ", array_slice($parts, 1)) : "Patient";
+                $displayLabel = trim("$firstName $lastName");
+            } else {
+                $firstName = "Emergency";
+                $middleName = null;
+                $lastName = "Walk-In #" . $emergencyCountToday;
+                $displayLabel = "Emergency Walk-In #{$emergencyCountToday}";
+            }
+
+
+            if ($isPhysician || $isAdmin || $isSuperAdmin) {
+                return response()->json([
+                    "reply" => "Emergency patient time-in is restricted to **Clinic Staff / Nurses** at the front desk.",
+                    "patient_links" => [],
+                ]);
+            }
+
+            $checkin = \App\Models\Checkin::create([
+                "patient_id" => $patient?->id,
+                "campus" => $campus,
+                "first_name" => $firstName,
+                "middle_name" => $middleName,
+                "last_name" => $lastName,
+                "visit_type" => "emergency",
+                "queue_number" => ((int) \App\Models\Checkin::query()->whereDate("check_in_date", $today)->max("queue_number")) + 1,
+                "symptom_concern" => ["Emergency Triage - Immediate Care"],
+                "status" => "in_consultation",
+                "check_in_date" => $today,
+                "time_in_at" => now("Asia/Manila"),
+                "reviewed_by_user_id" => $user?->id,
+                "reviewed_at" => now("Asia/Manila"),
+            ]);
+
+            $timeFormatted = now("Asia/Manila")->format("g:i A");
+            $checkinsUrl = \Illuminate\Support\Facades\Route::has("check-ins") ? route("check-ins") : url("/check-ins");
+
+            return response()->json([
+                "reply" => "**Emergency Time-In Recorded** for **{$displayLabel}** on **{$campusLabel}** at **{$timeFormatted}** (in consultation). No patient form was required — proceed with immediate care and complete their details later in Patient Check-Ins.",
+                "patient_links" => [
+                    [
+                        "id" => "em-checkin-" . $checkin->id,
+                        "name" => "Open Patient Check-Ins & Queue",
+                        "url" => $checkinsUrl,
+                    ],
+                ],
+            ]);
+        }
+
+        $totalPatients = \App\Models\Patient::query()->count();
+        $todayQueueCount = \App\Models\Checkin::query()->whereDate('created_at', $today)->count();
+        $activeInsideCount = \App\Models\Checkin::query()
+            ->whereDate('created_at', $today)
+            ->whereNotNull('time_in_at')
+            ->whereNull('time_out_at')
+            ->count();
+        $todayApptsCount = \App\Models\Appointment::query()->whereDate('scheduled_at', $today)->count();
+
+        $lowStockList = \App\Models\MedicalSupply::query()
+            ->where('is_active', true)
+            ->whereColumn('quantity_on_hand', '<=', 'reorder_level')
+            ->get(['name', 'quantity_on_hand', 'reorder_level'])
+            ->map(fn ($s) => "{$s->name} ({$s->quantity_on_hand}/{$s->reorder_level})")
+            ->implode(', ');
+
+        $userCampusUpper = strtoupper(trim((string) ($user?->campus ?: 'QC')));
+
+        if ($isPhysician && $user) {
+            $pWeekStart = \App\Support\ClinicTime::today()->copy()->startOfWeek()->startOfDay();
+            $pWeekEnd = \App\Support\ClinicTime::today()->copy()->endOfWeek()->endOfDay();
+            $pWeekLabel = $pWeekStart->format('M d') . ' – ' . $pWeekEnd->format('M d, Y');
+
+            $pWeeklyQ = \App\Models\Appointment::query()
+                ->where('physician_user_id', $user->id)
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('scheduled_at', [$pWeekStart, $pWeekEnd]);
+
+            $pWeeklyAssigned = (clone $pWeeklyQ)->count();
+            $pWeeklyCatered = (clone $pWeeklyQ)->where('status', 'completed')->count();
+            $pWeeklyPending = max(0, $pWeeklyAssigned - $pWeeklyCatered);
+            $pRate = $pWeeklyAssigned > 0 ? (int) round(($pWeeklyCatered / $pWeeklyAssigned) * 100) : 0;
+
+            if (preg_match('/\b(weekly|catered|catred|cater|treated|finished|workload|completed)\b/i', $prompt)) {
+                $cateredAppts = (clone $pWeeklyQ)
+                    ->with('patient:id,first_name,middle_name,last_name,patient_number')
+                    ->where('status', 'completed')
+                    ->orderByDesc('updated_at')
+                    ->limit(10)
+                    ->get();
+
+                $cateredDetails = $cateredAppts->isEmpty()
+                    ? "\n• No students have been marked completed/catered yet this week."
+                    : "\n\n**Catered Students This Week:**\n" . $cateredAppts->map(function ($a) {
+                        $pName = $a->patient?->full_name ?? 'Student';
+                        $pNo = $a->patient?->patient_number ?? '';
+                        $when = $a->scheduled_at?->format('D, M d · h:i A') ?? '';
+                        return "• **{$pName}**" . ($pNo !== '' ? " ({$pNo})" : '') . " — {$a->appointment_type} ({$when})";
+                    })->implode("\n");
+
+                $links = [
+                    ['id' => 'phys-pat', 'name' => 'Open Patient Health Records', 'url' => route('patients') . '?ai_focus=main-section'],
+                    ['id' => 'phys-cons', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                ];
+
+                return response()->json([
+                    'reply' => "**Weekly Catered Summary ({$pWeekLabel} — {$campusLabel})**\n"
+                        . "• **Assigned This Week:** {$pWeeklyAssigned} student(s)\n"
+                        . "• **Catered / Completed:** {$pWeeklyCatered} ({$pRate}% completion rate)\n"
+                        . "• **Pending in Queue:** {$pWeeklyPending} remaining"
+                        . $cateredDetails,
+                    'patient_links' => $links,
+                ]);
+            }
+
+            if (preg_match('/\b(duty|schedule|schedules|shift|shifts)\b/i', $prompt)) {
+                $pMyShifts = \App\Models\ProviderSchedule::query()
+                    ->with('clinicProvider')
+                    ->whereHas('clinicProvider', fn ($q) => $q->where('user_id', $user->id)->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper]))
+                    ->whereBetween('scheduled_date', [$today, \App\Support\ClinicTime::today()->addDays(14)->toDateString()])
+                    ->orderBy('scheduled_date')
+                    ->orderBy('start_time')
+                    ->get();
+
+                $shiftLines = $pMyShifts->isEmpty()
+                    ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-sched', 'name' => 'View Full Duty Schedule on Overview', 'url' => route('dashboard') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(assigned|consultation|consultations|queue|today)\b/i', $prompt) && ! preg_match('/\b(search|find|lookup|look up|who is|student record|health record)\b/i', $prompt)) {
+                $pTodayList = \App\Models\Appointment::query()
+                    ->with('patient:id,first_name,middle_name,last_name,patient_number')
+                    ->where('physician_user_id', $user->id)
+                    ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                    ->whereNotIn('status', ['cancelled', 'completed'])
+                    ->orderBy('scheduled_at')
+                    ->limit(10)
+                    ->get();
+
+                $queueLines = $pTodayList->isEmpty()
+                    ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-q', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(how do i search|search a student|health record|patient record)\b/i', $prompt)) {
+                return response()->json([
+                    'reply' => "To look up a student's **WCC School Health Examination Card** or **Medical Treatment Record** on **{$campusLabel}**, either type the student's **name or Student ID** right here in this chat, or open **Patient records** from your sidebar.",
+                    'patient_links' => [
+                        ['id' => 'phys-pat', 'name' => 'Open Patient Records', 'url' => route('patients') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+        }
+
+        if ($isPhysician && $user) {
+            $pWeekStart = \App\Support\ClinicTime::today()->copy()->startOfWeek()->startOfDay();
+            $pWeekEnd = \App\Support\ClinicTime::today()->copy()->endOfWeek()->endOfDay();
+            $pWeekLabel = $pWeekStart->format('M d') . ' – ' . $pWeekEnd->format('M d, Y');
+
+            $pWeeklyQ = \App\Models\Appointment::query()
+                ->where('physician_user_id', $user->id)
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('scheduled_at', [$pWeekStart, $pWeekEnd]);
+
+            $pWeeklyAssigned = (clone $pWeeklyQ)->count();
+            $pWeeklyCatered = (clone $pWeeklyQ)->where('status', 'completed')->count();
+            $pWeeklyPending = max(0, $pWeeklyAssigned - $pWeeklyCatered);
+            $pRate = $pWeeklyAssigned > 0 ? (int) round(($pWeeklyCatered / $pWeeklyAssigned) * 100) : 0;
+
+            if (preg_match('/\b(weekly|catered|workload|completed)\b/i', $prompt)) {
+                return response()->json([
+                    'reply' => "**Weekly Catered Summary ({$pWeekLabel} — {$campusLabel})**\n"
+                        . "• **Assigned This Week:** {$pWeeklyAssigned} student(s)\n"
+                        . "• **Catered / Completed:** {$pWeeklyCatered} ({$pRate}% completion rate)\n"
+                        . "• **Pending in Queue:** {$pWeeklyPending} remaining\n\n"
+                        . ($pWeeklyAssigned === 0
+                            ? "You have no assigned consultations recorded for {$campusLabel} this week yet."
+                            : "Open **Overview** for your visual workload summary or **Assigned Consultations** to record SOAP notes."),
+                    'patient_links' => [
+                        ['id' => 'phys-ov', 'name' => 'Open Overview & Weekly Summary', 'url' => route('dashboard') . '?ai_focus=main-section'],
+                        ['id' => 'phys-cons', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(duty|schedule|schedules|shift|shifts)\b/i', $prompt)) {
+                $pMyShifts = \App\Models\ProviderSchedule::query()
+                    ->with('clinicProvider')
+                    ->whereHas('clinicProvider', fn ($q) => $q->where('user_id', $user->id)->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper]))
+                    ->whereBetween('scheduled_date', [$today, \App\Support\ClinicTime::today()->addDays(14)->toDateString()])
+                    ->orderBy('scheduled_date')
+                    ->orderBy('start_time')
+                    ->get();
+
+                $shiftLines = $pMyShifts->isEmpty()
+                    ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-sched', 'name' => 'View Full Duty Schedule on Overview', 'url' => route('dashboard') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(assigned|consultation|consultations|queue|today)\b/i', $prompt) && ! preg_match('/\b(search|find|lookup|look up|who is|student record|health record)\b/i', $prompt)) {
+                $pTodayList = \App\Models\Appointment::query()
+                    ->with('patient:id,first_name,middle_name,last_name,patient_number')
+                    ->where('physician_user_id', $user->id)
+                    ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                    ->whereNotIn('status', ['cancelled', 'completed'])
+                    ->orderBy('scheduled_at')
+                    ->limit(10)
+                    ->get();
+
+                $queueLines = $pTodayList->isEmpty()
+                    ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-q', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(how do i search|search a student|health record|patient record)\b/i', $prompt)) {
+                return response()->json([
+                    'reply' => "To look up a student's **WCC School Health Examination Card** or **Medical Treatment Record** on **{$campusLabel}**, either type the student's **name or Student ID** right here in this chat, or open **Patient records** from your sidebar.",
+                    'patient_links' => [
+                        ['id' => 'phys-pat', 'name' => 'Open Patient Records', 'url' => route('patients') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+        }
+        $scheduleRows = \App\Models\ProviderSchedule::query()
+            ->with('clinicProvider')
+            ->whereDate('scheduled_date', '>=', $today)
+            ->orderBy('scheduled_date')
+            ->limit(15)
+            ->get();
+        $providerIds = $scheduleRows->pluck('user_id')->filter()->unique();
+        $providerMap = $providerIds->isNotEmpty()
+            ? \App\Models\User::query()->whereIn('id', $providerIds)->pluck('name', 'id')
+            : collect();
+        $schedulesText = $scheduleRows->map(function ($s) use ($providerMap) {
+            $name = $s->clinicProvider?->name ?? $s->provider_name ?? $providerMap->get($s->user_id) ?? 'Clinic Provider';
+            return "{$name} on {$s->scheduled_date} ({$s->start_time}–{$s->end_time}, status: {$s->availability_status})";
+        })->implode('; ');
+
+        $allowedRoutes = [];
+        $regRoute = function (string $label, string $routeName, string $desc) use (&$allowedRoutes) {
+            try {
+                if (\Illuminate\Support\Facades\Route::has($routeName)) {
+                    $url = route($routeName);
+                    $sep = str_contains($url, '?') ? '&' : '?';
+                    $allowedRoutes[] = ['label' => $label, 'url' => "{$url}{$sep}ai_focus=main-section", 'desc' => $desc];
+                }
+            } catch (\Throwable $e) {
+            }
+        };
+
+        if ($isSuperAdmin) {
+            $regRoute('Super Admin Overview', 'super-admin.dashboard', 'System-wide overview and analytics');
+            $regRoute('Accounts & Profile Approvals', 'super-admin.accounts', 'Approve accounts & accept profile changes for nurses, staff, admins, providers');
+            $regRoute('Security Center', 'super-admin.security', 'Security logs and failed login monitoring');
+            $regRoute('System Monitoring & Database', 'super-admin.monitoring', 'Database health and system monitoring');
+        } elseif ($isAdmin) {
+            $regRoute('Clinic Overview & Analytics', 'dashboard', 'Campus overview, 12-day forecast, 6-month records, and recent activity');
+            $regRoute('Student Identities & Records', 'patient-identities', 'Student records, imported campus rosters, and student school IDs');
+            $regRoute('Provider Schedules', 'provider-schedules', 'Doctor and dentist duty schedules');
+            $regRoute('Staff Activity Audit Log', 'activity', 'Full audited log of staff and admin workspace actions');
+        } elseif ($isPhysician) {
+            $regRoute('Overview & Duty Schedule', 'dashboard', 'Physician/Dentist overview, weekly catered summary, and Admin-set duty schedule');
+            $regRoute('Assigned Consultations', 'physician.consultations', 'Assigned student consultations and clinical SOAP note recording');
+            $regRoute('Patient Health Records', 'patients', 'Student & patient WCC School Health Examination Cards and Medical Treatment Records');
+        } elseif ($isClinicStaff) {
+            $regRoute('Clinic Overview', 'dashboard', 'Clinic overview');
+            $regRoute('Check-Ins & Queue', 'check-ins', 'Live patient check-ins and queue');
+            $regRoute('Appointments', 'appointments', 'Scheduled patient appointments');
+            $regRoute('Patient & Student Clinic Records', 'patients', 'Student and patient clinical profiles');
+            $regRoute('Student Identities', 'patient-identities', 'Student school IDs and rosters');
+            $regRoute('Medical Supplies', 'medical-supplies', 'Supply stock levels and reorder alerts');
+        }
+        $matchedPatients = [];
+        $studentSummaryText = '';
+        $isSummaryOrLookup = preg_match('/\b(sum+ary|summarize|profile|info|information|details|history|about|find|search|lookup|look up|check|who is|patient|student)\b/i', $prompt);
+        $hasStudentIdDigits = preg_match('/\b\d{3,}\b/', $prompt, $idMatch);
+
+        // Extract candidate name words by stripping common filler words
+        $stopWords = [
+            'can', 'you', 'give', 'me', 'the', 'a', 'an', 'of', 'for', 'about', 'summary', 'summmary', 'sumary', 'smmary', 'summarize',
+            'student', 'students', 'patient', 'patients', 'record', 'records', 'profile', 'info',
+            'information', 'details', 'history', 'find', 'search', 'lookup', 'look', 'up', 'check',
+            'who', 'is', 'in', 'our', 'clinic', 'system', 'please', 'tell', 'show', 'with', 'id', 'number'
+        ];
+        $words = array_values(array_filter(
+            explode(' ', strtolower(preg_replace('/[^a-zA-Z0-9\-\s]/', '', $prompt))),
+            fn ($w) => mb_strlen($w) >= 2 && !in_array($w, $stopWords, true)
+        ));
+
+        if ((!empty($words) || $hasStudentIdDigits) && ($isAdmin || $isClinicStaff || $isPhysician)) {
+            $searchPhrase = $hasStudentIdDigits ? $idMatch[0] : implode(' ', $words);
+
+            // 1. Search Patient records (campus-isolated; Physicians & Dentists restricted strictly to assigned/catered students)
+            $cols = \Illuminate\Support\Facades\Schema::getColumnListing('patients');
+            $allowedProviderPatientIds = collect();
+
+            if ($isPhysician && $user) {
+                $assignedIds = \App\Models\Appointment::withoutGlobalScopes()
+                    ->where('physician_user_id', $user->id)
+                    ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                    ->pluck('patient_id');
+
+                $cateredRecordIds = class_exists(\App\Models\MedicalRecord::class)
+                    ? \App\Models\MedicalRecord::query()
+                        ->where('provider', $user->name)
+                        ->pluck('patient_id')
+                    : collect();
+
+                $allowedProviderPatientIds = $assignedIds->merge($cateredRecordIds)->filter()->unique()->values();
+            }
+
+            $campusPatients = ($isPhysician && $allowedProviderPatientIds->isEmpty())
+                ? collect()
+                : \App\Models\Patient::withoutGlobalScopes()
+                    ->when(! $isSuperAdmin && in_array('campus', $cols, true), fn ($q) => $q->where(fn ($c) => $c->whereNull('campus')->orWhere('campus', '')->orWhereRaw('UPPER(TRIM(campus)) = ?', [$userCampusUpper])))
+                    ->when($isPhysician, fn ($q) => $q->whereIn('id', $allowedProviderPatientIds))
+                    ->get();
+
+            $foundPatients = $campusPatients->filter(function ($pat) use ($searchPhrase, $words) {
+                $fullName = mb_strtolower(trim((string) ($pat->full_name ?? trim(($pat->first_name ?? '') . ' ' . ($pat->middle_name ?? '') . ' ' . ($pat->last_name ?? '')))));
+                $pNo = mb_strtolower(trim((string) ($pat->patient_number ?? '')));
+                $sNo = mb_strtolower(trim((string) ($pat->student_number ?? ($pat->school_id ?? ''))));
+                $haystack = trim("{$fullName} {$pNo} {$sNo}");
+
+                if ($searchPhrase !== '' && str_contains($haystack, mb_strtolower($searchPhrase))) {
+                    return true;
+                }
+
+                if (! empty($words)) {
+                    foreach ($words as $w) {
+                        if (mb_strlen($w) >= 2 && str_contains($haystack, mb_strtolower($w))) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            })->take(5);
+
+            $summaryLines = [];
+            $richCards = [];
+            foreach ($foundPatients as $pat) {
+                $name = trim((string) ($pat->full_name ?? trim(($pat->first_name ?? '') . ' ' . ($pat->middle_name ?? '') . ' ' . ($pat->last_name ?? '')))) ?: 'Student';
+                $sid = $pat->patient_number ?? ($pat->student_number ?? 'N/A');
+                $schoolNo = $pat->student_number ?? ($pat->school_id ?? '');
+                $course = $pat->course ?? ($pat->program ?? ($pat->department ?? 'N/A'));
+                $campusVal = strtoupper((string) ($pat->campus ?? $userCampusUpper));
+
+                $visitCount = \App\Models\Checkin::withoutGlobalScopes()
+                    ->where('patient_id', $pat->id)
+                    ->count();
+
+                $appts = \App\Models\Appointment::withoutGlobalScopes()
+                    ->where('patient_id', $pat->id)
+                    ->when($isPhysician && $user, fn ($q) => $q->where('physician_user_id', $user->id))
+                    ->orderByDesc('scheduled_at')
+                    ->get();
+
+                $apptCount = $appts->count();
+                $latestAppt = $appts->first();
+
+                $lastCheckin = \App\Models\Checkin::withoutGlobalScopes()
+                    ->where('patient_id', $pat->id)
+                    ->latest()
+                    ->first();
+
+                $lastReason = $lastCheckin?->reason_for_visit
+                    ?? ($lastCheckin?->chief_complaint ?? ($latestAppt?->appointment_type ?? 'None recorded'));
+                $lastDate = $lastCheckin?->created_at
+                    ? \App\Support\ClinicTime::formatSystemTimestamp($lastCheckin->created_at, 'M j, Y')
+                    : ($latestAppt?->scheduled_at ? $latestAppt->scheduled_at->format('M j, Y') : 'No visits yet');
+
+                $latestRecord = (! $isAdmin && class_exists(\App\Models\MedicalRecord::class))
+                    ? \App\Models\MedicalRecord::query()
+                        ->where('patient_id', $pat->id)
+                        ->when($isPhysician && $user, fn ($q) => $q->where('provider', $user->name))
+                        ->latest('recorded_at')
+                        ->first()
+                    : null;
+
+                $targetUrl = ($isClinicStaff || $isPhysician)
+                    ? route('patients.show', $pat)
+                    : route('patient-identities') . '?ai_focus=main-section';
+
+                $idDisplay = $schoolNo !== '' && $schoolNo !== $sid ? "{$sid} · {$schoolNo}" : $sid;
+                $matchedPatients[] = ['label' => "Open {$name} ({$sid})", 'url' => $targetUrl];
+
+                $clinicalNoteLine = '';
+                if ($latestRecord) {
+                    $dx = trim((string) ($latestRecord->assessment ?? ''));
+                    $planTxt = trim((string) ($latestRecord->plan ?? ''));
+                    $recDate = $latestRecord->recorded_at ? $latestRecord->recorded_at->format('M j, Y') : '';
+                    $clinicalNoteLine = "\n• **Latest Consultation ({$recDate} by {$latestRecord->provider}):** "
+                        . ($dx !== '' ? "Assessment: {$dx}" : 'Recorded')
+                        . ($planTxt !== '' ? " | Plan: {$planTxt}" : '');
+                }
+
+                $apptLine = $latestAppt
+                    ? "\n• **Latest Appointment:** {$latestAppt->appointment_type} on " . ($latestAppt->scheduled_at?->format('M j, Y · h:i A') ?? '') . " (" . ucfirst(str_replace('_', ' ', (string) $latestAppt->status)) . ")"
+                    : '';
+
+                $richCards[] = "**{$name}** (`{$idDisplay}` · {$campusVal} Campus)\n"
+                    . "• **Program / Course:** {$course}\n"
+                    . "• **Clinic Activity:** {$visitCount} check-in(s), {$apptCount} appointment(s) · Latest: {$lastDate} ({$lastReason})"
+                    . $apptLine
+                    . $clinicalNoteLine;
+
+                $summaryLines[] = "Student: {$name} | ID: {$idDisplay} | Campus: {$campusVal} | Program/Course: {$course} | Total Clinic Visits: {$visitCount} | Appointments: {$apptCount} | Latest Visit: {$lastDate} (Reason: {$lastReason})"
+                    . ($latestRecord ? " | Latest Assessment: {$latestRecord->assessment} | Plan: {$latestRecord->plan}" : '');
+            }
+            // 2. Also check PatientIdentity ONLY for Clinic Staff & Admin (never for Physicians/Dentists)
+            if (empty($summaryLines) && ! $isPhysician && class_exists(\App\Models\PatientIdentity::class)) {
+                $idCols = \Illuminate\Support\Facades\Schema::getColumnListing('patient_identities');
+                $campusIds = \App\Models\PatientIdentity::query()
+                    ->when(! $isSuperAdmin && in_array('campus', $idCols, true), fn ($q) => $q->where(fn ($c) => $c->whereNull('campus')->orWhere('campus', '')->orWhereRaw('UPPER(TRIM(campus)) = ?', [$userCampusUpper])))
+                    ->get();
+
+                $matchedIdentities = $campusIds->filter(function ($pi) use ($searchPhrase, $words) {
+                    $fullName = mb_strtolower(trim((string) ($pi->full_name ?? '')));
+                    $sNo = mb_strtolower(trim((string) ($pi->student_number ?? '')));
+                    $haystack = trim("{$fullName} {$sNo}");
+
+                    if ($searchPhrase !== '' && str_contains($haystack, mb_strtolower($searchPhrase))) {
+                        return true;
+                    }
+                    foreach ($words as $w) {
+                        if (mb_strlen($w) >= 3 && str_contains($haystack, mb_strtolower($w))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })->take(3);
+
+                foreach ($matchedIdentities as $pi) {
+                    $name = trim((string) ($pi->full_name ?? 'Student'));
+                    $sid = $pi->student_number ?? 'N/A';
+                    $program = $pi->course ?? ($pi->program ?? 'N/A');
+                    $campusVal = strtoupper((string) ($pi->campus ?? $userCampusUpper));
+                    $matchedPatients[] = ['label' => "Open {$name} ({$sid})", 'url' => route('patient-identities') . '?ai_focus=main-section'];
+                    $richCards[] = "**{$name}** (`{$sid}` · {$campusVal} Campus)\n• **Program / Course:** {$program}\n• **Status:** Registered student identity (no clinical consultation records yet).";
+                    $summaryLines[] = "Student Identity Record: {$name} | Student ID: {$sid} | Program: {$program} (No clinical visit logs yet)";
+                }
+            }
+
+            if (! $isSuperAdmin && ! empty($richCards)) {
+                $links = collect($matchedPatients)->map(fn ($item, $idx) => [
+                    'id' => 'pat-sum-' . $idx . '-' . md5($item['url']),
+                    'name' => $item['label'],
+                    'url' => $item['url'],
+                ])->values()->all();
+
+                return response()->json([
+                    'reply' => "**Student Clinical Summary ({$campusLabel})**\n\n" . implode("\n\n", $richCards),
+                    'patient_links' => $links,
+                ]);
+            }
+
+            if ($isPhysician && ($isSummaryOrLookup || $hasStudentIdDigits) && empty($richCards)) {
+                $roleTitle = ($user?->role === 'dentist') ? 'Dentist' : 'Physician';
+                return response()->json([
+                    'reply' => "**Access Restricted ({$campusLabel})**\nAs a **{$roleTitle}**, you can only request clinical summaries for students **assigned to your consultations or previously catered by you** on **{$campusLabel}**. Summaries for other students are restricted to **Clinic Staff** and **Campus Administrators**.",
+                    'patient_links' => [
+                        ['id' => 'phys-cons-restricted', 'name' => 'View My Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (!empty($summaryLines)) {
+                $studentSummaryText = "\nMATCHED STUDENT CLINICAL & IDENTITY SUMMARY:\n" . implode("\n", $summaryLines);
+            }
+        }
+
+        $rawHistory = is_array($request->input('history')) ? $request->input('history') : [];
+        $historyLines = [];
+        foreach (array_slice($rawHistory, -8) as $msg) {
+            if (!is_array($msg) || empty($msg['text'])) continue;
+            $speaker = ($msg['role'] ?? '') === 'user' ? 'User' : 'Assistant';
+            $historyLines[] = "{$speaker}: " . trim((string) $msg['text']);
+        }
+        $conversationContext = !empty($historyLines) ? "RECENT CONVERSATION:\n" . implode("\n", $historyLines) : '';
+
+        $allowedRoutesJson = json_encode($allowedRoutes, JSON_UNESCAPED_SLASHES);
+        $matchedPatientsJson = json_encode($matchedPatients, JSON_UNESCAPED_SLASHES);
+
+        $physMetricsText = '';
+        if ($isPhysician && $user) {
+            $pWeekStart = \App\Support\ClinicTime::today()->copy()->startOfWeek()->startOfDay();
+            $pWeekEnd = \App\Support\ClinicTime::today()->copy()->endOfWeek()->endOfDay();
+            $pWeekLabel = $pWeekStart->format('M d') . ' – ' . $pWeekEnd->format('M d, Y');
+
+            $pWeeklyQ = \App\Models\Appointment::query()
+                ->where('physician_user_id', $user->id)
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('scheduled_at', [$pWeekStart, $pWeekEnd]);
+
+            $pWeeklyAssigned = (clone $pWeeklyQ)->count();
+            $pWeeklyCatered = (clone $pWeeklyQ)->where('status', 'completed')->count();
+            $pWeeklyPending = max(0, $pWeeklyAssigned - $pWeeklyCatered);
+            $pRate = $pWeeklyAssigned > 0 ? (int) round(($pWeeklyCatered / $pWeeklyAssigned) * 100) : 0;
+
+            $pTodayList = \App\Models\Appointment::query()
+                ->with('patient:id,first_name,middle_name,last_name,patient_number')
+                ->where('physician_user_id', $user->id)
+                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper])
+                ->whereNotIn('status', ['cancelled', 'completed'])
+                ->orderBy('scheduled_at')
+                ->limit(10)
+                ->get();
+
+            $pMyShifts = \App\Models\ProviderSchedule::query()
+                ->with('clinicProvider')
+                ->whereHas('clinicProvider', fn ($q) => $q->where('user_id', $user->id)->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $userCampusUpper]))
+                ->whereBetween('scheduled_date', [$today, \App\Support\ClinicTime::today()->addDays(14)->toDateString()])
+                ->orderBy('scheduled_date')
+                ->orderBy('start_time')
+                ->get();
+
+            $shiftsSummary = $pMyShifts->isEmpty()
+                ? 'No duty shifts assigned yet.'
+                : $pMyShifts->map(fn ($s) => "{$s->scheduled_date?->format('D, M d, Y')} ({$s->start_time}–{$s->end_time}, {$s->availability_status})")->implode('; ');
+
+            $activeListSummary = $pTodayList->isEmpty()
+                ? 'No active consultations currently waiting.'
+                : $pTodayList->map(fn ($a) => ($a->patient?->full_name ?? 'Student') . " ({$a->appointment_type}, " . ($a->scheduled_at?->format('M d · h:i A') ?? '') . ", status: {$a->status})")->implode('; ');
+
+            $physMetricsText = "\nPHYSICIAN / DENTIST PERSONAL WORKSPACE METRICS ({$campusLabel}):\n"
+                . "- Weekly Catered Summary ({$pWeekLabel}): {$pWeeklyAssigned} assigned, {$pWeeklyCatered} catered/completed, {$pWeeklyPending} remaining ({$pRate}% completion rate)\n"
+                . "- Active Assigned Consultations: {$activeListSummary}\n"
+                . "- Personal Admin-Set Duty Schedule (Next 14 Days): {$shiftsSummary}";
+
+            // Instant accurate responses for Physician/Dentist clinical prompts
+            if (preg_match('/\b(weekly|catered|summary|workload|completed)\b/i', $prompt) && ! $isSummaryOrLookup) {
+                return response()->json([
+                    'reply' => "**Weekly Catered Summary ({$pWeekLabel} — {$campusLabel})**\n"
+                        . "• **Assigned This Week:** {$pWeeklyAssigned} student(s)\n"
+                        . "• **Catered / Completed:** {$pWeeklyCatered} ({$pRate}% completion rate)\n"
+                        . "• **Pending in Queue:** {$pWeeklyPending} remaining\n\n"
+                        . ($pWeeklyAssigned === 0 ? "You have no assigned consultations recorded for this week yet." : "Open **Overview** for your full visual workload breakdown or **Assigned Consultations** to document SOAP notes."),
+                    'patient_links' => [
+                        ['id' => 'phys-ov', 'name' => 'Open Overview & Weekly Summary', 'url' => route('dashboard') . '?ai_focus=main-section'],
+                        ['id' => 'phys-cons', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(duty|schedule|schedules|shift|shifts)\b/i', $prompt)) {
+                $shiftLines = $pMyShifts->isEmpty()
+                    ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: {$s->start_time} – {$s->end_time} (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-sched', 'name' => 'View Full Duty Schedule on Overview', 'url' => route('dashboard') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+
+            if (preg_match('/\b(assigned|consultation|consultations|queue|today)\b/i', $prompt) && ! $isSummaryOrLookup) {
+                $queueLines = $pTodayList->isEmpty()
+                    ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+
+                return response()->json([
+                    'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
+                    'patient_links' => [
+                        ['id' => 'phys-q', 'name' => 'Open Assigned Consultations', 'url' => route('physician.consultations') . '?ai_focus=main-section'],
+                    ],
+                ]);
+            }
+        }
+
+        $system = <<<SYS
+You are HealthSyncAI's smart, conversational assistant at World Citi Colleges (WCC). Talk naturally like an intelligent human colleague—understand user intent, typos, context from previous messages, and specific requests accurately.
+
+ROLE & ACCESS BOUNDARIES:
+- Current User: {$user?->name} | Role: {$roleLabel} | Campus: {$campusLabel} | Date: {$today}
+- Super Admin ONLY handles account approvals, profile change requests (for nurses, staff, admins, providers), security logs, and raw database/system monitoring.
+- Clinic Admin ONLY handles Clinic Overview, Student Identities & Records (/patient-identities), Provider Schedules, and Staff Activity audit logs (read-only). If an Admin asks to approve profile changes or view raw database/system monitoring, explain naturally that Super Admin supervises that.
+- Clinic Staff / Nurse handles Front-Desk Check-Ins/Queue, Emergency Patient Time-In, Appointments assignment, Patient Clinic Records, and Medical Supplies.
+- Physician / Dentist ONLY handles Overview & Duty Schedule (/dashboard), Assigned Consultations & SOAP Notes (/physician/consultations), and Patient Health Records (/patients). Physicians and Dentists do NOT handle emergency patient time-in, front-desk check-in queue triage, appointment scheduling/assignment, medical supplies, or account approvals—if a Physician or Dentist asks about those, explain politely that Clinic Staff / Nurses or Campus Administrators handle that task.
+
+AVAILABLE DIRECTORY PAGES FOR THIS USER (JSON):
+{$allowedRoutesJson}
+
+MATCHING STUDENT SEARCH RESULTS (JSON):
+{$matchedPatientsJson}
+
+LIVE CAMPUS METRICS:
+- Total Registered Students / Patients: {$totalPatients}
+- Currently Timed-In Inside Clinic Today: {$activeInsideCount}
+- Total Check-Ins Today: {$todayQueueCount}
+- Scheduled Appointments Today: {$todayApptsCount}
+- Low-Stock Supplies: {$lowStockList}
+- Upcoming Provider Schedules: {$schedulesText}{$physMetricsText}{$studentSummaryText}
+
+{$conversationContext}
+
+OUTPUT FORMAT (STRICT JSON ONLY — NO MARKDOWN CODE FENCES):
+Return a single valid JSON object with two keys:
+1. "reply": A warm, natural, conversational response (2–3 sentences). Use **bold** for key numbers or page names. Never write raw [Label](/url) markdown links or bullet asterisks. Never list patient names unless Matching Student Search Results is non-empty.
+2. "links": An array of 0 to 4 objects {"label": "...", "url": "..."} picked ONLY from AVAILABLE DIRECTORY PAGES (or MATCHING STUDENT SEARCH RESULTS) that directly match what the user specifically asked for!
+   - If the user asks for a specific page/directory (e.g. "directory of students records" or "where are schedules"), include ONLY the 1 matching page object—do NOT include unrelated pages!
+   - If the user asks for ALL directories/pages (e.g. "give me all directories" or "show all pages"), include all available pages.
+   - If the user is just asking a factual question (e.g. "how many students we have"), return "links": [].
+SYS;
+        $rawAi = trim($gemini->ask($prompt, $system));
+        $cleanedJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', $rawAi);
+        $parsed = json_decode(trim((string) $cleanedJson), true);
+
+        $reply = is_array($parsed) && !empty($parsed['reply']) ? trim((string) $parsed['reply']) : '';
+        $aiLinks = is_array($parsed) && isset($parsed['links']) && is_array($parsed['links']) ? $parsed['links'] : [];
+
+        $validUrls = collect($allowedRoutes)->pluck('url')->merge(collect($matchedPatients)->pluck('url'))->all();
+        $patientLinks = [];
+        foreach ($aiLinks as $idx => $lnk) {
+            if (!is_array($lnk) || empty($lnk['label']) || empty($lnk['url'])) continue;
+            if (!in_array($lnk['url'], $validUrls, true)) continue;
+            $patientLinks[] = [
+                'id' => 'ai-dir-' . $idx . '-' . md5($lnk['url']),
+                'name' => (string) $lnk['label'],
+                'url' => (string) $lnk['url'],
+            ];
+        }
+
+        if ($reply === '') {
+            $reply = $rawAi !== '' && !str_starts_with($rawAi, '{')
+                ? $rawAi
+                : "Right now on **{$campusLabel}**, there are **{$totalPatients} registered students/patients** in records, **{$activeInsideCount} inside the clinic**, and **{$todayApptsCount} appointments** scheduled today. Let me know which section you'd like to open!";
+        }
+
+        return response()->json([
+            'reply' => $reply,
+            'patient_links' => $patientLinks,
+        ]);
+    })->name('workspace.ai-assistant');    Route::get('/workspace/visitor-log/export', function (\Illuminate\Http\Request $request) {
+        $dates = array_filter(explode(',', (string) $request->query('dates', '')));
+        $query = \App\Models\Checkin::query()->latest();
+        if (!empty($dates)) {
+            $query->where(function ($q) use ($dates) {
+                foreach ($dates as $d) {
+                    $q->orWhereDate('created_at', trim($d));
+                }
+            });
+        }
+        $rows = $query->limit(500)->get();
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['ID', 'Student/Patient', 'Reason', 'Status', 'Created At']);
+            foreach ($rows as $r) {
+                fputcsv($out, [$r->id, $r->full_name ?? $r->student_number ?? 'Visitor', $r->reason ?? $r->chief_complaint ?? '', $r->status ?? '', $r->created_at]);
+            }
+            fclose($out);
+        }, 'visitor-log.csv');
+    })->name('workspace.visitor-log.export');
+
+    Route::post('/workspace/visitor-log/time-in', function (\Illuminate\Http\Request $request) {
+        $raw = trim((string) $request->input('student_query', ''));
+        $purpose = trim((string) $request->input('purpose', 'Walk-In Consultation'));
+        if ($raw === '') {
+            return back()->with('error', 'Please enter a student name or ID.');
+        }
+
+        $schoolId = null;
+        $namePart = $raw;
+        if (preg_match('/\(([^)]+)\)\s*$/', $raw, $m)) {
+            $schoolId = trim($m[1]);
+            $namePart = trim(preg_replace('/\(([^)]+)\)\s*$/', '', $raw));
+        }
+
+        $patient = \App\Models\Patient::query()
+            ->when($schoolId, function ($q) use ($schoolId) {
+                $q->where('patient_number', $schoolId)
+                  ->orWhereHas('identity', fn ($iq) => $iq->where('school_id', $schoolId));
+            })
+            ->orWhereRaw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) LIKE ?", ['%' . $namePart . '%'])
+            ->orWhereRaw("TRIM(CONCAT_WS(' ', first_name, last_name)) LIKE ?", ['%' . $namePart . '%'])
+            ->first();
+
+        $parts = preg_split('/\s+/', $namePart, -1, PREG_SPLIT_NO_EMPTY);
+        $firstName = $patient?->first_name ?? ($parts[0] ?? $namePart);
+        $lastName = $patient?->last_name ?? (count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'Visitor');
+
+        $checkin = \App\Models\Checkin::create([
+            'patient_id' => $patient?->id,
+            'first_name' => $firstName,
+            'middle_name' => $patient?->middle_name,
+            'last_name' => $lastName,
+            'visit_type' => 'walk_in',
+            'symptom_concern' => [$purpose],
+            'status' => 'registered',
+            'check_in_date' => \App\Support\ClinicTime::today()->toDateString(),
+            'time_in_at' => now('Asia/Manila'),
+        ]);
+
+        return back()->with('status', 'Student visitor timed in.');
+    })->name('workspace.visitor-log.time-in');
+
+    Route::post('/workspace/visitor-log/{checkin}/time-out', function (\App\Models\Checkin $checkin) {
+        $checkin->recordTimeOut();
+        return back()->with('status', 'Patient timed out.');
+    })->name('workspace.visitor-log.time-out');
+    Route::get('/workspace/visitor-log/student-search', function (\Illuminate\Http\Request $request) {
+        $q = trim((string) $request->query('q', ''));
+        if ($q === '') return response()->json([]);
+        return response()->json(\App\Models\Patient::query()->with('identity')->where('patient_number', 'like', "%{$q}%")->orWhereHas('identity', fn ($iq) => $iq->where('school_id', 'like', "%{$q}%"))->orWhereRaw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) LIKE ?", ["%{$q}%"])->limit(8)->get()->map(function ($p) {
+            $card = is_array($p->health_examination_card) ? $p->health_examination_card : [];
+            return ['patient_id' => $p->id, 'student_id' => $p->identity?->school_id ?? $p->patient_number ?? '', 'full_name' => $p->full_name, 'first_name' => $p->first_name ?? '', 'middle_name' => $p->middle_name ?? '', 'last_name' => $p->last_name ?? '', 'date_of_birth' => $p->date_of_birth?->toDateString() ?? '', 'gender' => $p->gender ?? '', 'civil_status' => $card['civil_status'] ?? '', 'strand_course' => $card['strand_course'] ?? '', 'phone' => $p->phone ?? '', 'email' => $p->email ?? '', 'address' => $p->address ?? '', 'emergency_contact_name' => $p->emergency_contact_name ?? '', 'emergency_contact_relationship' => $p->emergency_contact_relationship ?? '', 'emergency_contact_number' => $p->emergency_contact_phone ?? ''];
+        }));
+    })->name('workspace.visitor-log.student-search');
+
+    Route::post('/workspace/visitor-log/{checkin}/emergency-update', function (\Illuminate\Http\Request $request, \App\Models\Checkin $checkin) {
+        $patient = $request->filled('patient_id') ? \App\Models\Patient::find((int) $request->input('patient_id')) : null;
+        $qrAllowed = true;
+        $concerns = array_values(array_filter(is_array($checkin->symptom_concern) ? $checkin->symptom_concern : ['Emergency Triage - Immediate Care'], fn ($c) => $c !== 'QR_STUDENT_FILL_OPEN'));
+        if ($qrAllowed) $concerns[] = 'QR_STUDENT_FILL_OPEN';
+        $checkin->update([
+            'patient_id' => $patient?->id ?? $checkin->patient_id,
+            'identity_number' => trim((string) $request->input('identity_number')) ?: ($patient?->patient_number ?? $checkin->identity_number),
+            'first_name' => trim((string) $request->input('first_name')) ?: $checkin->first_name,
+            'middle_name' => trim((string) $request->input('middle_name')) ?: null,
+            'last_name' => trim((string) $request->input('last_name')) ?: $checkin->last_name,
+            'date_of_birth' => $request->input('date_of_birth') ?: $checkin->date_of_birth,
+            'gender' => $request->input('gender') ?: $checkin->gender,
+            'phone' => trim((string) $request->input('phone')) ?: $checkin->phone,
+            'email' => trim((string) $request->input('email')) ?: $checkin->email,
+            'address' => trim((string) $request->input('address')) ?: $checkin->address,
+            'emergency_contact_name' => trim((string) $request->input('emergency_contact_name')) ?: $checkin->emergency_contact_name,
+            'emergency_contact_relationship' => trim((string) $request->input('emergency_contact_relationship')) ?: $checkin->emergency_contact_relationship,
+            'emergency_contact_number' => trim((string) $request->input('emergency_contact_number')) ?: $checkin->emergency_contact_number,
+            'visit_type' => 'emergency',
+            'symptom_concern' => $concerns,
+        ]);
+        if ($patient) {
+            $card = is_array($patient->health_examination_card) ? $patient->health_examination_card : [];
+            if ($request->filled('civil_status')) $card['civil_status'] = $request->input('civil_status');
+            if ($request->filled('strand_course')) $card['strand_course'] = trim((string) $request->input('strand_course'));
+            $card['_qr_student_fill_allowed'] = $qrAllowed;
+            $patient->update([
+                'first_name' => trim((string) $request->input('first_name')) ?: $patient->first_name,
+                'middle_name' => trim((string) $request->input('middle_name')) ?: $patient->middle_name,
+                'last_name' => trim((string) $request->input('last_name')) ?: $patient->last_name,
+                'date_of_birth' => $request->input('date_of_birth') ?: $patient->date_of_birth,
+                'gender' => $request->input('gender') ?: $patient->gender,
+                'phone' => trim((string) $request->input('phone')) ?: $patient->phone,
+                'email' => trim((string) $request->input('email')) ?: $patient->email,
+                'address' => trim((string) $request->input('address')) ?: $patient->address,
+                'emergency_contact_name' => trim((string) $request->input('emergency_contact_name')) ?: $patient->emergency_contact_name,
+                'emergency_contact_relationship' => trim((string) $request->input('emergency_contact_relationship')) ?: $patient->emergency_contact_relationship,
+                'emergency_contact_phone' => trim((string) $request->input('emergency_contact_number')) ?: $patient->emergency_contact_phone,
+                'health_examination_card' => $card,
+            ]);
+        }
+        return back()->with('status', $qrAllowed ? 'Emergency walk-in updated & opened for Student QR Fill-Out.' : 'Emergency walk-in updated.');
+    })->name('workspace.visitor-log.emergency-update');
+
+    Route::post('/dashboard/queue/call-next', function () {
+        $next = \App\Models\Checkin::query()->whereIn('status', ['waiting', 'pending', 'queued'])->oldest()->first();
+        if ($next) {
+            $next->update(['status' => 'called']);
+        }
+        return back()->with('status', $next ? 'Called next patient in queue.' : 'No waiting patients in queue.');
+    })->name('dashboard.queue.call-next');
+
+    Route::post('/dashboard/queue/{checkin}/time-in', function (\App\Models\Checkin $checkin) {
+        $updates = ['status' => 'in_consultation'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('checkins', 'checked_in_at')) {
+            $updates['checked_in_at'] = now();
+        }
+        $checkin->update($updates);
+        return back()->with('status', 'Patient timed in.');
+    })->name('dashboard.queue.time-in');
 
 });

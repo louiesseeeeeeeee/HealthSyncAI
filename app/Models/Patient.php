@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,13 +14,18 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
 {
-    /** @use HasFactory<PatientFactory> */
+    
+    use BelongsToCampus;
+/** @use HasFactory<PatientFactory> */
     use HasFactory;
 
     use SoftDeletes;
 
-    protected $fillable = [
+        protected $fillable = [
         'patient_number',
+        'campus',
+        'status',
+        // Student Header Info on WCC Card
         'first_name',
         'middle_name',
         'last_name',
@@ -26,25 +33,18 @@ class Patient extends Model
         'gender',
         'phone',
         'email',
-        'provider',
-        'status',
+        'address',
+        // Emergency Contact on WCC Card ("IN CASE OF EMERGENCY, PLS. NOTIFY")
+        'emergency_contact_name',
+        'emergency_contact_relationship',
+        'emergency_contact_phone',
+        // Core Health Summary & Full WCC Form Checklists (Family, Personal, Social, Lab, Immunization)
         'blood_type',
         'allergies',
         'medical_history',
         'family_history',
-        'emergency_contact_name',
-        'emergency_contact_relationship',
-        'emergency_contact_phone',
-        'address',
-        'remarks',
-        'height_cm',
-        'weight_kg',
-        'bmi',
-        'blood_pressure',
-        'temperature_c',
-        'pulse_rate',
-        'respiratory_rate',
-        'oxygen_saturation',
+        'health_examination_card',
+        // System Soft-Delete Audit Fields
         'deletion_reason',
         'deleted_by_user_id',
     ];
@@ -53,11 +53,7 @@ class Patient extends Model
     {
         return [
             'date_of_birth' => 'date',
-            'height_cm' => 'decimal:2',
-            'weight_kg' => 'decimal:2',
-            'bmi' => 'decimal:2',
-            'temperature_c' => 'decimal:1',
-            'oxygen_saturation' => 'decimal:2',
+            'health_examination_card' => 'array',
         ];
     }
 

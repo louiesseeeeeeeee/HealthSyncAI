@@ -216,13 +216,14 @@ class StudentIdentityImportParser
     private function mapHeaders(array $headers): array
     {
         $aliases = [
-            'school_id' => ['school_id', 'schoolid', 'student_id', 'student_number', 'student_no'],
-            'first_name' => ['first_name', 'firstname', 'given_name'],
-            'middle_name' => ['middle_name', 'middlename', 'middle_initial'],
-            'last_name' => ['last_name', 'lastname', 'surname', 'family_name'],
-            'date_of_birth' => ['date_of_birth', 'dateofbirth', 'dob', 'birth_date'],
-            'program' => ['program', 'course', 'program_course'],
-            'year_level' => ['year_level', 'yearlevel', 'year', 'level'],
+            'school_id' => ['student_id', 'studentid', 'student_number', 'student_no', 'school_id', 'schoolid', 'id_number', 'id'],
+            'full_name' => ['student_name', 'studentname', 'full_name', 'fullname', 'name'],
+            'first_name' => ['first_name', 'firstname', 'given_name', 'fname'],
+            'middle_name' => ['middle_name', 'middlename', 'middle_initial', 'mname', 'mi'],
+            'last_name' => ['last_name', 'lastname', 'surname', 'family_name', 'lname'],
+            'date_of_birth' => ['date_of_birth', 'dateofbirth', 'dob', 'birth_date', 'birthdate', 'birthday'],
+            'program' => ['college_program', 'program', 'course', 'program_course', 'degree_program'],
+            'year_level' => ['year_level', 'yearlevel', 'year', 'level', 'yr_level'],
         ];
         $columns = [];
 
@@ -239,11 +240,12 @@ class StudentIdentityImportParser
             }
         }
 
-        if (! in_array('school_id', $columns, true)
-            || ! in_array('first_name', $columns, true)
-            || ! in_array('last_name', $columns, true)
-            || ! in_array('year_level', $columns, true)) {
-            throw new InvalidArgumentException('Required headers are School ID, First Name, Last Name, and Year Level.');
+        $hasId = in_array('school_id', $columns, true);
+        $hasSplitName = in_array('first_name', $columns, true) && in_array('last_name', $columns, true);
+        $hasFullName = in_array('full_name', $columns, true);
+
+        if (! $hasId || (! $hasSplitName && ! $hasFullName)) {
+            throw new InvalidArgumentException('Required headers are Student ID and either Student Name or First Name & Last Name.');
         }
 
         return $columns;
@@ -276,6 +278,8 @@ class StudentIdentityImportParser
             'year_level' => '',
         ];
 
+        $rawFullName = '';
+
         foreach ($columns as $index => $field) {
             $value = trim((string) ($values[$index] ?? ''));
 
@@ -287,7 +291,25 @@ class StudentIdentityImportParser
                 $value = $this->excelDate($value);
             }
 
+            if ($field === 'full_name') {
+                $rawFullName = $value;
+                continue;
+            }
+
             $row[$field] = $value;
+        }
+
+        if ($rawFullName !== '' && ($row['first_name'] === '' || $row['last_name'] === '')) {
+            $parsed = $this->splitFullName($rawFullName);
+            if ($row['last_name'] === '') {
+                $row['last_name'] = $parsed['last_name'];
+            }
+            if ($row['first_name'] === '') {
+                $row['first_name'] = $parsed['first_name'];
+            }
+            if ($row['middle_name'] === '') {
+                $row['middle_name'] = $parsed['middle_name'];
+            }
         }
 
         return $row;
@@ -443,5 +465,46 @@ class StudentIdentityImportParser
         }
 
         return $strings;
+    }
+
+    /**
+     * @return array{first_name: string, middle_name: string, last_name: string}
+     */
+    private function splitFullName(string $fullName): array
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', $fullName) ?? $fullName);
+
+        if (str_contains($clean, ',')) {
+            $parts = array_values(array_filter(array_map('trim', explode(',', $clean)), static fn ($p) => $p !== ''));
+            $lastName = $parts[0] ?? '';
+
+            if (count($parts) >= 3) {
+                return [
+                    'last_name' => $lastName,
+                    'first_name' => $parts[1],
+                    'middle_name' => implode(' ', array_slice($parts, 2)),
+                ];
+            }
+
+            // Keep all given names after the comma together as First Name (e.g. "Juan Miguel")
+            return [
+                'last_name' => $lastName,
+                'first_name' => $parts[1] ?? '',
+                'middle_name' => '',
+            ];
+        }
+
+        $tokens = array_values(array_filter(explode(' ', $clean), static fn ($t) => $t !== ''));
+        if (count($tokens) === 1) {
+            return ['first_name' => $tokens[0], 'middle_name' => '', 'last_name' => ''];
+        }
+
+        $lastName = array_pop($tokens);
+
+        return [
+            'first_name' => implode(' ', $tokens),
+            'middle_name' => '',
+            'last_name' => $lastName ?? '',
+        ];
     }
 }

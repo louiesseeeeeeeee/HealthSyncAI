@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnforceAuthenticatedInactivity;
 use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\TrackUserActivity;
 use App\Listeners\SendCriticalSystemErrorAlerts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             EnforceAuthenticatedInactivity::class,
+            TrackUserActivity::class,
         ]);
 
         $middleware->alias([

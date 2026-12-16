@@ -458,4 +458,14 @@ class AdminUsers extends Component
     {
         return auth()->user();
     }
+
+    public function deleteAccount(int $userId): void
+    {
+        if ($userId === auth()->id()) {
+            return;
+        }
+
+        \App\Models\User::whereKey($userId)->delete();
+        session()->flash('status', 'Account deleted.');
+    }
 }

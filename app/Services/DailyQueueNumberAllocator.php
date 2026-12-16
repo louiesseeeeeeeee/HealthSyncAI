@@ -9,28 +9,35 @@ use RuntimeException;
 
 class DailyQueueNumberAllocator
 {
-    public function nextNumber(string $clinicDate): int
+    public function nextNumber(string $clinicDate, string $campus = 'qc'): int
     {
         if (DB::connection()->getDriverName() === 'sqlite') {
             DB::statement('PRAGMA busy_timeout = 5000');
         }
 
+        $normalizedCampus = strtolower(trim($campus)) ?: 'qc';
+
         if (DB::transactionLevel() === 0) {
-            return DB::transaction(fn (): int => $this->incrementWithinTransaction($clinicDate), 5);
+            return DB::transaction(
+                fn (): int => $this->incrementWithinTransaction($clinicDate, $normalizedCampus),
+                5,
+            );
         }
 
-        return $this->incrementWithinTransaction($clinicDate);
+        return $this->incrementWithinTransaction($clinicDate, $normalizedCampus);
     }
 
-    private function incrementWithinTransaction(string $clinicDate): int
+    private function incrementWithinTransaction(string $clinicDate, string $campus): int
     {
         DB::table('daily_queue_counters')->insertOrIgnore([
             'clinic_date' => $clinicDate,
+            'campus' => $campus,
             'last_number' => 0,
         ]);
 
         $counter = DB::table('daily_queue_counters')
             ->where('clinic_date', $clinicDate)
+            ->where('campus', $campus)
             ->lockForUpdate()
             ->first();
 
@@ -39,7 +46,7 @@ class DailyQueueNumberAllocator
         }
 
         $highestExistingNumber = ClinicTime::whereBusinessDate(
-            CheckIn::query(),
+            CheckIn::query()->where('campus', $campus),
             'check_in_date',
             $clinicDate,
         )
@@ -49,6 +56,7 @@ class DailyQueueNumberAllocator
 
         DB::table('daily_queue_counters')
             ->where('clinic_date', $clinicDate)
+            ->where('campus', $campus)
             ->update(['last_number' => $nextNumber]);
 
         return $nextNumber;

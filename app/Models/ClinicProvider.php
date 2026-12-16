@@ -2,13 +2,20 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ClinicProvider extends Model
 {
-    protected $fillable = [
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'user';
+protected $fillable = [
+        'is_present_in_clinic',
         'name',
         'provider_type',
         'is_active',

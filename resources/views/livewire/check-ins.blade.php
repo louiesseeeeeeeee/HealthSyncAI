@@ -11,49 +11,61 @@
                 <button type="button" disabled class="primary-button opacity-60">No patient waiting</button>
             @endif
         </div>
-        @if (session()->has('status')) <p class="clinical-notice" role="status">{{ session('status') }}</p> @endif
+        @if (session()->has('status')) <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div> @endif
         <p class="clinical-notice" role="note">Queue waiting times are estimates for workflow planning only, not medical judgments. Review patients who may need urgent care using your clinical procedures.</p>
-        <section class="directory-panel mb-4">
-            <div class="panel-heading">
-                <div><strong>Share the patient check-in form</strong><small>Patients can submit their information without signing in. Requests appear here for staff review.</small></div>
-            </div>
-            <div class="clinical-form flex flex-wrap items-center gap-5">
-                <img src="{{ route('patient-check-in.qr') }}" width="128" height="128" alt="QR code for the public patient check-in form">
-                <div class="min-w-0">
-                    <p class="mb-2 text-sm font-semibold">Scan the QR code or share this link:</p>
-                    <a class="break-all text-sm font-medium text-blue-700 underline" href="{{ route('patient-check-in') }}">{{ route('patient-check-in') }}</a>
-                    <p class="mt-2 text-xs text-slate-500">Returning patients can include their patient number. Staff verify submissions before queue registration.</p>
+        <section class="directory-panel mb-4" style="padding: 1.35rem 1.5rem;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; flex: 1; min-width: 280px;">
+                    <div style="padding: 0.65rem; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 0.85rem; flex-shrink: 0;">
+                        <img src="{{ route('patient-check-in.qr') }}" width="116" height="116" alt="QR code for the public patient check-in form" style="display: block;">
+                    </div>
+                    <div style="min-width: 220px; flex: 1;">
+                        <span style="display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.18rem 0.6rem; border-radius: 9999px; background-color: #eaf0f8; color: #1c3559;">Online Patient Check-In QR</span>
+                        <h3 style="margin: 0.4rem 0 0.25rem 0; font-size: 1.05rem; font-weight: 700; color: #172b4d;">Share or Print the Patient Check-In Poster</h3>
+                        <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.45;">Patients can scan this QR code or open <a class="font-semibold text-blue-700 underline" href="{{ route('patient-check-in') }}" target="_blank">{{ route('patient-check-in') }}</a> without signing in.</p>
+                        <p style="margin: 0.3rem 0 0 0; font-size: 0.74rem; color: #64748b;">No separate document needed — click <strong style="color: #172b4d;">Print QR Poster</strong> for a ready-to-post clinic standee sheet.</p>
+                    </div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;">
+                    <button type="button" onclick="document.body.classList.add('printing-qr-poster'); window.print(); setTimeout(function(){ document.body.classList.remove('printing-qr-poster'); }, 500);" class="primary-button" style="padding: 0.6rem 1.15rem; font-size: 0.8rem;">🖨 Print QR Poster</button>
                 </div>
             </div>
         </section>
-        <div class="appointment-stats">
-            <div class="appointment-stat"><span class="stat-icon pending-icon">↪</span><div><small>Waiting for review</small><strong>{{ $pendingCount }}</strong></div></div>
-            <div class="appointment-stat"><span class="stat-icon calendar-icon">▣</span><div><small>Registered today</small><strong>{{ $todayQueueCount }}</strong></div></div>
-        </div>
-        <div class="filter-bar">
-            <label>Show <select wire:model.live="statusFilter" class="filter-select">
-                <option value="pending">Needs review</option><option value="scheduled">Scheduled appointments</option><option value="queue">Today's queue</option><option value="rejected">Rejected requests</option><option value="cancelled">Cancelled appointments</option>
-            </select></label>
-        </div>
-        @if (in_array($statusFilter, ['pending', 'rejected'], true))
-            <div class="mb-4 flex flex-wrap items-center gap-3" aria-label="Bulk check-in actions">
-                <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
-                <button type="button" wire:click="clearSelectedCheckIns" class="small-outline-button">Clear selection</button>
-                <button
-                    type="button"
-                    wire:click="deleteSelectedCheckIns"
-                    wire:confirm="Permanently delete the selected check-in requests? This cannot be undone."
-                    @disabled(count($selectedCheckInIds) === 0)
-                    class="small-outline-button destructive-action disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    Delete selected ({{ count($selectedCheckInIds) }})
-                </button>
-                <span class="text-sm text-slate-500">Only pending and rejected submissions can be deleted.</span>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 0.9rem; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.9rem;">
+                <span class="stat-icon pending-icon"></span>
+                <div><p style="margin: 0; font-size: 0.75rem; font-weight: 600; color: #64748b;">Waiting for review</p><strong style="font-size: 1.5rem; color: #172b4d;">{{ $pendingCount }}</strong></div>
             </div>
-            @error('selectedCheckInIds')
-                <p class="clinical-notice" role="alert">{{ $message }}</p>
-            @enderror
-        @endif
+            <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 0.9rem; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.9rem;">
+                <span class="stat-icon calendar-icon"></span>
+                <div><p style="margin: 0; font-size: 0.75rem; font-weight: 600; color: #64748b;">Registered today</p><strong style="font-size: 1.5rem; color: #172b4d;">{{ $todayQueueCount }}</strong></div>
+            </div>
+        </div>
+
+        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 0.9rem; padding: 0.95rem 1.25rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;">
+            <div style="display: flex; align-items: center; gap: 0.65rem;">
+                <label for="checkin-status-filter" style="font-size: 0.78rem; font-weight: 700; color: #1c3559;">Show:</label>
+                <select id="checkin-status-filter" wire:model.live="statusFilter" class="filter-select" style="min-width: 220px; background: #f8fafc;">
+                    <option value="pending">Needs review</option>
+                    <option value="scheduled">Scheduled appointments</option>
+                    <option value="queue">Today's queue</option>
+                    <option value="rejected">Rejected requests</option>
+                    <option value="cancelled">Cancelled appointments</option>
+                </select>
+            </div>
+            @if (in_array($statusFilter, ['pending', 'rejected'], true))
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;" aria-label="Bulk check-in actions">
+                    <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
+                    <button type="button" wire:click="clearSelectedCheckIns" class="small-outline-button">Clear selection</button>
+                    <button x-on:click.prevent="$dispatch('open-action-confirm', { title: 'Confirm Deletion', message: `Permanently delete the selected check-in requests? This cannot be undone.`, type: 'danger', run: () => $wire.deleteSelectedCheckIns() })" type="button" @disabled(count($selectedCheckInIds) === 0) class="small-outline-button destructive-action disabled:cursor-not-allowed disabled:opacity-50">Delete selected ({{ count($selectedCheckInIds) }})</button>
+                </div>
+            @endif
+        </div>
+        @error('selectedCheckInIds')
+            <p class="clinical-notice" role="alert">{{ $message }}</p>
+        @enderror
+
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>{{ match ($statusFilter) { 'queue' => 'Live queue', 'scheduled' => 'Scheduled appointments', 'cancelled' => 'Cancelled appointments', default => 'Check-in submissions' } }}</strong><small>{{ $statusFilter === 'scheduled' ? 'Appointments stay scheduled until the patient arrives. Register arrival only after the patient checks in at the clinic.' : ($statusFilter === 'cancelled' ? 'Cancelled appointments remain visible for staff reference.' : 'Review submitted information against the patient’s record before registering in queue.') }}</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
             <div class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
@@ -61,7 +73,7 @@
                     <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                         @forelse ($checkIns as $checkIn)
-                            <tr wire:key="check-in-{{ $checkIn->id }}">
+                            <tr id="check-in-{{ $checkIn->id }}" wire:key="check-in-{{ $checkIn->id }}">
                                 <td data-label="Select">
                                     @if (in_array($checkIn->status, ['pending', 'rejected'], true))
                                         <input
@@ -104,13 +116,17 @@
                                     @endif
                                 </td>
                                 <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
-                                <td data-label="Visit reason">
-                                    {{ $checkIn->reason_for_visit ?: 'Not provided' }}
+                                <td data-label="Visit reason" style="min-width: 290px; max-width: 380px; white-space: normal; word-break: normal; overflow-wrap: break-word; vertical-align: top;">
+                                    @if ($checkIn->reason_for_visit)
+                                        <p class="mb-1.5 text-xs leading-5 text-slate-800">{{ $checkIn->reason_for_visit }}</p>
+                                    @elseif (! $checkIn->symptom_summary && ! $checkIn->symptom_concern)
+                                        <span class="text-xs text-slate-400">Not provided</span>
+                                    @endif
                                     @if ($checkIn->symptom_summary)
-                                        <p class="mt-2 whitespace-pre-line rounded-lg bg-blue-50 p-2 text-xs leading-5 text-slate-700">
-                                            <strong>Structured concern (not AI)</strong><br>
+                                        <div style="background-color: #eaf0f8; border: 1px solid #cbd5e1; border-radius: 0.65rem; padding: 0.7rem 0.85rem; margin-top: 0.25rem;" class="whitespace-pre-line text-xs leading-5 text-slate-800">
+                                            <strong>✦ HealthSyncAI Intake Summary</strong><br>
                                             {{ $checkIn->symptom_summary }}
-                                        </p>
+                                        </div>
                                     @endif
                                     @if ($checkIn->symptom_concern)
                                         <div class="mt-2 rounded-lg bg-blue-50 p-2 text-xs leading-5 text-slate-700">
@@ -224,7 +240,89 @@
             @error('appointmentArrival')
                 <p class="clinical-notice" role="alert">{{ $message }}</p>
             @enderror
-            <div class="pagination-wrap">{{ $checkIns->links() }}</div>
+            @include('livewire.partials.clean-pagination', ['paginator' => $checkIns, 'label' => 'check-ins'])
         </section>
     </main>
+    <style>
+        #wcc-qr-print-sheet { display: none; }
+        @media print {
+            @page { margin: 0; size: portrait; }
+            html, body { height: 100% !important; overflow: hidden !important; margin: 0 !important; padding: 0 !important; }
+            body.printing-qr-poster * { visibility: hidden !important; }
+            body.printing-qr-poster #wcc-qr-print-sheet,
+            body.printing-qr-poster #wcc-qr-print-sheet * { visibility: visible !important; }
+            body.printing-qr-poster #wcc-qr-print-sheet {
+                display: flex !important;
+                justify-content: center !important;
+                align-items: stretch !important;
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                background: #ffffff !important;
+                padding: 0.4in !important;
+                box-sizing: border-box !important;
+                z-index: 99999 !important;
+            }
+        }
+    </style>
+
+    <div id="wcc-qr-print-sheet" aria-hidden="true">
+        <div style="width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: space-between; background: #ffffff; border: 3px solid #1c3559; border-radius: 20px; overflow: hidden; font-family: Inter, system-ui, -apple-system, sans-serif; color: #172b4d; box-sizing: border-box;">
+            <div style="background: #1c3559; color: #ffffff; padding: 28px 32px; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                <p style="margin: 0; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #bfdbfe; font-weight: 700;">World Citi Colleges — Quezon City Campus</p>
+                <h1 style="margin: 8px 0 6px 0; font-size: 32px; font-weight: 800; color: #ffffff;">Dental &amp; Medical Clinic</h1>
+                <p style="margin: 0; font-size: 16px; color: #dbeafe;">Online Patient Check-In &amp; Consultation Portal</p>
+            </div>
+
+            <div style="padding: 24px 36px; text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                <div style="display: inline-block; padding: 20px; border: 2.5px solid #cbd5e1; border-radius: 24px; background: #ffffff; margin-bottom: 16px;">
+                    <img src="{{ route('patient-check-in.qr') }}" width="330" height="330" alt="Patient Check-In QR" style="display: block; width: 330px; height: 330px;">
+                </div>
+                <div style="margin-bottom: 24px;">
+                    <span style="display: inline-block; background: #eaf0f8; color: #1c3559; font-weight: 700; font-size: 15px; padding: 9px 22px; border-radius: 9999px; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                        {{ route('patient-check-in') }}
+                    </span>
+                </div>
+                <div style="width: 100%; text-align: left; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 16px; padding: 20px 26px; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                    <h2 style="margin: 0 0 14px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: #1c3559;">How to Check In Online</h2>
+                    <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; font-size: 15px; line-height: 1.45;">
+                        <span style="background: #1c3559; color: #ffffff; font-weight: 700; width: 26px; height: 26px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;">1</span>
+                        <div><strong>Scan the QR Code</strong> using your phone camera to open the WCC Clinic Check-In page.</div>
+                    </div>
+                    <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; font-size: 15px; line-height: 1.45;">
+                        <span style="background: #1c3559; color: #ffffff; font-weight: 700; width: 26px; height: 26px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;">2</span>
+                        <div><strong>Fill Out Your Visit Details</strong> with your Student ID, name, and reason for visit.</div>
+                    </div>
+                    <div style="display: flex; gap: 14px; align-items: flex-start; font-size: 15px; line-height: 1.45;">
+                        <span style="background: #1c3559; color: #ffffff; font-weight: 700; width: 26px; height: 26px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact;">3</span>
+                        <div><strong>Proceed to the Clinic Counter</strong> for verification and your queue number.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="background: #eaf0f8; padding: 14px 24px; text-align: center; font-size: 13px; color: #475569; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
+                For urgent medical concerns, please speak directly to clinic staff at the counter immediately.
+            </div>
+        </div>
+    </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const targetId = params.get('highlightCheckIn') || params.get('checkIn');
+    if (targetId) {
+        const row = document.getElementById('check-in-' + targetId);
+        if (row) {
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            row.style.transition = 'background-color 0.4s ease, box-shadow 0.4s ease';
+            row.style.backgroundColor = '#dbeafe';
+            row.style.boxShadow = 'inset 4px 0 0 #0284c7';
+            setTimeout(() => {
+                row.style.backgroundColor = '';
+                row.style.boxShadow = '';
+            }, 4500);
+        }
+    }
+});
+</script>

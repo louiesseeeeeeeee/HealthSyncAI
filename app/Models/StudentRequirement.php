@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use Database\Factories\StudentRequirementFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +12,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StudentRequirement extends Model
 {
-    /** @use HasFactory<StudentRequirementFactory> */
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'patientIdentity';
+/** @use HasFactory<StudentRequirementFactory> */
     use HasFactory;
 
     protected $fillable = [

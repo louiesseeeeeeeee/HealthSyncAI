@@ -108,18 +108,32 @@ class WorkflowAssistant extends Component
                 return;
             }
 
-            // Call Gemini AI for general clinic, triage, or workflow questions
+            // Call Gemini AI with full workspace role-scope boundaries and natural conversational tone
             $roleName = match (true) {
                 auth()->user()->isSuperAdmin() => 'Super Admin',
                 auth()->user()->isAdmin() => 'Clinic Admin',
                 auth()->user()->isPhysician() => 'Physician or Dentist',
-                default => 'Clinic Staff',
+                auth()->user()->isClinicStaff() => 'Clinic Staff / Nurse',
+                default => 'Student / Patient',
             };
 
-            $systemInstruction = "You are HealthSyncAI, an internal clinic workflow and smart appointment assistant. "
-                . "The current user's role is {$roleName}. "
-                . "Help them with clinic workflows, appointment preparation, triage guidance, or system usage. "
-                . "Keep answers concise (2 to 4 sentences) and professional.";
+            $recentTurns = collect($this->conversation ?? [])
+                ->slice(-6)
+                ->map(fn ($item) => "User: " . ($item['question'] ?? '') . "\nAssistant: " . ($item['answer'] ?? ''))
+                ->implode("\n");
+
+            $systemInstruction = "You are HealthSyncAI, a warm, natural, conversational clinic assistant at World Citi Colleges (WCC). "
+                . "Talk like a helpful, knowledgeable human colleague—never like a stiff pre-scripted bot. "
+                . "The current user's role is {$roleName}.\n\n"
+                . "STRICT WORKSPACE SCOPE LIMITS:\n"
+                . "- Super Admin: Only handles system account approvals, staff/admin/provider profile change requests, security logs, and database/system monitoring (not clinical care).\n"
+                . "- Clinic Admin: Only handles Clinic Overview & analytics, Student Identities/imported rosters, Provider Schedules, and Staff Activity audit logs (cannot approve accounts/profile changes, inspect raw database/system monitoring, or manage clinical records/prescriptions).\n"
+                . "- Clinic Staff / Nurse: Handles Check-Ins/Queue, Appointments, Student/Patient Clinic Records, triage, and Medical Supplies (cannot approve accounts/profile changes, inspect raw database/security logs, or issue physician prescriptions).\n"
+                . "- Physician / Dentist: Handles Consultations, Prescriptions, Laboratory orders, and duty schedules (cannot manage accounts, staff profile changes, inventory, or database monitoring).\n"
+                . "- Student / Patient: Only handles their own appointments, visit status, and personal profile.\n\n"
+                . "If the user asks for something outside {$roleName}'s scope, politely and naturally explain who handles it and guide them to what they can access. "
+                . "Keep replies natural, friendly, and concise (2 to 4 sentences).\n\n"
+                . ($recentTurns !== '' ? "Recent conversation:\n{$recentTurns}" : '');
 
             $this->answer = app(GeminiService::class)->ask($question, $systemInstruction);
             $this->destinationRoute = null;

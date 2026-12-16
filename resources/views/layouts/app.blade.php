@@ -52,5 +52,65 @@
         @endauth
 
         @livewireScripts
-    </body>
+
+                      @auth
+            @if (auth()->user()->hasWorkspaceAccess() && (auth()->user()->isClinicStaff() || auth()->user()->isAdmin()))
+                <script>
+                    (function () {
+                        let lastClickKey = '';
+                        let lastClickTime = 0;
+
+                        document.addEventListener('click', function (e) {
+                            const target = e.target.closest('button, a, [role="button"], [role="tab"], [wire\\:click], [\\@click], [x-on\\:click]');
+                            if (!target || target.hasAttribute('data-no-track')) return;
+
+                            const isSidebar = target.closest('aside, nav, .sidebar, [class*="sidebar"], [class*="navigation"]') !== null;
+                            const actionType = isSidebar ? 'sidebar' : 'button';
+
+                            let label = target.getAttribute('data-track-label')
+                                || target.getAttribute('aria-label')
+                                || target.getAttribute('title')
+                                || target.innerText.trim().replace(/\s+/g, ' ');
+
+                            if (!label) {
+                                label = target.tagName === 'A' ? (target.getAttribute('href') || 'Link') : 'Icon Button';
+                            }
+
+                            if (label.length > 80) {
+                                label = label.substring(0, 77) + '...';
+                            }
+
+                            // Prevent accidental double-firing on the exact same element within 300ms
+                            const now = Date.now();
+                            const clickKey = actionType + ':' + label + ':' + window.location.pathname;
+                            if (clickKey === lastClickKey && (now - lastClickTime) < 300) return;
+                            lastClickKey = clickKey;
+                            lastClickTime = now;
+
+                            const formData = new FormData();
+                            formData.append('_token', document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}');
+                            formData.append('action_type', actionType);
+                            formData.append('element_label', label);
+                            formData.append('page_url', window.location.pathname);
+
+                            if (navigator.sendBeacon) {
+                                navigator.sendBeacon("{{ route('workspace.track-click') }}", formData);
+                            } else {
+                                fetch("{{ route('workspace.track-click') }}", {
+                                    method: 'POST',
+                                    body: formData,
+                                    keepalive: true
+                                }).catch(() => {});
+                            }
+                        }, true);
+                    })();
+                </script>
+            @endif
+        @endauth
+
+    @include('partials.click-tracker')
+    @include('partials.workspace-ai-assistant')
+    <x-wcc-confirm-modal />
+</body>
+
 </html>

@@ -109,15 +109,21 @@ class CheckIns extends Component
         session()->flash('status', "{$deletedCount} selected check-in request(s) deleted.");
     }
 
-    public function callNextPatient(SecurityEventRecorder $events): void
+        public function callNextPatient(SecurityEventRecorder $events): void
     {
-        $checkIn = DB::transaction(function () use ($events): PatientCheckIn {
+        $campus = strtolower(auth()->user()->campus ?: 'qc');
+
+        $checkIn = DB::transaction(function () use ($events, $campus): PatientCheckIn {
             $checkIn = ClinicTime::whereBusinessDate(
-                PatientCheckIn::query()->where('status', 'registered')->lockForUpdate(),
+                PatientCheckIn::query()
+                    ->where('campus', $campus)
+                    ->where('status', 'registered')
+                    ->lockForUpdate(),
                 'check_in_date',
             )
                 ->orderBy('queue_number')
                 ->firstOrFail();
+
 
             $checkIn->forceFill([
                 'status' => 'in_consultation',
@@ -203,11 +209,13 @@ class CheckIns extends Component
         $this->reviewAndRegister($checkInId, $events, $patientNumbers, true);
     }
 
-    public function registerAppointmentArrival(int $checkInId, SecurityEventRecorder $events): void
-    {
+        public function registerAppointmentArrival(
+        int $checkInId,
+        SecurityEventRecorder $events,
+        DailyPatientNumberAllocator $patientNumbers,
+    ): void {
         $queueDate = ClinicTime::today()->toDateString();
-        $checkIn = DB::transaction(function () use ($checkInId, $queueDate, $events): PatientCheckIn {
-            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
+        $checkIn = DB::transaction(function () use ($checkInId, $queueDate, $events, $patientNumbers): PatientCheckIn {
             $checkIn = PatientCheckIn::query()
                 ->where('status', 'scheduled')
                 ->lockForUpdate()
@@ -221,11 +229,25 @@ class CheckIns extends Component
                 ]);
             }
 
+            $campus = strtolower($checkIn->campus ?: (auth()->user()->campus ?: 'qc'));
+            $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate, $campus);
+            $visitPatientNumber = $patientNumbers->formatForVisit($campus, $queueDate, $queueNumber);
+
+            if ($checkIn->patient_id !== null) {
+                Patient::query()
+                    ->whereKey($checkIn->patient_id)
+                    ->update([
+                        'patient_number' => $visitPatientNumber,
+                        'campus' => $campus,
+                    ]);
+            }
+
             $registeredAt = now();
             $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
 
             $checkIn->forceFill([
                 'status' => 'registered',
+                'campus' => $campus,
                 'check_in_date' => $queueDate,
                 'queue_number' => $queueNumber,
                 'reviewed_by_user_id' => auth()->id(),
@@ -239,14 +261,15 @@ class CheckIns extends Component
                 SecurityEvent::QUEUE_ENTRY_REGISTERED,
                 actor: auth()->user(),
                 subject: (string) ($checkIn->patient_id ?? $checkIn->id),
-                metadata: ['source' => 'appointment_arrival'],
+                metadata: ['source' => 'appointment_arrival', 'visit_number' => $visitPatientNumber],
             );
 
             return $checkIn;
         }, 5);
 
-        session()->flash('status', "Patient arrival registered in today's queue as #".str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).'.');
+        session()->flash('status', "Patient arrival registered in today's queue as #".str_pad((string) $checkIn->queue_number, 4, '0', STR_PAD_LEFT).'.');
     }
+
 
     private function reviewAndRegister(
         int $checkInId,
@@ -262,12 +285,7 @@ class CheckIns extends Component
 
         $matchedPatient = $this->findMatchingPatient($checkIn);
 
-        if ($createNewPatient && $matchedPatient !== null) {
-            $checkIn->forceFill(['possible_match_patient_id' => $matchedPatient->id])->save();
-            session()->flash('status', "An existing patient record matches this request ({$matchedPatient->patient_number}). Match and register it to keep one patient record.");
-
-            return;
-        }
+        
 
         if (! $createNewPatient && $checkIn->existing_patient_number !== null && $matchedPatient === null) {
             session()->flash('status', 'No patient record matches the number submitted. Verify the number or create a new patient record before registering this request.');
@@ -288,21 +306,23 @@ class CheckIns extends Component
             return;
         }
 
-        try {
+                try {
             $registeredCheckIn = DB::transaction(function () use ($checkIn, $matchedPatient, $events, $patientNumbers): PatientCheckIn {
                 $queueDate = ClinicTime::today()->toDateString();
-                $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate);
                 $checkIn = PatientCheckIn::query()
                     ->where('status', 'pending')
                     ->lockForUpdate()
                     ->findOrFail($checkIn->id);
-                $patient = $this->resolvePatient($checkIn, $matchedPatient, $patientNumbers);
+                $campus = strtolower($checkIn->campus ?: (auth()->user()->campus ?: 'qc'));
+                $queueNumber = app(DailyQueueNumberAllocator::class)->nextNumber($queueDate, $campus);
+                $patient = $this->resolvePatient($checkIn, $matchedPatient, $patientNumbers, $queueDate, $queueNumber);
                 $this->syncPatientInformation($checkIn, $patient);
                 $registeredAt = now();
                 $registrationFeatures = app(WaitingTimePredictor::class)->registrationFeatures($registeredAt, $queueDate);
 
                 $checkIn->forceFill([
                     'status' => 'registered',
+                    'campus' => $campus,
                     'check_in_date' => $queueDate,
                     'queue_number' => $queueNumber,
                     'patient_id' => $patient->id,
@@ -317,11 +337,12 @@ class CheckIns extends Component
                     SecurityEvent::QUEUE_ENTRY_REGISTERED,
                     actor: auth()->user(),
                     subject: (string) $patient->id,
-                    metadata: ['source' => 'check_in_review'],
+                    metadata: ['source' => 'check_in_review', 'visit_number' => $patient->patient_number],
                 );
 
                 return $checkIn;
             }, 5);
+
         } catch (DailyPatientNumberLimitReached) {
             session()->flash(
                 'status',
@@ -451,19 +472,28 @@ class CheckIns extends Component
         session()->flash('status', $statusMessage);
     }
 
-    private function resolvePatient(
+        private function resolvePatient(
         PatientCheckIn $checkIn,
         ?Patient $matchedPatient,
         DailyPatientNumberAllocator $patientNumbers,
+        ?string $visitDate = null,
+        ?int $queueNumber = null,
     ): Patient {
+        $campus = strtolower($checkIn->campus ?: (auth()->user()->campus ?: 'qc'));
+        $effectiveDate = $visitDate ?? ClinicTime::today()->toDateString();
+        $visitPatientNumber = $queueNumber !== null
+            ? $patientNumbers->formatForVisit($campus, $effectiveDate, $queueNumber)
+            : $patientNumbers->nextNumber($campus, $effectiveDate);
+
         $patientId = $checkIn->patient_id ?? $matchedPatient?->id;
         $patient = $patientId === null
             ? null
-            : Patient::query()->lockForUpdate()->findOrFail($patientId);
+            : Patient::withoutGlobalScopes()->lockForUpdate()->findOrFail($patientId);
 
         if ($patient === null) {
             $patient = Patient::create([
-                'patient_number' => $patientNumbers->nextNumber(),
+                'patient_number' => $visitPatientNumber,
+                'campus' => $campus,
                 'first_name' => $checkIn->first_name,
                 'middle_name' => $checkIn->middle_name,
                 'last_name' => $checkIn->last_name,
@@ -473,8 +503,15 @@ class CheckIns extends Component
                 'status' => 'active',
             ]);
             PatientCheckIn::linkPendingDuplicates($patient, $checkIn->id);
-        } elseif (blank($patient->middle_name) && filled($checkIn->middle_name)) {
-            $patient->update(['middle_name' => trim($checkIn->middle_name)]);
+        } else {
+            $updates = [
+                'patient_number' => $visitPatientNumber,
+                'campus' => $campus,
+            ];
+            if (blank($patient->middle_name) && filled($checkIn->middle_name)) {
+                $updates['middle_name'] = trim($checkIn->middle_name);
+            }
+            $patient->update($updates);
         }
 
         $checkIn->forceFill(['patient_id' => $patient->id])->save();
@@ -482,6 +519,7 @@ class CheckIns extends Component
 
         return $patient;
     }
+
 
     private function syncPatientInformation(PatientCheckIn $checkIn, Patient $patient): void
     {
@@ -505,32 +543,97 @@ class CheckIns extends Component
         if ($patientAttributes !== []) {
             $patient->update($patientAttributes);
         }
+
+        $existingCard = is_array($patient->health_examination_card) ? $patient->health_examination_card : [];
+        $mergedCard = array_replace_recursive($existingCard, array_filter([
+            'age' => $checkIn->age,
+            'civil_status' => $checkIn->civil_status,
+            'strand_course' => $checkIn->strand_course,
+            'family_history' => $checkIn->family_history,
+            'personal_medical_history' => $checkIn->personal_medical_history,
+            'social_history' => $checkIn->social_history,
+            'laboratory_examinations' => $checkIn->laboratory_examinations,
+            'immunization_record' => $checkIn->immunization_record,
+        ], fn ($v) => $v !== null && $v !== []));
+
+        $cardUpdates = array_filter([
+            'emergency_contact_name' => $checkIn->emergency_contact_name,
+            'emergency_contact_relationship' => $checkIn->emergency_contact_relationship,
+            'emergency_contact_phone' => $checkIn->emergency_contact_number,
+            'allergies' => $checkIn->personal_medical_history['allergies']['details'] ?? null,
+        ], fn ($v) => $v !== null && $v !== '');
+
+        if ($mergedCard !== []) {
+            $cardUpdates['health_examination_card'] = $mergedCard;
+        }
+
+        if ($cardUpdates !== []) {
+            $patient->update($cardUpdates);
+        }
     }
 
-    private function findMatchingPatient(PatientCheckIn $checkIn): ?Patient
+        private function findMatchingPatient(PatientCheckIn $checkIn): ?Patient
     {
         if ($checkIn->patient !== null) {
             return $checkIn->patient;
         }
 
-        $possibleMatch = $checkIn->possibleMatchPatient;
-        if ($possibleMatch !== null) {
-            return $possibleMatch;
+        if ($checkIn->possibleMatchPatient !== null) {
+            return $checkIn->possibleMatchPatient;
         }
 
-        if ($checkIn->date_of_birth !== null) {
-            $possibleMatch = Patient::query()
-                ->matchingIdentity(
-                    $checkIn->first_name,
-                    $checkIn->middle_name,
-                    $checkIn->last_name,
-                    $checkIn->date_of_birth->toDateString(),
-                )
+        $firstName = mb_strtolower(trim((string) $checkIn->first_name));
+        $lastName = mb_strtolower(trim((string) $checkIn->last_name));
+        $identityNumber = strtoupper(trim((string) ($checkIn->identity_number ?? '')));
+
+        // 1. Match against imported Student / Employee Identity Directory
+        $identity = \App\Models\PatientIdentity::query()
+            ->when($identityNumber !== '', fn ($q) => $q->whereRaw('UPPER(TRIM(COALESCE(school_id, employee_id, ""))) = ?', [$identityNumber]))
+            ->when($identityNumber === '' && $firstName !== '' && $lastName !== '', function ($q) use ($firstName, $lastName): void {
+                $q->whereRaw('LOWER(TRIM(first_name)) = ?', [$firstName])
+                  ->whereRaw('LOWER(TRIM(last_name)) = ?', [$lastName]);
+            })
+            ->with('patient')
+            ->first();
+
+        if ($identity !== null) {
+            if ($identity->patient !== null) {
+                return $identity->patient;
+            }
+
+            // Student exists in official directory but has no Patient chart yet: create & link automatically
+            $campus = strtolower($checkIn->campus ?: (auth()->user()?->campus ?: 'qc'));
+            $initialNumber = app(\App\Services\DailyPatientNumberAllocator::class)
+                ->nextNumber($campus, ClinicTime::today()->toDateString());
+
+            $patient = Patient::create([
+                'patient_number' => $initialNumber,
+                'campus' => $campus,
+                'first_name' => $identity->first_name,
+                'middle_name' => $identity->middle_name ?: $checkIn->middle_name,
+                'last_name' => $identity->last_name,
+                'date_of_birth' => $identity->date_of_birth ?? $checkIn->date_of_birth,
+                'phone' => $checkIn->phone,
+                'email' => $checkIn->email,
+                'status' => 'active',
+            ]);
+
+            $identity->forceFill(['patient_id' => $patient->id])->save();
+
+            return $patient;
+        }
+
+        // 2. Match existing Patient record by exact First + Last name (case-insensitive)
+        if ($firstName !== '' && $lastName !== '') {
+            $nameMatch = Patient::query()
+                ->whereRaw('LOWER(TRIM(first_name)) = ?', [$firstName])
+                ->whereRaw('LOWER(TRIM(last_name)) = ?', [$lastName])
+                ->when($checkIn->date_of_birth !== null, fn ($q) => $q->whereDate('date_of_birth', $checkIn->date_of_birth->toDateString()))
                 ->orderBy('id')
                 ->first();
 
-            if ($possibleMatch !== null) {
-                return $possibleMatch;
+            if ($nameMatch !== null) {
+                return $nameMatch;
             }
         }
 
@@ -542,6 +645,7 @@ class CheckIns extends Component
 
         return null;
     }
+
 
     public function rejectCheckIn(int $checkInId, SecurityEventRecorder $events): void
     {
@@ -563,7 +667,100 @@ class CheckIns extends Component
 
         session()->flash('status', 'Check-in request rejected.');
     }
+    public ?int $editingCheckInId = null;
+public array $editCardForm = [];
 
+public function openEditHealthCard(int $checkInId): void
+{
+    $checkIn = CheckIn::findOrFail($checkInId);
+    $this->editingCheckInId = $checkIn->id;
+
+    $this->editCardForm = [
+        'last_name' => $checkIn->last_name ?? '',
+        'first_name' => $checkIn->first_name ?? '',
+        'middle_name' => $checkIn->middle_name ?? '',
+        'date_of_birth' => $checkIn->date_of_birth?->format('Y-m-d') ?? '',
+        'age' => $checkIn->age ?? '',
+        'gender' => $checkIn->gender ?? '',
+        'civil_status' => $checkIn->civil_status ?? '',
+        'strand_course' => $checkIn->strand_course ?? '',
+        'phone' => $checkIn->phone ?? '',
+        'address' => $checkIn->address ?? '',
+        'emergency_contact_name' => $checkIn->emergency_contact_name ?? '',
+        'emergency_contact_relationship' => $checkIn->emergency_contact_relationship ?? '',
+        'emergency_contact_number' => $checkIn->emergency_contact_number ?? '',
+        'family_history' => $checkIn->family_history ?? [],
+        'personal_medical_history' => $checkIn->personal_medical_history ?? [],
+        'social_history' => $checkIn->social_history ?? [],
+        'laboratory_examinations' => $checkIn->laboratory_examinations ?? [],
+        'immunization_record' => $checkIn->immunization_record ?? [],
+    ];
+}
+
+public function saveHealthCard(): void
+{
+    if ($this->editingCheckInId === null) {
+        return;
+    }
+
+    $validated = $this->validate([
+        'editCardForm.last_name' => ['required', 'string', 'max:100'],
+        'editCardForm.first_name' => ['required', 'string', 'max:100'],
+        'editCardForm.middle_name' => ['nullable', 'string', 'max:100'],
+        'editCardForm.date_of_birth' => ['nullable', 'date'],
+        'editCardForm.age' => ['nullable', 'integer', 'min:1', 'max:120'],
+        'editCardForm.gender' => ['nullable', 'in:Male,Female'],
+        'editCardForm.civil_status' => ['nullable', 'in:Single,Married,Widowed'],
+        'editCardForm.strand_course' => ['nullable', 'string', 'max:120'],
+        'editCardForm.phone' => ['nullable', 'string', 'max:30'],
+        'editCardForm.address' => ['nullable', 'string', 'max:255'],
+        'editCardForm.emergency_contact_name' => ['nullable', 'string', 'max:150'],
+        'editCardForm.emergency_contact_relationship' => ['nullable', 'string', 'max:80'],
+        'editCardForm.emergency_contact_number' => ['nullable', 'string', 'max:30'],
+        'editCardForm.family_history' => ['nullable', 'array'],
+        'editCardForm.personal_medical_history' => ['nullable', 'array'],
+        'editCardForm.social_history' => ['nullable', 'array'],
+        'editCardForm.laboratory_examinations' => ['nullable', 'array'],
+        'editCardForm.immunization_record' => ['nullable', 'array'],
+    ]);
+
+    $checkIn = CheckIn::findOrFail($this->editingCheckInId);
+    $data = $validated['editCardForm'];
+    $data['middle_name'] = filled($data['middle_name'] ?? null) ? trim($data['middle_name']) : null;
+
+    $checkIn->update($data);
+
+    $this->editingCheckInId = null;
+    $this->editCardForm = [];
+    session()->flash('status', "School Health Examination Card updated for {$checkIn->full_name}.");
+}
+
+public function closeEditHealthCard(): void
+{
+    $this->editingCheckInId = null;
+    $this->editCardForm = [];
+}
+
+public function markTimeIn(int $checkInId): void
+{
+    $checkIn = CheckIn::findOrFail($checkInId);
+    $checkIn->recordTimeIn();
+    session()->flash('status', "Time In logged for {$checkIn->full_name} at " . now('Asia/Manila')->format('h:i A'));
+    
+}
+
+public function markTimeOut(int $checkInId): void
+{
+    $checkIn = CheckIn::findOrFail($checkInId);
+
+    if (is_null($checkIn->time_in_at)) {
+        session()->flash('error', 'Record Time In first before Time Out.');
+        return;
+    }
+
+    $checkIn->recordTimeOut();
+    session()->flash('status', "Time Out logged for {$checkIn->full_name} at " . now('Asia/Manila')->format('h:i A'));
+}
     public function render(): View
     {
         $predictor = app(WaitingTimePredictor::class);
@@ -631,4 +828,6 @@ class CheckIns extends Component
             ? $this->statusFilter
             : 'pending';
     }
+
+
 }

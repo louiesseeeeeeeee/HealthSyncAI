@@ -64,6 +64,8 @@ class SecurityEventRecorder
             'records_blocked',
             'student_records_removed',
             'employee_records_removed',
+            'location',
+            'ip_address',
         ];
 
         return array_filter(

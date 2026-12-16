@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Appointment;
 use App\Models\CheckIn;
+use App\Models\ClinicHoursSetting;
 use App\Models\ClinicProvider;
 use App\Models\ProviderSchedule;
 use App\Models\StudentMedicalScheduleReservation;
@@ -32,7 +33,9 @@ class AppointmentAvailability
         ?int $exceptAppointmentId = null,
         ?int $exceptCheckInId = null,
         ?int $clinicProviderId = null,
+        ?string $campus = null,
     ): array {
+        return $this->dailySlots($date, $exceptAppointmentId, $exceptCheckInId, $clinicProviderId, $campus);
         return collect($this->dailySlots($date, $exceptAppointmentId, $exceptCheckInId, $clinicProviderId))
             ->filter(fn (array $slot): bool => $slot['available'])
             ->map(fn (array $slot): array => [
@@ -62,15 +65,41 @@ class AppointmentAvailability
         ?int $exceptAppointmentId = null,
         ?int $exceptCheckInId = null,
         ?int $clinicProviderId = null,
+        ?string $campus = null,
     ): array {
         $day = ClinicTime::parseAppointment($date)->startOfDay();
 
-        if ($day->isWeekend()
+        if ($day->isSunday()
             || ! Schema::hasTable('clinic_providers')
             || ! Schema::hasTable('provider_schedules')) {
             return [];
         }
 
+        $activeCampus = strtolower(trim((string) ($campus ?? auth()->user()?->campus ?? 'qc')));
+        if ($clinicProviderId !== null) {
+            $providerCampus = \App\Models\ClinicProvider::withoutGlobalScopes()
+                ->with('user')
+                ->find($clinicProviderId)?->user?->campus;
+            if (is_string($providerCampus) && trim($providerCampus) !== '') {
+                $activeCampus = strtolower(trim($providerCampus));
+            }
+        }
+        if ($activeCampus === '' || $activeCampus === 'all') {
+            $activeCampus = 'qc';
+        }
+
+        $hours = Schema::hasTable('clinic_hours_settings')
+            ? ClinicHoursSetting::forCampus($activeCampus)
+            : null;
+
+        if ($hours !== null) {
+            if ($day->isSaturday() && ! $hours->saturday_open) {
+                return [];
+            }
+            if (! $day->isSaturday() && ! $hours->weekday_open) {
+                return [];
+            }
+        }
         $bookedAppointments = ClinicTime::whereBusinessDate(
             Appointment::query(),
             'scheduled_at',
@@ -103,10 +132,20 @@ class AppointmentAvailability
                 ->countBy(fn (StudentMedicalScheduleReservation $reservation): string => $reservation->scheduled_at->format('H'));
         }
 
-        $providerSchedules = ProviderSchedule::query()
+        $activeCampusUpper = strtoupper($activeCampus);
+        $providerSchedules = ProviderSchedule::withoutGlobalScopes()
             ->whereDate('scheduled_date', $date)
             ->where('availability_status', 'available')
-            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId): void {
+            ->whereHas('clinicProvider', function ($providers) use ($clinicProviderId, $activeCampusUpper): void {
+                $providers->withoutGlobalScopes()
+                    ->where(function ($cp) use ($activeCampusUpper): void {
+                        $cp->whereHas('user', fn ($u) => $u->withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $activeCampusUpper]))
+                            ->orWhere(function ($noUser) use ($activeCampusUpper): void {
+                                $noUser->whereNull('user_id')
+                                    ->when($activeCampusUpper === 'ANTIPOLO', fn ($q2) => $q2->whereRaw('UPPER(name) LIKE ?', ['%ANTIPOLO%']))
+                                    ->when($activeCampusUpper === 'QC', fn ($q2) => $q2->whereRaw('UPPER(name) NOT LIKE ?', ['%ANTIPOLO%']));
+                            });
+                    });
                 $providers->where('is_active', true)
                     ->when($clinicProviderId !== null, fn ($query) => $query->whereKey($clinicProviderId));
 
@@ -127,17 +166,17 @@ class AppointmentAvailability
         foreach ($providerSchedules as $schedule) {
             $slot = ClinicTime::parseAppointment($date.' '.$schedule->start_time);
             $minutes = (int) $slot->format('i');
-            $remainder = $minutes % 30;
+            $remainder = $minutes % 60;
 
             if ($remainder !== 0) {
-                $slot->addMinutes(30 - $remainder);
+                $slot->addMinutes(60 - $remainder);
             }
 
             $scheduleEnd = ClinicTime::parseAppointment($date.' '.$schedule->end_time);
 
-            while ($slot->copy()->addMinutes(30)->lessThanOrEqualTo($scheduleEnd)) {
+            while ($slot->copy()->addHour()->lessThanOrEqualTo($scheduleEnd)) {
                 $availableTimes[$slot->format('H:i')] = $slot->copy();
-                $slot->addMinutes(30);
+                $slot->addHour();
             }
         }
 
@@ -147,6 +186,8 @@ class AppointmentAvailability
 
         $slots = [];
         $capacity = $this->hourlyCapacity();
+        $lunchStart = $hours?->lunch_start ?? '12:00';
+        $lunchEnd = $hours?->lunch_end ?? '13:00';
 
         foreach ($availableTimes as $slot) {
             $time = $slot->format('H:i');
@@ -157,7 +198,7 @@ class AppointmentAvailability
             $remaining = max(0, $capacity - $reserved);
             $past = $slot->lessThanOrEqualTo(ClinicTime::now());
             $providerAvailable = true;
-            $lunchBreak = in_array($slot->format('H:i'), ['12:00', '12:30'], true);
+            $lunchBreak = $lunchStart !== '' && $lunchEnd !== '' && $time >= $lunchStart && $time < $lunchEnd;
 
             $slots[] = [
                 'time' => $time,
@@ -173,12 +214,10 @@ class AppointmentAvailability
                     && $providerAvailable
                     && $remaining > 0,
             ];
-
         }
 
         return $slots;
     }
-
     public function isAvailable(
         Carbon $scheduledAt,
         ?int $exceptAppointmentId = null,
@@ -197,7 +236,7 @@ class AppointmentAvailability
             $exceptCheckInId,
             $clinicProviderId,
         ))
-            ->contains(fn (array $slot): bool => $slot['time'] === $scheduledAt->format('H:i'));
+            ->contains(fn (array $slot): bool => $slot['time'] === $scheduledAt->format('H:i') && ($slot['available'] ?? true));
     }
 
     public function providerForSlot(Carbon $scheduledAt, ?int $clinicProviderId = null): ?ClinicProvider
@@ -280,12 +319,30 @@ class AppointmentAvailability
         }, 5);
     }
 
-    public function isPublicSchedule(Carbon $scheduledAt): bool
+    public function isPublicSchedule(Carbon $scheduledAt, ?string $campus = null): bool
     {
         $scheduledAt = ClinicTime::parseAppointment($scheduledAt);
 
-        return ! $scheduledAt->isWeekend()
-            && in_array($scheduledAt->format('i'), ['00', '30'], true)
-            && $scheduledAt->format('s') === '00';
+        if ($scheduledAt->isSunday()
+            || ! in_array($scheduledAt->format('i'), ['00', '30'], true)
+            || $scheduledAt->format('s') !== '00') {
+            return false;
+        }
+
+        if (Schema::hasTable('clinic_hours_settings')) {
+            $resolvedCampus = strtolower(trim((string) ($campus ?? auth()->user()?->campus ?? 'qc')));
+            if ($resolvedCampus === '' || $resolvedCampus === 'all') {
+                $resolvedCampus = 'qc';
+            }
+            $hours = ClinicHoursSetting::forCampus($resolvedCampus);
+
+            if ($scheduledAt->isSaturday()) {
+                return $hours->saturday_open;
+            }
+
+            return $hours->weekday_open;
+        }
+
+        return ! $scheduledAt->isWeekend();
     }
 }

@@ -2,12 +2,18 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProviderSchedule extends Model
 {
-    protected $fillable = [
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'clinicProvider.user';
+protected $fillable = [
         'clinic_provider_id',
         'scheduled_date',
         'start_time',

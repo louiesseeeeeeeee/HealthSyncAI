@@ -141,7 +141,7 @@
 
     </div>
 
-    @livewireScripts
 
+    <x-wcc-confirm-modal />
 </body>
 </html>

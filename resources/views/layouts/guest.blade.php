@@ -24,5 +24,6 @@
         </div>
 
         @livewireScripts
-    </body>
+        <x-wcc-confirm-modal />
+</body>
 </html>

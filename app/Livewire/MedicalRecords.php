@@ -2,7 +2,6 @@
 
 namespace App\Livewire;
 
-use App\Livewire\Concerns\AuthorizesClinicStaff;
 use App\Models\Appointment;
 use App\Models\MedicalRecord;
 use App\Models\Patient;
@@ -17,8 +16,13 @@ use Livewire\WithPagination;
 
 class MedicalRecords extends Component
 {
-    use AuthorizesClinicStaff;
     use WithPagination;
+
+    public function bootAuthorizeMedicalRecords(): void
+    {
+        $u = auth()->user();
+        abort_unless($u?->hasWorkspaceAccess() && ($u->isClinicStaff() || $u->isAdmin() || $u->isPhysician() || $u->role === 'dentist'), 403);
+    }
 
     public string $search = '';
 

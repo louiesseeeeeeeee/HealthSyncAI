@@ -1,12 +1,11 @@
-<div {{ $attributes->merge(['class' => 'md:grid md:grid-cols-3 md:gap-6']) }}>
-    <x-section-title>
-        <x-slot name="title">{{ $title }}</x-slot>
-        <x-slot name="description">{{ $description }}</x-slot>
-    </x-section-title>
+<div {{ $attributes->merge(['class' => 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm h-full flex flex-col justify-between']) }}>
+    <div class="border-b border-slate-100 pb-3">
+        <p style="margin: 0; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #b45309;">ACCOUNT PROTECTION</p>
+        <h3 class="mt-1 text-base font-bold text-slate-900">{{ $title }}</h3>
+        <p class="mt-1 text-xs text-slate-500">{{ $description }}</p>
+    </div>
 
-    <div class="mt-5 md:mt-0 md:col-span-2">
-        <div class="px-4 py-5 sm:p-6 bg-white shadow sm:rounded-lg">
-            {{ $content }}
-        </div>
+    <div class="mt-4 flex-1">
+        {{ $content }}
     </div>
 </div>

@@ -13,7 +13,7 @@
         </div>
 
         @if (session()->has('status'))
-            <p class="clinical-notice" role="status">{{ session('status') }}</p>
+            <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div>
         @endif
 
         <div class="appointment-stats">

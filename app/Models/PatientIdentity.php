@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCampus;
+
 use Database\Factories\PatientIdentityFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class PatientIdentity extends Model
 {
     /** @use HasFactory<PatientIdentityFactory> */
+    use BelongsToCampus;
     use HasFactory;
 
     protected $fillable = [
@@ -25,6 +28,7 @@ class PatientIdentity extends Model
         'year_level',
         'department',
         'position',
+        'campus',
     ];
 
     protected function casts(): array

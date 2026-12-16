@@ -204,7 +204,7 @@ class PatientAppointmentRescheduler extends Component
 
     private function appointment(): Appointment
     {
-        return Appointment::query()
+        return Appointment::withoutGlobalScopes()
             ->with(['patient', 'checkIn'])
             ->when($this->checkInId !== null, fn ($query) => $query->where('check_in_id', $this->checkInId))
             ->findOrFail($this->appointmentId);

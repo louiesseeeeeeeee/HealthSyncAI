@@ -11,25 +11,29 @@
             </div>
 
             <div class="flex flex-wrap gap-2">
-                <button class="small-outline-button" type="button" wire:click="{{ $showDeleted ? 'showActivePatients' : 'showDeletedPatients' }}">
+                <button class="small-outline-button" type="button" wire:click="{{ $showDeleted ? 'showActivePatients' : 'showDeletedPatients' }}" style="{{ $showDeleted ? '' : 'background-color: #fef2f2; border-color: #fecaca; color: #b91c1c; font-weight: 700;' }}">
                     {{ $showDeleted ? 'View active patients' : 'Recently removed' }}
                 </button>
-                @unless ($showDeleted)
-                    <button class="primary-button" type="button" wire:click="openForm">+ Register Patient</button>
-                @endunless
             </div>
-        </div>
+</div>
+
+
+    @include('livewire.partials.ai-category-overview', [
+            'title' => 'Patient Master Directory & WCC School Health Examination Card (QR-CDMC-020)
+    ',
+            'summary' => 'Here is where the WCC Campus Dental and Medical Clinic — School Health Examination Card is stored and updated. Click any patient and select "Edit patient information" to update their personal profile, family/personal/social history, vaccination records, lab results, yearly physical exam checklist, and clearance sign-off.',
+            'details' => 'Live directory status: ' . $filteredPatients->total() . ' total patient records on file.',
+        ])
 
         @if (session()->has('status'))
-            <p class="clinical-notice" role="status">{{ session('status') }}</p>
+            <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div>
         @endif
 
-        @if ($showForm)
-            <section class="directory-panel clinical-form-panel">
+        @if ($showForm && $editingPatientId)
+            <section id="patient-form-panel" x-init="$nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'start' }))" style="scroll-margin-top: 1.5rem;" class="directory-panel clinical-form-panel">
                 <div class="panel-heading">
                     <strong>{{ $editingPatientId ? 'Edit Patient' : 'Register Patient' }}</strong>
                     <button class="small-outline-button destructive-action" type="button" wire:click="cancelForm">Close</button>
-                </div>
 
                 <form class="clinical-form" wire:submit="savePatient">
                     <div class="clinical-form-grid">
@@ -77,14 +81,13 @@
                             @error('address') <small class="clinical-error">{{ $message }}</small> @enderror
                         </label>
                         <section class="clinical-form-wide rounded-xl border border-slate-200 bg-slate-50 p-4">
-                            <h3 class="mb-2 text-sm font-semibold text-slate-800">Student / employee identity</h3>
-                            <p class="mb-3 text-xs text-slate-600">Verify the identifier against the school or HR source first. Records link only by exact ID; similar names are never used to merge records.</p>
+                            <h3 class="mb-2 text-sm font-semibold text-slate-800">Student identity</h3>
+                            <p class="mb-3 text-xs text-slate-600">Verify the student identifier against the school source first. Records link only by exact ID; similar names are never used to merge records.</p>
                             <div class="clinical-form-grid">
                                 <label>Identity type
                                     <select wire:model.live="identityType">
-                                        <option value="">No student/employee identity</option>
+                                        <option value="">No student identity</option>
                                         <option value="student">Student</option>
-                                        <option value="employee">Employee</option>
                                     </select>
                                     @error('identityType') <small class="clinical-error">{{ $message }}</small> @enderror
                                 </label>
@@ -197,10 +200,13 @@
             </section>
         @endif
 
-        <div class="patient-search-row">
-            <div class="search-box">
-                <span>⌕</span>
-                <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search name, record number, or school/employee ID">
+        <div class="patient-search-row" style="margin: 0.85rem 0 1.25rem;">
+            <div style="position: relative; display: flex; align-items: center; width: 100%;">
+                <span aria-hidden="true" style="position: absolute; left: 0.95rem; color: #64748b; font-size: 1rem; pointer-events: none; line-height: 1;">&#8981;</span>
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search name, record number, or student ID" style="width: 100%; height: 2.85rem; padding: 0 2.5rem 0 2.5rem; font-size: 0.88rem; color: #0f172a; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 0.75rem; outline: none; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);">
+                @if (filled($search))
+                    <button type="button" wire:click="$set('search', '')" title="Clear search" style="position: absolute; right: 0.75rem; display: inline-flex; align-items: center; justify-content: center; width: 1.45rem; height: 1.45rem; background: #e2e8f0; color: #334155; border: none; border-radius: 9999px; font-size: 0.85rem; font-weight: 700; cursor: pointer;">&times;</button>
+                @endif
             </div>
         </div>
 
@@ -213,65 +219,22 @@
                     <span class="record-count">{{ $filteredPatients->total() }} patients</span>
                 </div>
 
-                @unless ($showDeleted)
-                    <div class="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
-                        <button class="small-outline-button" type="button" wire:click="selectVisiblePatients">Select this page</button>
-                        <button class="small-outline-button" type="button" wire:click="clearSelectedPatients">Clear selection</button>
-                        <button
-                            class="small-outline-button disabled:cursor-not-allowed disabled:opacity-50"
-                            type="button"
-                            wire:click="beginBulkPatientRemoval"
-                            @disabled(count($selectedPatientIds) === 0)
-                        >
-                            Review removal ({{ count($selectedPatientIds) }})
-                        </button>
-                        <span class="text-sm text-slate-500">Patient records are moved to Recently removed and can be restored.</span>
-                    </div>
-                    @error('selectedPatientIds') <p class="clinical-notice" role="alert">{{ $message }}</p> @enderror
 
-                    @if ($showBulkRemovalForm)
-                        <form class="m-4 space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4" wire:submit="removeSelectedPatients">
-                            <p class="text-sm text-rose-950">You selected {{ count($selectedPatientIds) }} patient record(s). Add a removal reason before moving them to Recently removed.</p>
-                            <label class="block text-sm font-medium text-rose-950">Why are these patient records being removed?
-                                <textarea wire:model="removalReason" required minlength="5" maxlength="1000" rows="3" class="mt-1 block w-full rounded-lg border-rose-200 text-sm"></textarea>
-                                @error('removalReason') <small class="text-rose-700">{{ $message }}</small> @enderror
-                            </label>
-                            <div class="flex flex-wrap gap-2">
-                                <button
-                                    class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                                    type="submit"
-                                    wire:confirm="Move the selected patient records to Recently removed? They can be restored later."
-                                >Move selected to Recently removed</button>
-                                <button class="small-outline-button destructive-action" type="button" wire:click="cancelBulkPatientRemoval">Cancel</button>
-                            </div>
-                        </form>
-                    @endif
-                @endunless
-
-                <div class="table-scroll" role="region" aria-label="Scrollable patient records table" tabindex="0">
-                    <table class="health-table">
+                <div class="table-scroll" style="overflow-x: visible;" role="region" aria-label="Patient records table" tabindex="0">
+                    <table class="health-table" style="min-width: 0; width: 100%;">
                         <thead>
                             <tr>
                                 <th><span class="sr-only">Select</span></th>
-                                <th>Patient / Record no.</th>
-                                <th>{{ $showDeleted ? 'Removed' : 'Last visit' }}</th>
-                                <th>{{ $showDeleted ? 'Removal reason' : 'Status' }}</th>
-                                <th></th>
+                                <th style="padding-left: 0.5rem; padding-right: 0.5rem;">Patient / Record no.</th>
+                                <th style="padding-left: 0.5rem; padding-right: 0.5rem;">{{ $showDeleted ? 'Removed' : 'Last visit' }}</th>
+                                <th style="padding-left: 0.5rem; padding-right: 0.75rem;">{{ $showDeleted ? 'Removal reason' : 'Status' }}</th>
+                                @if ($showDeleted) <th></th> @endif
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($filteredPatients as $patient)
                                 <tr wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
                                     <td data-label="Select">
-                                        @unless ($showDeleted)
-                                            <input
-                                                type="checkbox"
-                                                wire:model="selectedPatientIds"
-                                                value="{{ $patient->id }}"
-                                                aria-label="Select {{ $patient->full_name }} patient record"
-                                                class="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                                            >
-                                        @endunless
                                     </td>
                                     <td data-label="Patient / Record no.">
                                         @if ($showDeleted)
@@ -302,16 +265,21 @@
                                         @if ($showDeleted)
                                             <span class="text-sm text-slate-600">{{ $patient->deletion_reason }}</span>
                                         @else
-                                            <span class="status-pill {{ $patient->status }}-status">{{ ucfirst($patient->status) }}</span>
+                                            @php($card = is_array($patient->health_examination_card) ? $patient->health_examination_card : [])
+                                            @php($checklist = is_array($card['exam_checklist'] ?? null) ? $card['exam_checklist'] : [])
+                                            @php($requiredKeys = ['cbc', 'drug_test', 'urinalysis', 'physical_exam', 'chest_xray'])
+                                            @php($doneCount = collect($requiredKeys)->filter(fn ($k) => ($checklist[$k]['status'] ?? 'incomplete') === 'completed')->count())
+                                            @php($isYearlyComplete = $doneCount === count($requiredKeys))
+                                            <span style="display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; font-size: 0.72rem; font-weight: 700; padding: 0.22rem 0.65rem; border-radius: 9999px; background-color: {{ $isYearlyComplete ? '#dcfce7' : '#fef3c7' }}; color: {{ $isYearlyComplete ? '#166534' : '#92400e' }};">
+                                                {{ $isYearlyComplete ? 'Complete' : 'Not Complete (' . $doneCount . '/5)' }}
+                                            </span>
                                         @endif
                                     </td>
-                                    <td data-label="Actions">
-                                        @if ($showDeleted)
+                                    @if ($showDeleted)
+                                        <td data-label="Actions">
                                             <button class="small-outline-button" type="button" wire:click="restorePatient({{ $patient->id }})">Restore</button>
-                                        @else
-                                            <a class="patient-view-link" href="{{ route('patients.show', $patient) }}">View <span aria-hidden="true">→</span></a>
-                                        @endif
-                                    </td>
+                                        </td>
+                                    @endif
                                 </tr>
                             @empty
                                 <tr><td colspan="5" class="empty-state">No patient records found.</td></tr>
@@ -320,9 +288,31 @@
                     </table>
                 </div>
 
-                <div class="table-footer">
-                    <span>Showing {{ $filteredPatients->firstItem() ?? 0 }}–{{ $filteredPatients->lastItem() ?? 0 }} of {{ $filteredPatients->total() }} patients</span>
-                    {{ $filteredPatients->links() }}
+                <div class="table-footer" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 1.25rem; border-top: 1px solid #e2e8f0;">
+                    <span style="font-size: 0.78rem; color: #64748b;">Showing {{ $filteredPatients->firstItem() ?? 0 }}–{{ $filteredPatients->lastItem() ?? 0 }} of {{ $filteredPatients->total() }} patients</span>
+                    @if ($filteredPatients->hasPages())
+                        <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                            @if ($filteredPatients->onFirstPage())
+                                <span style="padding: 0.35rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.5rem; font-size: 0.75rem; color: #94a3b8; background: #f8fafc;">← Prev</span>
+                            @else
+                                <button type="button" wire:click="previousPage" style="padding: 0.35rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; font-size: 0.75rem; font-weight: 600; color: #1c3559; background: #ffffff; cursor: pointer;">← Prev</button>
+                            @endif
+
+                            @foreach (range(1, $filteredPatients->lastPage()) as $page)
+                                @if ($page === $filteredPatients->currentPage())
+                                    <span style="padding: 0.35rem 0.7rem; border-radius: 0.5rem; font-size: 0.75rem; font-weight: 700; color: #ffffff; background: #1c3559;">{{ $page }}</span>
+                                @else
+                                    <button type="button" wire:click="gotoPage({{ $page }})" style="padding: 0.35rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; font-size: 0.75rem; font-weight: 600; color: #172b4d; background: #ffffff; cursor: pointer;">{{ $page }}</button>
+                                @endif
+                            @endforeach
+
+                            @if ($filteredPatients->hasMorePages())
+                                <button type="button" wire:click="nextPage" style="padding: 0.35rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; font-size: 0.75rem; font-weight: 600; color: #1c3559; background: #ffffff; cursor: pointer;">Next →</button>
+                            @else
+                                <span style="padding: 0.35rem 0.75rem; border: 1px solid #e2e8f0; border-radius: 0.5rem; font-size: 0.75rem; color: #94a3b8; background: #f8fafc;">Next →</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </section>
 
@@ -337,12 +327,14 @@
                     <dl class="patient-summary-list">
                         <div><dt>Date of birth</dt><dd>{{ $selectedPatient->date_of_birth?->format('d M Y') ?? 'Not recorded' }}{{ $selectedPatient->date_of_birth ? ' · '.$selectedPatient->date_of_birth->age.' years' : '' }}</dd></div>
                         <div>
-                            <dt>Identity</dt>
+                            <dt>Student ID</dt>
                             <dd>
-                                @if ($selectedPatient->identity)
-                                    {{ str($selectedPatient->identity->identity_type)->title() }} · {{ $selectedPatient->identity->school_id ?: $selectedPatient->identity->employee_id }}
+                                @php($savedCard = is_array($selectedPatient->health_examination_card) ? $selectedPatient->health_examination_card : [])
+                                @php($studentIdVal = $selectedPatient->identity?->school_id ?: ($selectedPatient->identity?->employee_id ?: ($savedCard['identity_number'] ?? \App\Models\CheckIn::query()->where('patient_id', $selectedPatient->id)->whereNotNull('identity_number')->value('identity_number'))))
+                                @if (filled($studentIdVal))
+                                    <strong style="color: #172b4d;">{{ $studentIdVal }}</strong>
                                 @else
-                                    Not linked
+                                    Not recorded
                                 @endif
                             </dd>
                         </div>
@@ -363,7 +355,7 @@
                         @if ($showDeleted)
                             <button class="primary-button" type="button" wire:click="restorePatient({{ $selectedPatient->id }})">Restore patient</button>
                         @else
-                            <button class="primary-button" type="button" wire:click="editPatient({{ $selectedPatient->id }})">Edit patient information</button>
+                            <a class="primary-button" href="{{ route('patients.show', $selectedPatient) }}">Edit patient information</a>
                             @if ($selectedPatient->identity?->identity_type === 'student' && $selectedPatient->identity->identity_verified_at)
                                 <a class="primary-button" href="{{ route('student-clinic-records', $selectedPatient) }}">Student clinic records</a>
                             @endif
@@ -391,5 +383,6 @@
                 @endif
             </aside>
         </div>
+            <div style="height: 4.5rem;" aria-hidden="true"></div>
     </main>
 </div>

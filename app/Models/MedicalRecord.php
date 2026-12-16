@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use App\Casts\ManilaDateTime;
 use Database\Factories\MedicalRecordFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +13,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MedicalRecord extends Model
 {
-    /** @use HasFactory<MedicalRecordFactory> */
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'patient';
+/** @use HasFactory<MedicalRecordFactory> */
     use HasFactory;
 
     protected $fillable = [

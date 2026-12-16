@@ -2294,22 +2294,85 @@ textarea {
 }
 
 .healthsync-dashboard .workspace-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    min-height: 52px;
+    min-height: 58px;
     margin: -32px -36px 26px;
     padding: 12px 36px;
-    border-bottom: 1px solid #e8edf4;
-    background: #fff;
-    color: #73839a;
-    font-size: 11px;
+    border-bottom: 1px solid var(--hs-border, #e2e8f0);
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    color: var(--hs-text, #0f172a);
+    font-size: 12.5px;
+}
+
+.healthsync-dashboard .workspace-topbar-left,
+.healthsync-dashboard .workspace-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.healthsync-dashboard .workspace-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.healthsync-dashboard .workspace-breadcrumb-parent {
+    color: #64748b;
+    font-weight: 500;
+}
+
+.healthsync-dashboard .workspace-breadcrumb-sep {
+    width: 14px;
+    height: 14px;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.healthsync-dashboard .workspace-breadcrumb-current {
+    color: var(--hs-text, #0f172a);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.healthsync-dashboard .workspace-clock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    background: #f8fafc;
+    border: 1px solid var(--hs-border, #e2e8f0);
+}
+
+.healthsync-dashboard .workspace-clock-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    flex-shrink: 0;
 }
 
 .healthsync-dashboard .workspace-topbar time {
-    color: #73839a;
-    font-size: 11px;
+    color: #475569;
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
 }
 
 .healthsync-dashboard .page-heading,
@@ -4145,6 +4208,12 @@ textarea {
         }
     }
 }
+@media (min-width: 1024px) {
+    .healthsync-dashboard .mobile-navigation-backdrop {
+        display: none !important;
+    }
+}
+
 
 .staff-live-alerts {
     position: fixed;
@@ -4246,9 +4315,7 @@ textarea {
     display: none;
 }
 
-.healthsync-dashboard .mobile-navigation-backdrop {
-    display: block;
-}
+
 
 @media (max-width: 900px) {
     .healthsync-dashboard .sidebar {

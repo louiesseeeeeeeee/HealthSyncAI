@@ -26,7 +26,126 @@ class PatientIdentityTracker extends Component
 
     public string $search = '';
 
-    public string $typeFilter = 'all';
+    public string $typeFilter = 'student';
+
+        public string $sortBy = 'name_asc';
+    public string $programFilter = '';
+    public string $yearLevelFilter = '';
+
+    /**
+     * @var list<int>
+     */
+    public array $selectedIdentityIds = [];
+
+    public function updatedSortBy(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedProgramFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedYearLevelFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function selectVisibleIdentities(): void
+    {
+        $this->selectedIdentityIds = $this->identityQuery()
+            ->paginate(10)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+
+    public function selectAllMatchingIdentities(): void
+    {
+        $this->selectedIdentityIds = $this->identityQuery()
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    public function clearSelectedIdentities(): void
+    {
+        $this->selectedIdentityIds = [];
+    }
+
+    public function deleteSelectedIdentities(SecurityEventRecorder $events): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User && $user->hasWorkspaceAccess() && $user->isAdmin(), 403);
+
+        $ids = array_values(array_unique(array_map('intval', $this->selectedIdentityIds)));
+        if ($ids === []) {
+            $this->addError('selectedIdentityIds', 'Select at least one identity record to delete.');
+            return;
+        }
+
+        $identities = Identity::query()
+            ->whereIn('id', $ids)
+            ->withCount(['requirements', 'requirementHistories'])
+            ->get();
+
+        $deleted = 0;
+        $skippedProtected = 0;
+
+        DB::transaction(function () use ($identities, $user, $events, &$deleted, &$skippedProtected): void {
+            foreach ($identities as $identity) {
+                if ($this->hasProtectedRecords($identity)) {
+                    $skippedProtected++;
+                    continue;
+                }
+                $identity->delete();
+                $deleted++;
+            }
+
+            if ($deleted > 0) {
+                $events->record(
+                    SecurityEvent::IDENTITY_UPDATED,
+                    actor: $user,
+                    metadata: [
+                        'source' => 'bulk_delete',
+                        'deleted_count' => $deleted,
+                        'skipped_protected' => $skippedProtected,
+                    ],
+                );
+            }
+        });
+
+        $this->selectedIdentityIds = [];
+        $this->resetPage();
+
+        $msg = "{$deleted} identity record(s) permanently deleted.";
+        if ($skippedProtected > 0) {
+            $msg .= " {$skippedProtected} record(s) linked to patient charts or requirements were protected and kept.";
+        }
+        if (auth()->user()?->isAdmin()) {
+            $actor = trim((string) (auth()->user()?->name ?? 'Admin'));
+            $fullName = trim("{$this->firstName} {$this->lastName}");
+            $actionVerb = $this->editingIdentityId ? 'updated' : 'added';
+            $clinicStaff = \App\Models\User::query()
+                ->where('role', \App\Models\User::ROLE_CLINIC_STAFF)
+                ->where('is_active', true)
+                ->get();
+
+            if ($clinicStaff->isNotEmpty()) {
+                \Illuminate\Support\Facades\Notification::send(
+                    $clinicStaff,
+                    new \App\Notifications\StudentIdentitiesUpdatedNotification(
+                        'Student Identities Updated',
+                        "{$actor} {$actionVerb} student identity record for {$fullName}."
+                    )
+                );
+            }
+        }
+
+        session()->flash('status', $msg);
+    }
 
     public bool $showForm = false;
 
@@ -174,9 +293,9 @@ class PatientIdentityTracker extends Component
             ],
             'yearLevel' => [
                 'nullable',
-                Rule::requiredIf($this->identityType === 'student'),
+                'string',
+                'max:50',
                 Rule::prohibitedIf($this->identityType !== 'student'),
-                Rule::in(User::STUDENT_YEAR_LEVELS),
             ],
             'department' => [
                 'nullable',
@@ -190,7 +309,7 @@ class PatientIdentityTracker extends Component
                 'max:150',
                 Rule::prohibitedIf($this->identityType !== 'employee'),
             ],
-            'identityVerified' => ['accepted'],
+            'identityVerified' => ['nullable', 'boolean'],
         ]);
 
         $attributes = [
@@ -603,30 +722,38 @@ class PatientIdentityTracker extends Component
     }
 
     private function identityQuery(): Builder
-    {
-        $search = trim($this->search);
+{
+    $search = trim($this->search);
 
-        return Identity::query()
-            ->when(
-                in_array($this->typeFilter, ['student', 'employee'], true),
-                fn (Builder $query) => $query->where('identity_type', $this->typeFilter),
-            )
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $likeSearch = '%'.$search.'%';
+    $query = Identity::query()
+        ->when(
+            in_array($this->typeFilter, ['student', 'employee'], true),
+            fn (Builder $query) => $query->where('identity_type', $this->typeFilter),
+        )
+        ->when(trim($this->programFilter) !== '', fn (Builder $q) => $q->where('program', trim($this->programFilter)))
+        ->when(trim($this->yearLevelFilter) !== '', fn (Builder $q) => $q->where('year_level', trim($this->yearLevelFilter)))
+        ->when($search !== '', function (Builder $query) use ($search): void {
+            $likeSearch = '%'.$search.'%';
 
-                $query->where(function (Builder $query) use ($likeSearch): void {
-                    $query->where('school_id', 'like', $likeSearch)
-                        ->orWhere('employee_id', 'like', $likeSearch)
-                        ->orWhere('first_name', 'like', $likeSearch)
-                        ->orWhere('middle_name', 'like', $likeSearch)
-                        ->orWhere('last_name', 'like', $likeSearch);
-                });
-            })
-            ->with(['patient:id,patient_number', 'identityVerifiedBy:id,name'])
-            ->orderBy('last_name')
-            ->orderBy('first_name')
-            ->orderBy('id');
-    }
+            $query->where(function (Builder $query) use ($likeSearch): void {
+                $query->where('school_id', 'like', $likeSearch)
+                    ->orWhere('employee_id', 'like', $likeSearch)
+                    ->orWhere('first_name', 'like', $likeSearch)
+                    ->orWhere('middle_name', 'like', $likeSearch)
+                    ->orWhere('last_name', 'like', $likeSearch);
+            });
+        })
+        ->with(['patient:id,patient_number', 'identityVerifiedBy:id,name']);
+
+    return match ($this->sortBy) {
+        'name_desc' => $query->orderByDesc('last_name')->orderByDesc('first_name')->orderByDesc('id'),
+        'newest' => $query->orderByDesc('created_at')->orderByDesc('id'),
+        'oldest' => $query->orderBy('created_at')->orderBy('id'),
+        'school_id_asc' => $query->orderByRaw('COALESCE(school_id, employee_id) ASC')->orderBy('last_name'),
+        default => $query->orderBy('last_name')->orderBy('first_name')->orderBy('id'),
+    };
+}
+
 
     private function resetForm(): void
     {

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use App\Casts\ManilaDateTime;
 use Database\Factories\PrescriptionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +12,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Prescription extends Model
 {
-    /** @use HasFactory<PrescriptionFactory> */
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'patient';
+/** @use HasFactory<PrescriptionFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -20,6 +26,8 @@ class Prescription extends Model
         'medication',
         'assessment',
         'intervention',
+        'handed_supplies',
+        'handed_supplies',
         'strength',
         'dosage',
         'route',
@@ -34,6 +42,8 @@ class Prescription extends Model
     {
         return [
             'issued_at' => ManilaDateTime::class,
+            'handed_supplies' => 'array',
+            'handed_supplies' => 'array',
         ];
     }
 

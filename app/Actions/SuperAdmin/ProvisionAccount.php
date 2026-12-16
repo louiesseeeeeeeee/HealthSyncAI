@@ -29,6 +29,7 @@ class ProvisionAccount
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', Rule::in(User::CREATABLE_ROLES)],
+            'campus' => ['nullable', 'string', 'max:50'],
             'school_id' => [
                 'exclude_unless:role,'.User::ROLE_STUDENT,
                 'required',
@@ -53,8 +54,9 @@ class ProvisionAccount
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
                 'role' => $validated['role'],
-                'approval_status' => User::APPROVAL_PENDING,
-                'is_active' => false,
+                'campus' => $validated['role'] === User::ROLE_SUPER_ADMIN ? 'ALL' : ($validated['campus'] ?? 'QC'),
+            'approval_status' => User::APPROVAL_APPROVED,
+            'is_active' => true,
             ]);
 
             if ($user->isStudent()) {

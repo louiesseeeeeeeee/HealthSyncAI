@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use App\Casts\ManilaDateTime;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Appointment extends Model
 {
-    /** @use HasFactory<AppointmentFactory> */
+    
+    use BelongsToCampus;
+/** @use HasFactory<AppointmentFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -25,6 +29,7 @@ class Appointment extends Model
         'appointment_type',
         'status',
         'notes',
+        'campus',
     ];
 
     protected function casts(): array

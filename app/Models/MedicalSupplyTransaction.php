@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use Database\Factories\MedicalSupplyTransactionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +11,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MedicalSupplyTransaction extends Model
 {
-    /** @use HasFactory<MedicalSupplyTransactionFactory> */
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'supply';
+/** @use HasFactory<MedicalSupplyTransactionFactory> */
     use HasFactory;
 
     protected $fillable = [

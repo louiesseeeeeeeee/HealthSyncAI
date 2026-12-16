@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use App\Casts\ManilaDateTime;
 use Database\Factories\PatientConsentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +12,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PatientConsent extends Model
 {
-    /** @use HasFactory<PatientConsentFactory> */
+    
+    use BelongsToCampus;
+
+    public string $campusScopeRelation = 'patient';
+/** @use HasFactory<PatientConsentFactory> */
     use HasFactory;
 
     protected $fillable = [

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+
+use App\Models\Concerns\BelongsToCampus;
 use App\Notifications\StaffPasswordResetNotification;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,7 +22,9 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable implements MustVerifyEmailContract
 {
-    public const ROLE_CLINIC_STAFF = 'clinic_staff';
+    
+    use BelongsToCampus;
+public const ROLE_CLINIC_STAFF = 'clinic_staff';
 
     public const ROLE_ADMIN = 'admin';
 
@@ -43,13 +47,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     ];
 
     public const STUDENT_YEAR_LEVELS = [
-        'First',
-        'Second',
-        'Third',
-        'Fourth',
-        'Fifth',
-        'Higher',
-        'Graduate/Postgrad',
+        '1st Year',
+        '2nd Year',
+        '3rd Year',
+        '4th Year',
+        '5th Year',
     ];
 
     public const APPROVAL_PENDING = 'pending';
@@ -83,6 +85,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'role',
         'approval_status',
         'is_active',
+        'campus',
     ];
 
     /**
@@ -106,12 +109,15 @@ class User extends Authenticatable implements MustVerifyEmailContract
         'profile_photo_url',
     ];
 
-    protected static function booted(): void
+        protected static function booted(): void
     {
-        static::deleting(static function (): never {
-            throw new AuthorizationException('User account deletion is permanently disabled.');
+        static::deleting(static function (self $user): void {
+            if (! in_array($user->approval_status, [self::APPROVAL_PENDING, self::APPROVAL_REJECTED], true)) {
+                throw new AuthorizationException('User account deletion is permanently disabled.');
+            }
         });
     }
+
 
     /**
      * Get the attributes that should be cast.
@@ -158,6 +164,11 @@ class User extends Authenticatable implements MustVerifyEmailContract
     public function isPhysician(): bool
     {
         return in_array($this->role, [self::ROLE_PHYSICIAN, self::ROLE_DENTIST], true);
+    }
+
+    public function isDentist(): bool
+    {
+        return $this->role === self::ROLE_DENTIST;
     }
 
     public function hasWorkspaceAccess(): bool
@@ -212,5 +223,23 @@ class User extends Authenticatable implements MustVerifyEmailContract
         if ($this->isSuperAdmin()) {
             $this->notify(new VerifyEmail);
         }
+    }
+
+    protected function defaultProfilePhotoUrl(): string
+    {
+        $initials = collect(explode(' ', trim((string) $this->name)))
+            ->filter()
+            ->take(2)
+            ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
+            ->implode('');
+
+        $label = htmlspecialchars($initials !== '' ? $initials : 'U', ENT_QUOTES, 'UTF-8');
+        $svg = '<svg xmlns="http://w3.org" width="128" height="128" viewBox="0 0 128 128">'
+            . '<rect width="128" height="128" rx="64" fill="#192f52"/>'
+            . '<text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="48" font-weight="800">'
+            . $label
+            . '</text></svg>';
+
+        return 'data:image/svg+xml;utf8,' . rawurlencode($svg);
     }
 }

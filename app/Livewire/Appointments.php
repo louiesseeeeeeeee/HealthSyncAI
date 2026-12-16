@@ -74,6 +74,7 @@ class Appointments extends Component
     public string $status = 'scheduled';
 
     public string $notes = '';
+    public string $aiConversationSummary = '';
 
     public ?int $cancellingAppointmentId = null;
 
@@ -294,6 +295,69 @@ class Appointments extends Component
         $this->resetPage();
     }
 
+    public function recordAppointmentTimeIn(int $appointmentId): void
+    {
+        $appointment = Appointment::query()->with('patient')->findOrFail($appointmentId);
+        $appointment->forceFill(['status' => 'in_progress'])->save();
+
+        $checkIn = CheckIn::query()
+            ->where('appointment_id', $appointment->id)
+            ->latest('id')
+            ->first();
+
+        if ($checkIn) {
+            $checkIn->forceFill([
+                'status' => 'in_consultation',
+                'checked_in_at' => $checkIn->checked_in_at ?: now(),
+                'consultation_started_at' => $checkIn->consultation_started_at ?: now(),
+            ])->save();
+        } else {
+            $campus = strtolower($appointment->patient?->campus ?: (auth()->user()?->campus ?: 'qc'));
+            $todayDate = ClinicTime::today()->toDateString();
+            $nextQueue = ((int) ClinicTime::whereBusinessDate(
+                CheckIn::query()->where('campus', $campus),
+                'check_in_date'
+            )->max('queue_number')) + 1;
+
+            CheckIn::query()->create([
+                'patient_id' => $appointment->patient_id,
+                'appointment_id' => $appointment->id,
+                'campus' => $campus,
+                'visit_type' => 'online_appointment',
+                'check_in_date' => $todayDate,
+                'queue_number' => $nextQueue,
+                'first_name' => $appointment->patient?->first_name ?: 'Patient',
+                'last_name' => $appointment->patient?->last_name ?: 'Record',
+                'reason_for_visit' => $appointment->appointment_type,
+                'status' => 'in_consultation',
+                'checked_in_at' => now(),
+                'consultation_started_at' => now(),
+            ]);
+        }
+
+        session()->flash('status', "Time In recorded for {$appointment->patient?->full_name} at " . ClinicTime::formatSystemTimestamp(now(), 'h:i A') . ".");
+    }
+
+    public function recordAppointmentTimeOut(int $appointmentId): void
+    {
+        $appointment = Appointment::query()->with('patient')->findOrFail($appointmentId);
+        $appointment->forceFill(['status' => 'completed'])->save();
+
+        $checkIn = CheckIn::query()
+            ->where('appointment_id', $appointment->id)
+            ->latest('id')
+            ->first();
+
+        if ($checkIn) {
+            $checkIn->forceFill([
+                'status' => 'completed',
+                'completed_at' => now(),
+            ])->save();
+        }
+
+        session()->flash('status', "Time Out recorded for {$appointment->patient?->full_name} at " . ClinicTime::formatSystemTimestamp(now(), 'h:i A') . ". Visit marked completed.");
+    }
+
     public function openForm(): void
     {
         $this->resetForm();
@@ -316,11 +380,8 @@ class Appointments extends Component
         $availability = app(AppointmentAvailability::class);
         $clinicProvider = $availability->providerForSlot($scheduledAt, $this->availabilityProviderFilterId);
 
-        if ($clinicProvider === null || ! $availability->isAvailable(
-            $scheduledAt,
-            clinicProviderId: $clinicProvider->id,
-        )) {
-            $this->addError('scheduledAt', 'That date and time is no longer available. Choose an open slot.');
+        if ($clinicProvider === null) {
+            $this->addError('scheduledAt', 'No provider is scheduled for that hour. Choose a scheduled hour.');
 
             return;
         }
@@ -337,7 +398,28 @@ class Appointments extends Component
 
     public function editAppointment(int $appointmentId): void
     {
-        $appointment = Appointment::findOrFail($appointmentId);
+        $appointment = Appointment::withoutGlobalScopes()->with(['checkIn', 'patient'])->findOrFail($appointmentId);
+        $linkedCheckIn = $appointment->checkIn
+            ?: \App\Models\CheckIn::withoutGlobalScopes()
+                ->where('appointment_id', $appointment->id)
+                ->latest('id')
+                ->first()
+            ?: ($appointment->patient_id
+                ? \App\Models\CheckIn::withoutGlobalScopes()
+                    ->where('patient_id', $appointment->patient_id)
+                    ->whereDate('created_at', $appointment->scheduled_at->toDateString())
+                    ->latest('id')
+                    ->first()
+                : null);
+
+        $rawSummary = trim((string) (
+            $linkedCheckIn?->symptom_summary
+            ?: $linkedCheckIn?->notes
+            ?: $linkedCheckIn?->reason_for_visit
+            ?: $appointment->notes
+            ?: ''
+        ));
+        $cleanSummary = trim(str_replace('**', '', $rawSummary));
 
         $this->editingAppointmentId = $appointment->id;
         $this->patientId = $appointment->patient_id;
@@ -347,7 +429,46 @@ class Appointments extends Component
         $this->provider = $appointment->provider;
         $this->appointmentType = $appointment->appointment_type;
         $this->status = $appointment->status;
-        $this->notes = $appointment->notes ?? '';
+        $this->aiConversationSummary = $cleanSummary;
+        $this->notes = trim(str_replace('**', '', (string) ($appointment->notes ?? ''))) !== ''
+            ? trim(str_replace('**', '', (string) $appointment->notes))
+            : $cleanSummary;
+
+        if (! $this->clinicProviderId && ! $this->physicianUserId && $cleanSummary !== '') {
+            $campusUpper = strtoupper(trim((string) ($appointment->campus ?: auth()->user()?->campus ?: 'QC')));
+            $haystack = strtolower($cleanSummary . ' ' . ($appointment->appointment_type ?? '') . ' ' . ($appointment->provider ?? ''));
+
+            $providers = \App\Models\ClinicProvider::withoutGlobalScopes()
+                ->with(['user' => fn ($q) => $q->withoutGlobalScopes()])
+                ->where('is_active', true)
+                ->whereHas('user', fn ($u) => $u->withoutGlobalScopes()->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper]))
+                ->get();
+
+            $matchedProvider = $providers->first(function ($cp) use ($haystack) {
+                $name = strtolower(trim((string) ($cp->user?->name ?: $cp->name)));
+                return $name !== '' && str_contains($haystack, $name);
+            });
+
+            if (! $matchedProvider) {
+                $wantsDentist = str_contains($haystack, 'dentist') || str_contains($haystack, 'dental') || str_contains($haystack, 'tooth');
+                $wantsPhysician = str_contains($haystack, 'physician') || str_contains($haystack, 'doctor') || str_contains($haystack, 'medical');
+
+                if ($wantsDentist) {
+                    $matchedProvider = $providers->first(fn ($cp) => ($cp->user?->role ?? '') === \App\Models\User::ROLE_DENTIST);
+                } elseif ($wantsPhysician) {
+                    $matchedProvider = $providers->first(fn ($cp) => ($cp->user?->role ?? '') === \App\Models\User::ROLE_PHYSICIAN);
+                }
+            }
+
+            if ($matchedProvider) {
+                $this->clinicProviderId = $matchedProvider->id;
+                $this->physicianUserId = $matchedProvider->user_id;
+                if ($matchedProvider->user?->name) {
+                    $this->provider = $matchedProvider->user->name;
+                }
+            }
+        }
+
         $this->showForm = true;
     }
 
@@ -649,6 +770,67 @@ class Appointments extends Component
         $this->resetForm();
     }
 
+    public function toggleProviderPresence(int $userId): void
+    {
+        $user = User::query()->findOrFail($userId);
+        $cp = ClinicProvider::query()->firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'name' => $user->name,
+                'provider_type' => $user->role,
+                'is_active' => true,
+                'created_by_user_id' => auth()->id(),
+            ]
+        );
+        $nextState = ! (bool) $cp->fresh()->is_present_in_clinic;
+        \Illuminate\Support\Facades\DB::table('clinic_providers')->where('id', $cp->id)->update(['is_present_in_clinic' => $nextState ? 1 : 0]);
+        if ($nextState) {
+            \App\Models\ProviderSchedule::query()->updateOrCreate(
+                ['clinic_provider_id' => $cp->id, 'scheduled_date' => $this->selectedDate, 'start_time' => '08:00:00', 'end_time' => '17:00:00'],
+                ['availability_status' => 'available']
+            );
+        }
+        session()->flash('status', $user->name . ' marked as ' . ($nextState ? 'In Clinic (On Duty)' : 'Out (Not in Clinic)') . '.');
+    }
+
+    public function deleteProviderSchedule(int $scheduleId): void
+    {
+        \App\Models\ProviderSchedule::query()->whereKey($scheduleId)->delete();
+        session()->flash('status', 'Provider schedule entry deleted.');
+    }
+
+    public function quickMarkProviderIn(): void
+    {
+        if (! $this->scheduleProviderUserId) {
+            return;
+        }
+        $this->scheduleStartTime = '08:00';
+        $this->scheduleEndTime = '17:00';
+        $this->saveProviderSchedule();
+    }
+
+    public function quickMarkProviderOut(): void
+    {
+        if (! $this->scheduleProviderUserId) {
+            return;
+        }
+        $provider = ClinicProvider::query()->where('user_id', (int) $this->scheduleProviderUserId)->first();
+        if ($provider) {
+            \App\Models\ProviderSchedule::query()
+                ->where('clinic_provider_id', $provider->id)
+                ->whereDate('scheduled_date', $this->selectedDate)
+                ->update(['availability_status' => 'unavailable']);
+            session()->flash('status', $provider->name . ' marked Out (Off Duty) for ' . \App\Support\ClinicTime::formatAppointment($this->selectedDate, 'M d, Y') . '.');
+        }
+    }
+
+    public function selectCalendarDate(string $date): void
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $this->selectedDate = $date;
+        }
+    }
+
     public function render(): View
     {
         $appointmentsQuery = ClinicTime::whereBusinessDate(
@@ -667,7 +849,38 @@ class Appointments extends Component
             ? null
             : ClinicProvider::query()->where('user_id', $this->scheduleProviderUserId)->value('id');
 
+        $baseDate = \Carbon\CarbonImmutable::parse($this->selectedDate ?: ClinicTime::today()->toDateString());
+        $monthStart = $baseDate->startOfMonth();
+        $monthEnd = $baseDate->endOfMonth();
+        $monthAppointments = Appointment::query()
+            ->whereBetween('scheduled_at', [$monthStart->startOfDay()->toDateTimeString(), $monthEnd->endOfDay()->toDateTimeString()])
+            ->when($this->patientFilter, fn ($q) => $q->where('patient_id', $this->patientFilter))
+            ->get(['id', 'scheduled_at', 'status']);
+
+        $countsByDate = [];
+        foreach ($monthAppointments as $appt) {
+            $dKey = $appt->scheduled_at->format('Y-m-d');
+            $countsByDate[$dKey] = ($countsByDate[$dKey] ?? 0) + 1;
+        }
+
+        $gridStart = $monthStart->startOfWeek(\Carbon\CarbonInterface::SUNDAY);
+        $gridEnd = $monthEnd->endOfWeek(\Carbon\CarbonInterface::SATURDAY);
+        $calendarDays = [];
+        for ($cursor = $gridStart; $cursor->lte($gridEnd); $cursor = $cursor->addDay()) {
+            $dStr = $cursor->toDateString();
+            $calendarDays[] = [
+                'date' => $dStr,
+                'day' => $cursor->day,
+                'inMonth' => $cursor->month === $baseDate->month,
+                'isToday' => $dStr === ClinicTime::today()->toDateString(),
+                'isSelected' => $dStr === $this->selectedDate,
+                'count' => $countsByDate[$dStr] ?? 0,
+            ];
+        }
+
         return view('livewire.appointments', [
+            'calendarMonthLabel' => $baseDate->format('F Y'),
+            'calendarDays' => $calendarDays,
             'appointments' => (clone $appointmentsQuery)
                 ->withCount(['rescheduleHistories', 'cancellationHistories'])
                 ->with(['cancellationHistories.cancelledBy:id,name'])
@@ -678,16 +891,18 @@ class Appointments extends Component
                 ])
                 ->orderBy('scheduled_at')
                 ->paginate(15),
-            'dailySlots' => app(AppointmentAvailability::class)->dailySlots(
-                $this->selectedDate,
-                $this->editingAppointmentId,
-                clinicProviderId: $this->availabilityProviderFilterId,
-            ),
+            'dailySlots' => $this->availabilityProviderFilterId
+                ? app(AppointmentAvailability::class)->dailySlots(
+                    $this->selectedDate,
+                    $this->editingAppointmentId,
+                    clinicProviderId: $this->availabilityProviderFilterId,
+                )
+                : [],
             'patients' => Patient::query()->orderBy('last_name')->orderBy('first_name')->get(),
             'clinicProviders' => ClinicProvider::query()
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name', 'provider_type']),
+                ->get(['id', 'name', 'provider_type', 'user_id', 'is_present_in_clinic']),
             'physicians' => User::query()
                 ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST])
                 ->where('approval_status', User::APPROVAL_APPROVED)
@@ -777,5 +992,15 @@ class Appointments extends Component
             'reviewed_by_user_id' => auth()->id(),
             'reviewed_at' => now(),
         ])->save();
+    }
+
+    public function deleteAccount(int $userId): void
+    {
+        if ($userId === auth()->id()) {
+            return;
+        }
+
+        \App\Models\User::whereKey($userId)->delete();
+        session()->flash('status', 'Account deleted.');
     }
 }
