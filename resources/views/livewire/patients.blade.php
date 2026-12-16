@@ -239,12 +239,12 @@
                                     <td data-label="Patient / Record no.">
                                         @if ($showDeleted)
                                             <div>
-                                                <strong>{{ $patient->full_name }}</strong>
+                                                <strong>{{ trim(preg_replace('/\bN\/?A\b/i', '', (string) $patient->full_name)) }}</strong>
                                                 <small class="block">{{ $patient->patient_number }}</small>
                                             </div>
                                         @else
                                             <button class="patient-select-button" type="button" wire:click="selectPatient({{ $patient->id }})">
-                                            <strong>{{ $patient->full_name }}</strong>
+                                            <strong>{{ trim(preg_replace('/\bN\/?A\b/i', '', (string) $patient->full_name)) }}</strong>
                                             <small>{{ $patient->patient_number }}</small>
                                             @if ($patient->identity)
                                                 <small class="block">{{ $patient->identity->school_id ?: $patient->identity->employee_id }}</small>
@@ -320,7 +320,7 @@
                 @if ($selectedPatient)
                     <div class="patient-summary-header">
                         <p>Patient summary</p>
-                        <h3>{{ $selectedPatient->full_name }}</h3>
+                        <h3>{{ trim(preg_replace('/\bN\/?A\b/i', '', (string) $selectedPatient->full_name)) }}</h3>
                         <small>{{ $selectedPatient->patient_number }} · Registered {{ \App\Support\ClinicTime::formatSystemTimestamp($selectedPatient->created_at, 'd M Y') }}</small>
                     </div>
 

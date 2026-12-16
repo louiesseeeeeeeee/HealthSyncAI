@@ -45,3 +45,84 @@
 </header>
 
 @include('partials.floating-toast')
+
+@php
+    $routeName = (string) (request()->route()?->getName() ?? '');
+    $isDashboardOrAuth = request()->routeIs('dashboard', 'super-admin.dashboard', 'login', 'register', 'password.*', 'verification.*');
+    $hasDedicatedOverview = in_array($routeName, [
+        'patients',
+        'appointments',
+        'prescriptions',
+        'staff-activity',
+        'medical-records',
+        'patient-identities',
+        'medical-supplies',
+        'super-admin.accounts',
+        'super-admin.system-monitoring',
+        'super-admin.security-center',
+        'profile.edit',
+    ], true);
+
+    $activeCampusCode = strtoupper(trim((string) (auth()->user()?->campus ?? 'QC')));
+    $activeCampusLabel = $activeCampusCode === 'AC' ? 'Antipolo Campus (AC)' : 'Quezon City Campus (QC)';
+    $sectionTitle = trim((string) ($section ?? 'Workspace'));
+
+    $pageAiMeta = match (true) {
+        str_contains($routeName, 'check-ins') => [
+            'title' => 'Clinic Check-In & Triage Queue Summary',
+            'summary' => 'Monitor live walk-in and scheduled student arrivals, verify QR-CDMC-020 School Health Examination Cards, and manage active consultation queue flow.',
+        ],
+        str_contains($routeName, 'provider-schedules') => [
+            'title' => 'Provider Availability & Clinic Hours Summary',
+            'summary' => 'Configure campus operating hours, lunch windows, and physician/dentist daily availability so patient bookings reflect real-time clinic coverage.',
+        ],
+        str_contains($routeName, 'patient-identities.import') => [
+            'title' => 'AI-Assisted Student Roster Import Summary',
+            'summary' => 'Upload CSV, TXT, or XLSX student rosters to automatically map columns, extract middle initials, normalize year levels, and prevent duplicate Student IDs.',
+        ],
+        str_contains($routeName, 'student-clinic-records') => [
+            'title' => 'Student Clinical History & Longitudinal Chart Summary',
+            'summary' => 'Review complete consultation encounters, vital signs, prescriptions, laboratory notes, and clearance records linked to this student.',
+        ],
+        str_contains($routeName, 'physician-consultations') => [
+            'title' => 'Physician Consultation & Clinical Sign-Off Summary',
+            'summary' => 'Conduct active medical consultations, document clinical findings, issue prescriptions, and complete student medical clearance sign-offs.',
+        ],
+        str_contains($routeName, 'laboratory') => [
+            'title' => 'Laboratory Diagnostics & Screening Summary',
+            'summary' => 'Track requested diagnostic tests, record CBC/urinalysis/X-ray results, and synchronize lab clearances with student health cards.',
+        ],
+        str_contains($routeName, 'patient.appointments') || str_contains($routeName, 'appointment') => [
+            'title' => 'Student Appointment Booking & Schedule Summary',
+            'summary' => 'Book or review medical and dental clinic visits based on live campus operating hours and available clinic providers.',
+        ],
+        str_contains($routeName, 'patient.visit-status') => [
+            'title' => 'Live Clinic Queue & Visit Status Summary',
+            'summary' => 'Track your current queue position, consultation status, and recent clinic visit updates in real time.',
+        ],
+        str_contains($routeName, 'patient.profile') => [
+            'title' => 'Student Health Profile & School Health Card Summary',
+            'summary' => 'Review your verified student identity, emergency contact details, medical history, and yearly physical exam completion status.',
+        ],
+        str_contains($routeName, 'workflow-assistant') => [
+            'title' => 'HealthSyncAI Clinical Workflow Copilot Summary',
+            'summary' => 'Use AI-assisted triage guidance, queue prioritization, and campus workflow insights tailored to your role.',
+        ],
+        str_contains($routeName, 'user-presence') || str_contains($routeName, 'admin-users') => [
+            'title' => 'Campus Personnel & Clinic Presence Summary',
+            'summary' => 'View active clinic staff, physicians, and dentists on duty and manage campus personnel access.',
+        ],
+        default => [
+            'title' => $sectionTitle . ' — AI Workspace Summary',
+            'summary' => 'Review and manage live records, actions, and clinical workflows scoped strictly to ' . $activeCampusLabel . '.',
+        ],
+    };
+@endphp
+
+@if (! $isDashboardOrAuth && ! $hasDedicatedOverview)
+    @include('livewire.partials.ai-category-overview', [
+        'title' => $pageAiMeta['title'],
+        'summary' => $pageAiMeta['summary'],
+        'details' => 'Campus isolation active: ' . $activeCampusLabel . ' data only.',
+    ])
+@endif

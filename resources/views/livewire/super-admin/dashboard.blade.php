@@ -41,15 +41,7 @@
                     </button>
                 </div>
             </header>
-
-    @include('livewire.partials.ai-category-overview', [
-                'title' => 'Multi-Campus System Oversight & Governance',
-                'summary' => 'Here is where Super Admin monitors live active sessions across Quezon City and Antipolo campuses, inspects database health, reviews authentication security logs, and manages personnel account approvals.',
-                'details' => 'Live campus view: ' . ($selectedCampus === 'all' ? 'All Campuses (QC & Antipolo)
-    ' : strtoupper($selectedCampus) . ' Campus') . ' · ' . ($counts['Online now'] ?? 0) . ' user(s) currently active.',
-            ])
-
-            <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Account overview">
+<section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Account overview">
                 @foreach ($counts as $label => $count)
                     @php
                         [$cardStyle, $labelColor, $numColor] = match ($label) {
