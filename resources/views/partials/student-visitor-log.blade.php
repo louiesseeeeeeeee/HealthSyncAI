@@ -14,9 +14,19 @@
         ->get();
 
     $defaultHistoryDate = \App\Support\ClinicTime::today()->toDateString();
+    $activePatientIds = $activeInsideLogs->pluck('patient_id')->filter()->map(fn ($id) => (int) $id)->all();
+    $activeIdentityNums = $activeInsideLogs->pluck('identity_number')->filter()->map(fn ($s) => strtolower(trim((string) $s)))->all();
+    $activeFullNames = $activeInsideLogs->map(fn ($l) => strtolower(trim((string) ($l->full_name ?: ($l->first_name . ' ' . $l->last_name)))))->filter()->all();
+    $isCurrentlyActive = function (?int $pid, ?string $idNum, string $fullName) use ($activePatientIds, $activeIdentityNums, $activeFullNames): bool {
+        if ($pid && in_array((int) $pid, $activePatientIds, true)) return true;
+        if ($idNum && in_array(strtolower(trim($idNum)), $activeIdentityNums, true)) return true;
+        if ($fullName !== '' && in_array(strtolower(trim($fullName)), $activeFullNames, true)) return true;
+        return false;
+    };
     $directoryCandidates = collect();
     foreach (\App\Models\Patient::query()->with('identity')->orderBy('last_name')->get() as $p) {
         $sid = $p->identity?->school_id ?: $p->patient_number;
+        if ($isCurrentlyActive($p->id, $sid, (string) $p->full_name)) continue;
         $directoryCandidates->push([
             'label' => $p->full_name,
             'id_num' => $sid,
@@ -26,7 +36,7 @@
     }
     foreach ((class_exists(\App\Models\PatientIdentity::class) ? \App\Models\PatientIdentity::query() : \App\Models\Patient::query()->whereRaw('1=0'))->orderBy('last_name')->get() as $si) {
         $full = trim($si->first_name . ' ' . ($si->middle_name ? $si->middle_name . ' ' : '') . $si->last_name);
-        if (! $directoryCandidates->contains(fn ($item) => strtolower((string) $item['id_num']) === strtolower((string) $si->school_id))) {
+        if (! $isCurrentlyActive(null, $si->school_id, $full) && ! $directoryCandidates->contains(fn ($item) => strtolower((string) $item['id_num']) === strtolower((string) $si->school_id))) {
             $directoryCandidates->push([
                 'label' => $full,
                 'id_num' => $si->school_id,
