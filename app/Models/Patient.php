@@ -69,21 +69,28 @@ class Patient extends Model
         $datePart = now('Asia/Manila')->format('Ymd');
         $prefix = "PAT{$campusCode}-{$datePart}-" . ($isEmergency ? 'EU' : '');
 
-        $latest = static::withoutGlobalScopes()
+        $patNums = static::withoutGlobalScopes()
             ->withTrashed()
             ->where('patient_number', 'like', $prefix . '%')
-            ->orderByDesc('patient_number')
-            ->value('patient_number');
+            ->pluck('patient_number');
 
-        $nextSeq = 1;
-        if (is_string($latest) && str_starts_with($latest, $prefix)) {
-            $suffix = substr($latest, strlen($prefix));
-            if (ctype_digit($suffix)) {
-                $nextSeq = ((int) $suffix) + 1;
+        $ciNums = \Illuminate\Support\Facades\Schema::hasTable('check_ins')
+            ? \App\Models\CheckIn::withoutGlobalScopes()
+                ->where('identity_number', 'like', $prefix . '%')
+                ->pluck('identity_number')
+            : collect();
+
+        $maxSeq = 0;
+        foreach ($patNums->merge($ciNums) as $code) {
+            if (is_string($code) && str_starts_with($code, $prefix)) {
+                $suffix = substr($code, strlen($prefix));
+                if (ctype_digit($suffix)) {
+                    $maxSeq = max($maxSeq, (int) $suffix);
+                }
             }
         }
 
-        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) ($maxSeq + 1), 4, '0', STR_PAD_LEFT);
     }
 
     protected static function booted(): void

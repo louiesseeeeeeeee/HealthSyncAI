@@ -292,7 +292,8 @@
       </div>
       
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.6rem;">
-        <div><label style="font-size:0.7rem;font-weight:700;">Student ID</label><input name="identity_number" id="em_sid" placeholder="e.g. 2026-0001" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
+        <div><label style="font-size:0.7rem;font-weight:700;color:#192f52;">Patient Number (Auto)</label><input name="patient_number" id="em_patnum" readonly style="width:100%;border:1px solid #cbd5e1;background:#f1f5f9;color:#192f52;font-weight:700;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
+        <div><label style="font-size:0.7rem;font-weight:700;">Student ID</label><input name="identity_number" id="em_sid" placeholder="e.g. 2024-00123" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Last Name</label><input name="last_name" id="em_ln" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">First Name</label><input name="first_name" id="em_fn" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Middle Name</label><input name="middle_name" id="em_mn" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
@@ -300,32 +301,36 @@
         <div><label style="font-size:0.7rem;font-weight:700;">Gender</label><select name="gender" id="em_gender" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"><option value="">Select</option><option value="Female">Female</option><option value="Male">Male</option></select></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Civil Status</label><select name="civil_status" id="em_cs" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"><option value="">Select</option><option value="Single">Single</option><option value="Married">Married</option><option value="Widowed">Widowed</option></select></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Strand / Course</label>@php
-  $wccCourses = collect([
-    "Bachelor of Science in Nursing (BSN)",
-    "Bachelor of Science in Medical Technology / Medical Laboratory Science (BSMT / BSMLS)",
-    "Bachelor of Science in Radiologic Technology (BSRT)",
-    "Bachelor of Science in Physical Therapy (BSPT)",
-    "Bachelor of Science in Pharmacy (BSP)",
-    "Bachelor of Science in Nutrition and Dietetics (BSND)",
-    "Bachelor of Science in Psychology (BS Psych)",
-    "Bachelor of Science in Biology (BS Bio)",
-    "Bachelor of Science in Tourism Management (BSTM)",
-    "Bachelor of Science in Hospitality Management (BSHM)",
-    "Bachelor of Science in Information Technology (BSIT)",
-    "Bachelor of Science in Business Administration (BSBA)",
-    "Bachelor of Science in Real Estate Management (BSREM)",
-    "Bachelor of Public Administration (BPA)",
-    "BS in Accountancy (BSA)",
-    "BS in Business Administration – Major in Marketing Management (BSBA)",
-    "BS in Criminology (BSCrim)",
-    "BS in Entertainment and Multimedia Computing – Major in Game Development (BSEMC)",
-    "BS in Hospitality Management – Specialized in Cruise Ship Management (BSHM)",
-    "BS in Information Technology – Specialized in Cyber Security, Game Development, Digital Animation, Data Analytics, or Healthcare Information Systems (BSIT)",
-    "BS in Nursing (BSN)",
-    "BS in Real Estate Management (BSREM)",
-    "BS in Tourism Management – Leading to Flight Attendant (BSTM)",
-    "BA in Communication – Specialized in Multimedia Arts (BAComm)",
-  ])->unique()->values();
+  $isAntipoloCampus = str_starts_with(strtoupper((string) (auth()->user()?->campus ?? 'QC')), 'A');
+  $wccCourses = $isAntipoloCampus
+    ? collect([
+        "BS in Accountancy (BSA)",
+        "BS in Business Administration – Major in Marketing Management (BSBA)",
+        "BS in Criminology (BSCrim)",
+        "BS in Entertainment and Multimedia Computing – Major in Game Development (BSEMC)",
+        "BS in Hospitality Management – Specialized in Cruise Ship Management (BSHM)",
+        "BS in Information Technology – Specialized in Cyber Security, Game Development, Digital Animation, Data Analytics, or Healthcare Information Systems (BSIT)",
+        "BS in Nursing (BSN)",
+        "BS in Real Estate Management (BSREM)",
+        "BS in Tourism Management – Leading to Flight Attendant (BSTM)",
+        "BA in Communication – Specialized in Multimedia Arts (BAComm)",
+      ])
+    : collect([
+        "Bachelor of Science in Nursing (BSN)",
+        "Bachelor of Science in Medical Technology / Medical Laboratory Science (BSMT / BSMLS)",
+        "Bachelor of Science in Radiologic Technology (BSRT)",
+        "Bachelor of Science in Physical Therapy (BSPT)",
+        "Bachelor of Science in Pharmacy (BSP)",
+        "Bachelor of Science in Nutrition and Dietetics (BSND)",
+        "Bachelor of Science in Psychology (BS Psych)",
+        "Bachelor of Science in Biology (BS Bio)",
+        "Bachelor of Science in Tourism Management (BSTM)",
+        "Bachelor of Science in Hospitality Management (BSHM)",
+        "Bachelor of Science in Information Technology (BSIT)",
+        "Bachelor of Science in Business Administration (BSBA)",
+        "Bachelor of Science in Real Estate Management (BSREM)",
+        "Bachelor of Public Administration (BPA)",
+      ]);
 @endphp
 <select name="strand_course" id="em_sc" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;background:#ffffff;"><option value="">Select Strand / Course</option>@foreach ($wccCourses as $courseOpt)<option value="{{ $courseOpt }}">{{ $courseOpt }}</option>@endforeach</select></div>
         <div><label style="font-size:0.7rem;font-weight:700;">Mobile Number</label><input name="phone" id="em_phone" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;"></div>
@@ -344,6 +349,6 @@
 </div>
 <script>
 
-window.wccOpenEmModal=function(btn){const d=btn.dataset;const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';const cleanPat=(d.patnum && !/^PAT-[A-Z0-9]+$/i.test(d.patnum))?d.patnum:autoEu;const cleanSid=(d.sid && !/^PAT/i.test(d.sid))?d.sid:'';document.getElementById('wcc-em-form').action='/workspace/visitor-log/'+d.id+'/emergency-update';document.getElementById('em_pid').value=d.pid||'';if(document.getElementById('em_sid')){const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';document.getElementById('em_sid').value=(d.sid && !/^PAT-[A-Z0-9]+$/i.test(d.sid))?d.sid:autoEu;}document.getElementById('em_fn').value=d.fn||'';document.getElementById('em_mn').value=d.mn||'';document.getElementById('em_ln').value=d.ln||'';document.getElementById('em_dob').value=d.dob||'';document.getElementById('em_gender').value=d.gender||'';if(document.getElementById('em_cs'))document.getElementById('em_cs').value=d.cs||'';if(document.getElementById('em_sc')){const scEl=document.getElementById('em_sc');const scVal=d.sc||'';if(scVal && ![...scEl.options].some(o=>o.value===scVal)){const opt=new Option(scVal,scVal,true,true);scEl.add(opt);}scEl.value=scVal;}document.getElementById('em_phone').value=d.phone||'';document.getElementById('em_email').value=d.email||'';document.getElementById('em_addr').value=d.addr||'';document.getElementById('em_ecn').value=d.ecn||'';document.getElementById('em_ecr').value=d.ecr||'';document.getElementById('em_ecp').value=d.ecp||'';document.getElementById('em_qr').value='1';document.getElementById('em_badge').textContent=d.pid?'Linked to Student #'+d.pid+' (Emergency preserved)':'Unlinked Emergency Walk-In';document.getElementById('wcc-em-modal').style.display='flex';};
+window.wccOpenEmModal=function(btn){const d=btn.dataset;const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';const cleanPat=(d.patnum && !/^PAT-[A-Z0-9]+$/i.test(d.patnum))?d.patnum:autoEu;const cleanSid=(d.sid && !/^PAT/i.test(d.sid))?d.sid:'';document.getElementById('wcc-em-form').action='/workspace/visitor-log/'+d.id+'/emergency-update';document.getElementById('em_pid').value=d.pid||'';if(document.getElementById('em_patnum'))document.getElementById('em_patnum').value=cleanPat;if(document.getElementById('em_sid'))document.getElementById('em_sid').value=cleanSid;document.getElementById('em_fn').value=d.fn||'';document.getElementById('em_mn').value=d.mn||'';document.getElementById('em_ln').value=d.ln||'';document.getElementById('em_dob').value=d.dob||'';document.getElementById('em_gender').value=d.gender||'';if(document.getElementById('em_cs'))document.getElementById('em_cs').value=d.cs||'';if(document.getElementById('em_sc')){const scEl=document.getElementById('em_sc');const scVal=d.sc||'';if(scVal && ![...scEl.options].some(o=>o.value===scVal)){const opt=new Option(scVal,scVal,true,true);scEl.add(opt);}scEl.value=scVal;}document.getElementById('em_phone').value=d.phone||'';document.getElementById('em_email').value=d.email||'';document.getElementById('em_addr').value=d.addr||'';document.getElementById('em_ecn').value=d.ecn||'';document.getElementById('em_ecr').value=d.ecr||'';document.getElementById('em_ecp').value=d.ecp||'';document.getElementById('em_qr').value='1';document.getElementById('em_badge').textContent=d.pid?'Linked to Student #'+d.pid+' (Emergency preserved)':'Unlinked Emergency Walk-In';document.getElementById('wcc-em-modal').style.display='flex';};
 window.wccEmSearch=async function(q){const box=document.getElementById('em_res');if(!q||q.trim().length<1){box.style.display='none';return;}const r=await fetch('/workspace/visitor-log/student-search?q='+encodeURIComponent(q.trim()));const list=await r.json();box.innerHTML=list.length?'':'<div style="padding:0.5rem;font-size:0.75rem;color:#64748b;">No match</div>';list.forEach(s=>{const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;text-align:left;padding:0.5rem 0.7rem;border:0;border-bottom:1px solid #f1f5f9;background:#fff;cursor:pointer;display:flex;justify-content:space-between;font-size:0.78rem;';b.innerHTML='<b>'+s.full_name+'</b><span>'+(s.student_id||'')+'</span>';b.onclick=()=>{document.getElementById('em_pid').value=s.patient_id||'';if(document.getElementById('em_sid'))document.getElementById('em_sid').value=s.student_id||'';document.getElementById('em_fn').value=s.first_name||'';document.getElementById('em_mn').value=s.middle_name||'';document.getElementById('em_ln').value=s.last_name||'';document.getElementById('em_dob').value=s.date_of_birth||'';document.getElementById('em_gender').value=s.gender||'';document.getElementById('em_cs').value=s.civil_status||'';document.getElementById('em_sc').value=s.strand_course||'';document.getElementById('em_phone').value=s.phone||'';document.getElementById('em_email').value=s.email||'';document.getElementById('em_addr').value=s.address||'';document.getElementById('em_ecn').value=s.emergency_contact_name||'';document.getElementById('em_ecr').value=s.emergency_contact_relationship||'';document.getElementById('em_ecp').value=s.emergency_contact_number||'';document.getElementById('em_badge').textContent='Linked: '+s.full_name+' ('+(s.student_id||'')+')';box.style.display='none';};box.appendChild(b);});box.style.display='block';};
 </script>
