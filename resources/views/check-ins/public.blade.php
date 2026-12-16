@@ -4,18 +4,16 @@
 .public-checkin-right-pinned { order: -1; width: 100%; }
 .public-checkin-left-scroll { width: 100%; min-width: 0; }
 @media (min-width: 1024px) {
-  .public-checkin-layout { display: block; }
-  .public-checkin-left-scroll { margin-right: 450px !important; width: auto !important; }
+  .public-checkin-layout { display: flex !important; flex-direction: row !important; align-items: flex-start !important; gap: 1.5rem !important; }
+  .public-checkin-left-scroll { flex: 1 1 auto !important; min-width: 0 !important; margin-right: 0 !important; width: auto !important; }
   .public-checkin-right-pinned {
     order: 0 !important;
-    position: fixed !important;
-    top: 4.75rem !important;
-    right: 1.5rem !important;
+    position: static !important;
     width: 415px !important;
-    padding-bottom: 1.5rem !important;
-    max-height: calc(100vh - 5.5rem) !important;
-    overflow-y: auto !important;
-    z-index: 30 !important;
+    flex-shrink: 0 !important;
+    padding-bottom: 2rem !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 }
 </style>
