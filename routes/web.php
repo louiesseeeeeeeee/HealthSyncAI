@@ -1554,9 +1554,32 @@ SYS;
         $qrAllowed = true;
         $concerns = array_values(array_filter(is_array($checkin->symptom_concern) ? $checkin->symptom_concern : ['Emergency Triage - Immediate Care'], fn ($c) => $c !== 'QR_STUDENT_FILL_OPEN'));
         if ($qrAllowed) $concerns[] = 'QR_STUDENT_FILL_OPEN';
+        $campusCode = auth()->user()?->campus ?? $checkin->campus ?? 'QC';
+        $submittedSid = trim((string) $request->input('identity_number'));
+        if ($submittedSid === '' || preg_match('/^PAT-[A-Z0-9]+$/i', $submittedSid)) {
+            $submittedSid = \App\Models\Patient::generatePatientNumber($campusCode, true);
+        }
+        if (! $patient && ($request->filled('first_name') || $request->filled('last_name'))) {
+            $patient = \App\Models\Patient::create([
+                'patient_number' => $submittedSid,
+                'campus' => str_starts_with(strtoupper((string) $campusCode), 'A') ? 'Antipolo' : 'QC',
+                'status' => 'emergency',
+                'first_name' => trim((string) $request->input('first_name')) ?: ($checkin->first_name ?? 'Emergency'),
+                'middle_name' => trim((string) $request->input('middle_name')) ?: null,
+                'last_name' => trim((string) $request->input('last_name')) ?: ($checkin->last_name ?? 'Patient'),
+                'date_of_birth' => $request->input('date_of_birth') ?: null,
+                'gender' => $request->input('gender') ?: null,
+                'phone' => trim((string) $request->input('phone')) ?: null,
+                'email' => trim((string) $request->input('email')) ?: null,
+                'address' => trim((string) $request->input('address')) ?: null,
+                'emergency_contact_name' => trim((string) $request->input('emergency_contact_name')) ?: null,
+                'emergency_contact_relationship' => trim((string) $request->input('emergency_contact_relationship')) ?: null,
+                'emergency_contact_phone' => trim((string) $request->input('emergency_contact_number')) ?: null,
+            ]);
+        }
         $checkin->update([
             'patient_id' => $patient?->id ?? $checkin->patient_id,
-            'identity_number' => trim((string) $request->input('identity_number')) ?: ($patient?->patient_number ?? $checkin->identity_number),
+            'identity_number' => $submittedSid,
             'first_name' => trim((string) $request->input('first_name')) ?: $checkin->first_name,
             'middle_name' => trim((string) $request->input('middle_name')) ?: null,
             'last_name' => trim((string) $request->input('last_name')) ?: $checkin->last_name,

@@ -57,6 +57,47 @@ class Patient extends Model
         ];
     }
 
+    public static function resolveCampusCode(?string $campus = null): string
+    {
+        $raw = strtoupper(trim((string) ($campus ?: (auth()->user()?->campus ?? 'QC'))));
+        return str_starts_with($raw, 'A') ? 'AC' : 'QC';
+    }
+
+    public static function generatePatientNumber(?string $campus = null, bool $isEmergency = false): string
+    {
+        $campusCode = static::resolveCampusCode($campus);
+        $datePart = now('Asia/Manila')->format('Ymd');
+        $prefix = "PAT{$campusCode}-{$datePart}-" . ($isEmergency ? 'EU' : '');
+
+        $latest = static::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('patient_number', 'like', $prefix . '%')
+            ->orderByDesc('patient_number')
+            ->value('patient_number');
+
+        $nextSeq = 1;
+        if (is_string($latest) && str_starts_with($latest, $prefix)) {
+            $suffix = substr($latest, strlen($prefix));
+            if (ctype_digit($suffix)) {
+                $nextSeq = ((int) $suffix) + 1;
+            }
+        }
+
+        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Patient $patient): void {
+            $num = trim((string) ($patient->patient_number ?? ''));
+            if ($num === '' || preg_match('/^PAT-[A-Z0-9]{6,}$/i', $num)) {
+                $isEmergency = str_contains(strtolower((string) ($patient->status ?? '')), 'emergency')
+                    || str_contains(strtolower((string) ($patient->status ?? '')), 'urgent');
+                $patient->patient_number = static::generatePatientNumber($patient->campus, $isEmergency);
+            }
+        });
+    }
+
     public function getFullNameAttribute(): string
     {
         return implode(' ', array_filter([
