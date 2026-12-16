@@ -171,7 +171,7 @@
                                         $isAvailableStatus = strtolower($statusLabel) === 'available';
                                     @endphp
                                     <div
-                                        @if ($idx >= 6) x-show="showAllShifts" x-cloak @endif
+                                        x-show="showAllShifts || {{ $idx }} < 6"
                                         style="border: 1px solid {{ $isTodayDuty ? '#93c5fd' : '#e2e8f0' }}; background-color: {{ $isTodayDuty ? '#eff6ff' : '#f8fafc' }}; border-radius: 0.9rem; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.3rem;"
                                     >
                                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
