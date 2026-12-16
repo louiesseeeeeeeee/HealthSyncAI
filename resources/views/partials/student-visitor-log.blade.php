@@ -182,12 +182,12 @@
                                 <td>
                                     @php $patNum = $log->patient?->patient_number ?: (str_starts_with((string) $log->identity_number, 'PAT') ? $log->identity_number : null); @endphp
                                     @if ($patNum && $log->patient_id && $log->time_in_at)
-                                        <a href="{{ route('medical-records', ['patient' => $log->patient_id]) }}" title="Open Patient Health Examination Card & Medical Records" style="display: inline-flex; align-items: center; gap: 0.35rem; background-color: #dbeafe; color: #1d4ed8; border: 1.5px solid #93c5fd; padding: 0.25rem 0.6rem; border-radius: 0.5rem; font-size: 0.76rem; font-weight: 800; text-decoration: none; box-shadow: 0 1px 2px rgba(29, 78, 216, 0.12);">
+                                        <a href="{{ route('patients.show', $log->patient_id) }}" title="Open Patient Health Examination Card & Medical Records" style="display: inline-flex; align-items: center; gap: 0.35rem; background-color: #dbeafe; color: #1d4ed8; border: 1.5px solid #93c5fd; padding: 0.25rem 0.6rem; border-radius: 0.5rem; font-size: 0.76rem; font-weight: 800; text-decoration: none; box-shadow: 0 1px 2px rgba(29, 78, 216, 0.12);">
                                             <span>{{ $patNum }}</span>
                                             <span aria-hidden="true">↗</span>
                                         </a>
                                     @elseif ($patNum && $log->patient_id)
-                                        <a href="{{ route('medical-records', ['patient' => $log->patient_id]) }}" style="font-weight: 800; color: #192f52; text-decoration: underline;">{{ $patNum }}</a>
+                                        <a href="{{ route('patients.show', $log->patient_id) }}" style="display: inline-flex; align-items: center; gap: 0.35rem; background-color: #dbeafe; color: #1d4ed8; border: 1.5px solid #93c5fd; padding: 0.25rem 0.6rem; border-radius: 0.5rem; font-size: 0.76rem; font-weight: 800; text-decoration: none; box-shadow: 0 1px 2px rgba(29, 78, 216, 0.12);">{{ $patNum }}</a>
                                     @elseif ($patNum)
                                         <strong>{{ $patNum }}</strong>
                                     @else

@@ -55,6 +55,9 @@ class MedicalRecords extends Component
 
     public function mount(): void
     {
+        if ($this->patientFilter !== null) {
+            $this->patientId = $this->patientFilter;
+        }
         $this->selectedRecordId = $this->recordsQuery()->value('id');
     }
 

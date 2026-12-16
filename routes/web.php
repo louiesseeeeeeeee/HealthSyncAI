@@ -1603,10 +1603,18 @@ SYS;
         }
         $record->update($updates);
 
-        $redirectBase = strtok((string) url()->previous(), '#') ?: route('dashboard');
-        return redirect($redirectBase . '#clinic-counter-log-section')
-            ->with('status', 'Patient timed out and logged in Daily History.');
-    })->name('workspace.visitor-log.time-out');
+    if ($record->appointment_id) {
+        \App\Models\Appointment::withoutGlobalScopes()
+            ->whereKey($record->appointment_id)
+            ->update(['status' => 'completed']);
+    }
+    if ($record->patient_id) {
+        return redirect()->route('medical-records', ['patient' => $record->patient_id])
+            ->with('status', 'Patient timed out. Review saved physician/dentist record or add a nurse visit record below.');
+    }
+    return redirect()->route('medical-records')
+        ->with('status', 'Patient timed out. Review or add medical records below.');
+})->name('workspace.visitor-log.time-out');
     Route::get('/workspace/visitor-log/student-search', function (\Illuminate\Http\Request $request) {
         $activeIds = \App\Support\ClinicTime::whereBusinessDate(\App\Models\CheckIn::query()->whereNotIn('status', ['rejected', 'cancelled', 'completed'])->whereNull('completed_at'), 'check_in_date')->pluck('patient_id')->filter()->all();
         $q = trim((string) $request->query('q', ''));

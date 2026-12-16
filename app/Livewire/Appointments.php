@@ -335,7 +335,16 @@ class Appointments extends Component
             ]);
         }
 
-        session()->flash('status', "Time In recorded for {$appointment->patient?->full_name} at " . ClinicTime::formatSystemTimestamp(now(), 'h:i A') . ".");
+        $latestCheckIn = CheckIn::query()
+            ->where('appointment_id', $appointment->id)
+            ->latest('id')
+            ->first();
+        if ($latestCheckIn && \Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'time_in_at')) {
+            $latestCheckIn->forceFill(['time_in_at' => now()])->save();
+        }
+
+        session()->flash('status', "Time In recorded for {$appointment->patient?->full_name} at " . ClinicTime::formatSystemTimestamp(now(), 'h:i A') . ". Click their highlighted Patient # in the log above to open their Health Examination Card.");
+        $this->redirect(route('appointments') . '#clinic-counter-log-section');
     }
 
     public function recordAppointmentTimeOut(int $appointmentId): void
@@ -356,6 +365,11 @@ class Appointments extends Component
         }
 
         session()->flash('status', "Time Out recorded for {$appointment->patient?->full_name} at " . ClinicTime::formatSystemTimestamp(now(), 'h:i A') . ". Visit marked completed.");
+        if ($appointment->patient_id) {
+            $this->redirect(route('medical-records', ['patient' => $appointment->patient_id]));
+        } else {
+            $this->redirect(route('medical-records'));
+        }
     }
 
     public function openForm(): void
