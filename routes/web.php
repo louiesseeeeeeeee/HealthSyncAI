@@ -606,6 +606,10 @@ Route::middleware([
         ->middleware('role:physician,dentist')
         ->name('physician.consultations');
 
+Route::get('/medical-records', MedicalRecords::class)
+    ->middleware('role:admin,clinic_staff,physician,dentist')
+    ->name('medical-records');
+
     Route::middleware('role:super_admin')
         ->prefix('super-admin')
         ->name('super-admin.legacy.')
