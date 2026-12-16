@@ -101,30 +101,7 @@ campus ?? '')))),
         <div class="w-full px-4 pt-6 sm:px-8">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
-            <button
-                type="button"
-                x-on:click="showClinicSidebar = true"
-                style="width: 100%; text-align: left; background: linear-gradient(135deg, #192f52 0%, #1e3a8a 60%, #1d4ed8 100%); color: #ffffff; border-radius: 1.15rem; padding: 1.15rem 1.35rem; box-shadow: 0 10px 25px rgba(25, 47, 82, 0.16); border: 1px solid rgba(147, 197, 253, 0.35); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer;"
-            >
-                <div style="display: flex; align-items: center; gap: 0.9rem; min-width: 0;">
-                    <div style="width: 2.75rem; height: 2.75rem; border-radius: 0.85rem; background-color: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;">
-                        🩺
-                    </div>
-                    <div>
-                        <div style="display: flex; align-items: center; gap: 0.45rem;">
-                            <span style="width: 0.5rem; height: 0.5rem; border-radius: 9999px; background-color: #4ade80; display: inline-block;"></span>
-                            <span style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #bae6fd;">Live Campus Clinic Board</span>
-                        </div>
-                        <p style="margin: 0.2rem 0 0 0; font-size: 1.05rem; font-weight: 800; color: #ffffff; line-height: 1.25;">Check Clinic Info &amp; Doctors On Duty</p>
-                        <p style="margin: 0.2rem 0 0 0; font-size: 0.78rem; color: #dbeafe;">See who is currently in the clinic, urgent notice, contact numbers &amp; visit guide</p>
-                    </div>
-                </div>
-                <span style="background-color: #ffffff; color: #192f52; font-size: 0.8rem; font-weight: 800; padding: 0.55rem 1rem; border-radius: 0.75rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);">
-                    Open Clinic Info →
-                </span>
-            </button>
-
-            @include('check-ins.guided-intake')
+@include('check-ins.guided-intake')
 
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>

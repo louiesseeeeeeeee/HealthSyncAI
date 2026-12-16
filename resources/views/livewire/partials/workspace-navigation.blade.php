@@ -31,7 +31,7 @@
                 ],
             ],
         ],
-        $user->isPhysician() => [
+        ($user->isPhysician() || $user->role === 'dentist') => [
         'ariaLabel' => 'Physician navigation',
         'workspace' => 'CLINICAL WORKSPACE',
         'subtitle' => 'Physician / Dentist',

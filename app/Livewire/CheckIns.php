@@ -779,7 +779,11 @@ public function markTimeOut(int $checkInId): void
         $waitPredictions = $checkIns->getCollection()
             ->filter(fn (PatientCheckIn $checkIn): bool => $checkIn->status === 'registered')
             ->mapWithKeys(function (PatientCheckIn $checkIn) use ($predictor): array {
-                $prediction = $predictor->estimateRemainingWait($checkIn);
+                try {
+                    $prediction = $predictor->estimateRemainingWait($checkIn);
+                } catch (\Throwable) {
+                    $prediction = ['wait_minutes' => 10, 'people_ahead' => 0];
+                }
                 $estimatedFrom = $checkIn->requested_at?->isFuture() ? $checkIn->requested_at : ClinicTime::now();
                 $prediction['estimated_at'] = $estimatedFrom->copy()->addMinutes($prediction['wait_minutes']);
                 $prediction['people_ahead'] = $predictor->peopleAhead($checkIn);
