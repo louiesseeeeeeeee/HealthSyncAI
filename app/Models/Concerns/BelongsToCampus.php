@@ -5,9 +5,21 @@ namespace App\Models\Concerns;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 trait BelongsToCampus
 {
+    protected static array $campusColumnCache = [];
+
+    protected static function tableHasCampusColumn(string $table): bool
+    {
+        if (! array_key_exists($table, static::$campusColumnCache)) {
+            static::$campusColumnCache[$table] = Schema::hasColumn($table, 'campus');
+        }
+
+        return static::$campusColumnCache[$table];
+    }
+
     public static function bootBelongsToCampus(): void
     {
         static::addGlobalScope('campus_isolation', function (Builder $builder): void {
@@ -33,20 +45,26 @@ trait BelongsToCampus
             $table = $model->getTable();
 
             if ($model instanceof User) {
-                $builder->where($table . '.role', '!=', User::ROLE_SUPER_ADMIN)
-                    ->whereRaw('UPPER(COALESCE(' . $table . '.campus, ?)) = ?', ['QC', $userCampus]);
+                $builder->where($table . '.role', '!=', User::ROLE_SUPER_ADMIN);
+                if (static::tableHasCampusColumn($table)) {
+                    $builder->whereRaw('UPPER(COALESCE(' . $table . '.campus, ?)) = ?', ['QC', $userCampus]);
+                }
                 return;
             }
 
             if (property_exists($model, 'campusScopeRelation') && is_string($model->campusScopeRelation)) {
                 $builder->whereHas($model->campusScopeRelation, function (Builder $q) use ($userCampus): void {
                     $relTable = $q->getModel()->getTable();
-                    $q->whereRaw('UPPER(COALESCE(' . $relTable . '.campus, ?)) = ?', ['QC', $userCampus]);
+                    if (static::tableHasCampusColumn($relTable)) {
+                        $q->whereRaw('UPPER(COALESCE(' . $relTable . '.campus, ?)) = ?', ['QC', $userCampus]);
+                    }
                 });
                 return;
             }
 
-            $builder->whereRaw('UPPER(COALESCE(' . $table . '.campus, ?)) = ?', ['QC', $userCampus]);
+            if (static::tableHasCampusColumn($table)) {
+                $builder->whereRaw('UPPER(COALESCE(' . $table . '.campus, ?)) = ?', ['QC', $userCampus]);
+            }
         });
 
         static::creating(function (Model $model): void {
@@ -55,6 +73,11 @@ trait BelongsToCampus
             }
 
             if (property_exists($model, 'campusScopeRelation')) {
+                return;
+            }
+
+            $table = $model->getTable();
+            if (! static::tableHasCampusColumn($table)) {
                 return;
             }
 
