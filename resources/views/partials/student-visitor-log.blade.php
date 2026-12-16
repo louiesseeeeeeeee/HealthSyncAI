@@ -192,7 +192,7 @@
                                             <button type="submit" class="small-outline-button" style="background-color: #16a34a; color: #ffffff; border-color: #15803d; font-weight: 700;">Time In</button>
                                         </form>
                                     @else
-                                        @if ($vType === 'emergency')<button type="button" onclick="window.wccOpenEmModal(this)" data-id="{{ $log->id }}" data-pid="{{ $log->patient_id }}" data-sid="{{ $log->identity_number ?? $log->patient?->patient_number }}" data-fn="{{ $log->patient?->first_name ?? $log->first_name }}" data-mn="{{ $log->patient?->middle_name ?? $log->middle_name }}" data-ln="{{ $log->patient?->last_name ?? $log->last_name }}" data-dob="{{ ($log->patient?->date_of_birth ?? $log->date_of_birth)?->toDateString() }}" data-gender="{{ $log->patient?->gender ?? $log->gender }}" data-cs="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['civil_status'] ?? '') : '' }}" data-sc="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['strand_course'] ?? ($log->patient?->identity?->program_or_strand ?? '')) : ($log->patient?->identity?->program_or_strand ?? '') }}" data-phone="{{ $log->patient?->phone ?? $log->phone }}" data-email="{{ $log->patient?->email ?? $log->email }}" data-addr="{{ $log->patient?->address ?? $log->address }}" data-ecn="{{ $log->patient?->emergency_contact_name ?? $log->emergency_contact_name }}" data-ecr="{{ $log->patient?->emergency_contact_relationship ?? $log->emergency_contact_relationship }}" data-ecp="{{ $log->patient?->emergency_contact_phone ?? $log->emergency_contact_number }}" data-qr="{{ in_array('QR_STUDENT_FILL_OPEN', is_array($log->symptom_concern) ? $log->symptom_concern : [], true) ? '1' : '0' }}" class="small-outline-button" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;font-weight:700;margin-right:4px;">Edit</button>@endif
+                                        @if ($vType === 'emergency')<button type="button" onclick="window.wccOpenEmModal(this)" data-id="{{ $log->id }}" data-pid="{{ $log->patient_id }}" data-sid="{{ $log->identity_number ?? $log->patient?->patient_number }}" data-fn="{{ $log->patient?->first_name ?? $log->first_name }}" data-mn="{{ $log->patient?->middle_name ?? $log->middle_name }}" data-ln="{{ $log->patient?->last_name ?? $log->last_name }}" data-dob="{{ ($log->patient?->date_of_birth ?? $log->date_of_birth)?->toDateString() }}" data-gender="{{ $log->patient?->gender ?? $log->gender }}" data-cs="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['civil_status'] ?? '') : '' }}" data-sc="{{ is_array($log->patient?->health_examination_card) ? ($log->patient->health_examination_card['strand_course'] ?? ($log->patient?->identity?->strand_or_course ?? '')) : ($log->patient?->identity?->strand_or_course ?? '') }}" data-phone="{{ $log->patient?->phone ?? $log->phone }}" data-email="{{ $log->patient?->email ?? $log->email }}" data-addr="{{ $log->patient?->address ?? $log->address }}" data-ecn="{{ $log->patient?->emergency_contact_name ?? $log->emergency_contact_name }}" data-ecr="{{ $log->patient?->emergency_contact_relationship ?? $log->emergency_contact_relationship }}" data-ecp="{{ $log->patient?->emergency_contact_phone ?? $log->emergency_contact_number }}" data-qr="{{ in_array('QR_STUDENT_FILL_OPEN', is_array($log->symptom_concern) ? $log->symptom_concern : [], true) ? '1' : '0' }}" class="small-outline-button" style="background:#fef2f2;color:#b91c1c;border-color:#fca5a5;font-weight:700;margin-right:4px;">Edit</button>@endif
 <form method="POST" action="{{ route('workspace.visitor-log.time-out', $log) }}" style="margin: 0;">
                                             @csrf
                                             <button type="submit" class="small-outline-button" style="background-color: #1c3559; color: #ffffff; border-color: #1c3559; font-weight: 700;">Time Out</button>
@@ -319,13 +319,20 @@
     "BSA - Bachelor of Science in Aeronautical Engineering",
     "BSAMT - Bachelor of Science in Aircraft Maintenance Technology",
   ]);
-  if (class_exists(\App\Models\PatientIdentity::class)) {
-    $dbCourses = \App\Models\PatientIdentity::withoutGlobalScopes()
-      ->whereNotNull("program_or_strand")
-      ->where("program_or_strand", "!=", "")
-      ->distinct()
-      ->pluck("program_or_strand");
-    $wccCourses = $wccCourses->merge($dbCourses)->map(fn ($c) => trim((string) $c))->filter()->unique()->sort()->values();
+  try {
+    if (class_exists(\App\Models\PatientIdentity::class) && \Illuminate\Support\Facades\Schema::hasTable('patient_identities')) {
+      $piCols = \Illuminate\Support\Facades\Schema::getColumnListing('patient_identities');
+      $courseCol = collect(['program_or_strand', 'strand_or_course', 'course_or_strand', 'course', 'program'])->first(fn ($c) => in_array($c, $piCols, true));
+      if ($courseCol) {
+        $dbCourses = \App\Models\PatientIdentity::withoutGlobalScopes()
+          ->whereNotNull($courseCol)
+          ->where($courseCol, "!=", "")
+          ->distinct()
+          ->pluck($courseCol);
+        $wccCourses = $wccCourses->merge($dbCourses)->map(fn ($c) => trim((string) $c))->filter()->unique()->sort()->values();
+      }
+    }
+  } catch (\Throwable $e) {
   }
 @endphp
 <select name="strand_course" id="em_sc" style="width:100%;border:1px solid #cbd5e1;border-radius:0.45rem;padding:0.38rem 0.55rem;font-size:0.78rem;background:#ffffff;"><option value="">Select Strand / Course</option>@foreach ($wccCourses as $courseOpt)<option value="{{ $courseOpt }}">{{ $courseOpt }}</option>@endforeach</select></div>
