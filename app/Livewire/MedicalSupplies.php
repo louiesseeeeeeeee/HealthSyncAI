@@ -171,7 +171,7 @@ class MedicalSupplies extends Component
                         ]);
                     }
                     $updates = [];
-                    if (filled($row['category']) && blank($existing->category)) {
+                    if (Schema::hasColumn('medical_supplies', 'category') && filled($row['category']) && blank($existing->category)) {
                         $updates['category'] = $row['category'];
                     }
                     if (filled($row['expiration_date'])) {
@@ -191,8 +191,9 @@ class MedicalSupplies extends Component
                     $qty = (int) $row['stock'];
                     $activeCampus = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true) ? 'AC' : 'QC';
                     $generatedSku = 'SUP-' . $activeCampus . '-' . strtoupper(\Illuminate\Support\Str::random(6));
-                    $supply = MedicalSupply::query()->create([
-                        ...(Schema::hasColumn('medical_supplies', 'campus') ? ['campus' => $activeCampus] : []),
+                    $allowedCols = array_flip(Schema::getColumnListing('medical_supplies'));
+                    $payload = array_intersect_key([
+                        'campus' => $activeCampus,
                         'name' => $row['name'],
                         'category' => filled($row['category'] ?? null) ? $row['category'] : 'General Supply',
                         'sku' => $generatedSku,
@@ -202,7 +203,8 @@ class MedicalSupplies extends Component
                         'expiration_date' => filled($row['expiration_date'] ?? null) ? $row['expiration_date'] : null,
                         'notes' => $row['notes'] ?? null,
                         'is_active' => true,
-                    ]);
+                    ], $allowedCols);
+                    $supply = MedicalSupply::query()->create($payload);
 
                     if ($qty > 0) {
                         $supply->transactions()->create([

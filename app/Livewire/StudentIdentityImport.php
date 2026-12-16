@@ -48,24 +48,38 @@ class StudentIdentityImport extends Component
             'upload' => ['required', 'file', 'max:25600'],
         ]);
         $extension = strtolower($validated['upload']->getClientOriginalExtension());
-        $path = $validated['upload']->getRealPath();
-
-        if (! in_array($extension, ['csv', 'tsv', 'txt', 'xlsx'], true) || ! is_string($path)) {
-            $this->addError('upload', 'Upload a readable CSV, TXT, or XLSX file.');
+        if (! in_array($extension, ['csv', 'tsv', 'txt', 'xlsx'], true)) {
+            $this->addError('upload', 'Upload a readable CSV, TSV, TXT, or XLSX file.');
 
             return;
         }
 
+        $tempPath = null;
+        $path = $validated['upload']->getRealPath();
+
         try {
+            if (! is_string($path) || $path === '' || ! is_file($path) || ! is_readable($path)) {
+                $tempPath = tempnam(sys_get_temp_dir(), 'stu_imp_');
+                if ($tempPath === false) {
+                    throw new \RuntimeException('Unable to allocate temporary file for upload.');
+                }
+                file_put_contents($tempPath, (string) $validated['upload']->get());
+                $path = $tempPath;
+            }
+
             $rows = $parser->parse(
                 $path,
                 $extension,
                 $gemini,
             );
-        } catch (InvalidArgumentException $exception) {
-            $this->addError('upload', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            $this->addError('upload', $exception->getMessage() ?: 'Unable to read the uploaded student file.');
 
             return;
+        } finally {
+            if (is_string($tempPath) && $tempPath !== '' && is_file($tempPath)) {
+                @unlink($tempPath);
+            }
         }
 
         if ($rows === []) {
