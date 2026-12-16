@@ -785,10 +785,25 @@ class Appointments extends Component
         $nextState = ! (bool) $cp->fresh()->is_present_in_clinic;
         \Illuminate\Support\Facades\DB::table('clinic_providers')->where('id', $cp->id)->update(['is_present_in_clinic' => $nextState ? 1 : 0]);
         if ($nextState) {
-            \App\Models\ProviderSchedule::query()->updateOrCreate(
-                ['clinic_provider_id' => $cp->id, 'scheduled_date' => $this->selectedDate, 'start_time' => '08:00:00', 'end_time' => '17:00:00'],
-                ['availability_status' => 'available']
-            );
+            try {
+                $existingSched = \App\Models\ProviderSchedule::query()
+                    ->where('clinic_provider_id', $cp->id)
+                    ->whereDate('scheduled_date', $this->selectedDate)
+                    ->first();
+                if ($existingSched) {
+                    $existingSched->update(['availability_status' => 'available']);
+                } else {
+                    \App\Models\ProviderSchedule::query()->create([
+                        'clinic_provider_id' => $cp->id,
+                        'scheduled_date' => $this->selectedDate,
+                        'start_time' => '08:00:00',
+                        'end_time' => '17:00:00',
+                        'availability_status' => 'available',
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                // Keep presence toggle working even if schedule row has extra constraints
+            }
         }
         session()->flash('status', $user->name . ' marked as ' . ($nextState ? 'In Clinic (On Duty)' : 'Out (Not in Clinic)') . '.');
     }

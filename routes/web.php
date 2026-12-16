@@ -325,6 +325,31 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     return response()->json(['summary' => $summary, 'smart_appointment' => $smartData]);
 })->middleware('throttle:30,1')->name('patient-check-in.ai-intake');
 
+Route::get('/patient-check-in/live-providers', function () {
+    $providers = \App\Models\User::withoutGlobalScopes()
+        ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
+        ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
+        ->where('is_active', true)
+        ->orderBy('name')
+        ->get();
+    $cpByUser = \App\Models\ClinicProvider::withoutGlobalScopes()
+        ->whereIn('user_id', $providers->pluck('id'))
+        ->get()
+        ->keyBy('user_id');
+
+    return response()->json($providers->map(function ($u) use ($cpByUser) {
+        $rawCampus = strtoupper(trim((string) ($u->campus ?? 'QC')));
+        $cp = $cpByUser->get($u->id);
+        return [
+            'id' => $u->id,
+            'name' => $u->name,
+            'role_label' => (($cp?->provider_type ?? $u->role) === 'dentist' ? 'Dentist' : 'Physician'),
+            'campus' => in_array($rawCampus, ['AC', 'ANTIPOLO'], true) ? 'Antipolo' : 'QC',
+            'in_clinic' => (bool) ($cp?->is_present_in_clinic ?? false),
+        ];
+    })->values());
+})->name('patient-check-in.live-providers');
+
 Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
     ->middleware('throttle:30,1')
     ->name('patient-appointments.availability');

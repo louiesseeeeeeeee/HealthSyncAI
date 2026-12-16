@@ -11,12 +11,21 @@
 campus ?? '')),
             showSkipToForm: true,
             showClinicSidebar: false,
+            liveProviders: [],
+            async fetchLiveProviders() {
+                try {
+                    const res = await fetch('{{ route('patient-check-in.live-providers') }}', { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                    if (res.ok) {
+                        this.liveProviders = await res.json();
+                    }
+                } catch (e) {}
+            },
             updateSkipButton() {
                 const form = document.getElementById('patient-check-in-form');
                 this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
             },
         }"
-        x-init="$nextTick(() => updateSkipButton())"
+        x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000)"
         x-on:scroll.window.passive="updateSkipButton()"
         x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
     >
@@ -356,32 +365,30 @@ campus ?? '')),
                 <p style="color: #881337; margin: 0;" class="text-xs font-medium leading-5">For urgent medical concerns, please speak to clinic staff directly at the clinic counter immediately instead of waiting online.</p>
             </div>
 
-                        {{-- Live Clinic Provider Presence (In / Out) --}}
-            @php($liveProviders = \App\Models\User::withoutGlobalScopes()->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])->where('approval_status', \App\Models\User::APPROVAL_APPROVED)->where('is_active', true)->orderBy('name')->get())
-            @php($cpByUserId = \App\Models\ClinicProvider::withoutGlobalScopes()->whereIn('user_id', $liveProviders->pluck('id'))->get()->keyBy('user_id'))
-            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d;" class="rounded-2xl shadow-sm overflow-hidden">
-                <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 0.9rem 1.2rem;">
-                    <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem;" class="font-bold uppercase">Clinic Doctors &amp; Dentists On Duty</p>
-                    <p style="color: #dbeafe; margin: 0.2rem 0 0 0; font-size: 0.72rem;">Live clinic presence updated by staff</p>
+                        {{-- Live Clinic Provider Presence (In / Out - Real-Time 2s Polling) --}}
+            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; border-radius: 1rem; box-shadow: 0 1px 3px rgba(15,23,42,0.06);">
+                <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 0.9rem 1.2rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
+                    <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.75rem; font-weight: 800; text-transform: uppercase;">Clinic Doctors &amp; Dentists On Duty</p>
+                    <p style="color: #dbeafe; margin: 0.2rem 0 0 0; font-size: 0.72rem;">Live clinic presence updated automatically</p>
                 </div>
-                @php($qcProviderCount = $liveProviders->filter(fn ($u) => !in_array(strtoupper(trim((string) ($u->campus ?? 'QC'))), ['AC', 'ANTIPOLO'], true))->count())
-                @php($acProviderCount = $liveProviders->filter(fn ($u) => in_array(strtoupper(trim((string) ($u->campus ?? 'QC'))), ['AC', 'ANTIPOLO'], true))->count())
                 <div style="padding: 1rem 1.2rem; display: flex; flex-direction: column; gap: 0.6rem;">
-                    @foreach ($liveProviders as $prov)
-                        @php($rawCampus = strtoupper(trim((string) ($prov->campus ?? 'QC'))))
-                        @php($provCampus = in_array($rawCampus, ['AC', 'ANTIPOLO'], true) ? 'Antipolo' : 'QC')
-                        @php($inClinic = (bool) ($cpByUserId->get($prov->id)?->is_present_in_clinic ?? false))
-                        <div x-show="(selectedCampus || 'QC') === '{{ $provCampus }}'" style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem; border-radius: 0.75rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                    <template x-for="prov in liveProviders.filter(p => p.campus === (selectedCampus || 'QC'))" :key="prov.id">
+                        <div style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem; border-radius: 0.75rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
                             <div style="min-width: 0; flex: 1;">
-                                <p style="margin: 0; font-size: 0.82rem; font-weight: 700; color: #0f172a; line-height: 1.25;">{{ $prov->name }}</p>
-                                <p style="margin: 0.15rem 0 0 0; font-size: 0.7rem; font-weight: 600; color: #64748b;">{{ (($cpByUserId->get($prov->id)?->provider_type ?? $prov->role) === 'dentist' ? 'Dentist' : 'Physician') }}</p>
+                                <p style="margin: 0; font-size: 0.82rem; font-weight: 700; color: #0f172a; line-height: 1.25;" x-text="prov.name"></p>
+                                <p style="margin: 0.15rem 0 0 0; font-size: 0.7rem; font-weight: 600; color: #64748b;" x-text="prov.role_label"></p>
                             </div>
-                            <span style="flex-shrink: 0; white-space: nowrap; font-size: 0.7rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 9999px; border: 1px solid {{ $inClinic ? '#86efac' : '#cbd5e1' }}; background-color: {{ $inClinic ? '#dcfce7' : '#ffffff' }}; color: {{ $inClinic ? '#166534' : '#475569' }};">
-                                {{ $inClinic ? '● In Clinic' : '○ Out' }}
-                            </span>
+                            <span
+                                style="flex-shrink: 0; white-space: nowrap; font-size: 0.7rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 9999px;"
+                                :style="prov.in_clinic ? 'border: 1px solid #86efac; background-color: #dcfce7; color: #166534;' : 'border: 1px solid #cbd5e1; background-color: #ffffff; color: #475569;'"
+                                x-text="prov.in_clinic ? '● In Clinic' : '○ Out'"
+                            ></span>
                         </div>
-                    @endforeach
-                    <p x-show="((selectedCampus || 'QC') === 'QC' && {{ $qcProviderCount }} === 0) || ((selectedCampus || 'QC') === 'Antipolo' && {{ $acProviderCount }} === 0)" style="margin: 0; font-size: 0.75rem; color: #64748b;">No active providers listed for this campus.</p>
+                    </template>
+                    <p
+                        x-show="liveProviders.filter(p => p.campus === (selectedCampus || 'QC')).length === 0"
+                        style="margin: 0; font-size: 0.75rem; color: #64748b;"
+                    >No active providers listed for this campus.</p>
                 </div>
             </div>
 
