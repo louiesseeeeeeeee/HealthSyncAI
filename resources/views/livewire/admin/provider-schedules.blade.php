@@ -21,35 +21,7 @@
                     {{ $showAddProvider ? 'Close Provider Form' : '+ Add Provider / Nurse' }}
                 </button>
             </header>
-            @if (session()->has('status') || session()->has('status_error'))
-                @php
-                    $isErrorToast = session()->has('status_error');
-                    $toastMsg = $isErrorToast ? session('status_error') : session('status');
-                    $toastStyle = $isErrorToast
-                        ? 'background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca;'
-                        : 'background-color: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;';
-                    $btnColor = $isErrorToast ? '#b91c1c' : '#047857';
-                @endphp
-                <div
-                    wire:key="status-toast-{{ md5($toastMsg . microtime()) }}"
-                    x-data="{ show: true }"
-                    x-init="setTimeout(() => show = false, 5000)"
-                    x-show="show"
-                    x-transition:enter="transition ease-out duration-200"
-                    x-transition:enter-start="opacity-0 translate-y-2"
-                    x-transition:enter-end="opacity-100 translate-y-0"
-                    x-transition:leave="transition ease-in duration-200"
-                    x-transition:leave-start="opacity-100 translate-y-0"
-                    x-transition:leave-end="opacity-0 -translate-y-2"
-                    style="position: fixed; top: 1.25rem; right: 1.25rem; z-index: 99999; {{ $toastStyle }} padding: 0.75rem 1rem; border-radius: 0.75rem; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; font-weight: 600;"
-                    role="status"
-                >
-                    <span>{{ $toastMsg }}</span>
-                    <button type="button" @click="show = false" aria-label="Dismiss notification" style="background: transparent; border: 0; color: {{ $btnColor }}; font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 0.15rem 0.35rem;">&times;</button>
-                </div>
-            @endif
-
-            {{-- Clinic Working Hours Setter (Weekdays, Saturday, Sunday Closed) --}}
+{{-- Clinic Working Hours Setter (Weekdays, Saturday, Sunday Closed) --}}
             <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
