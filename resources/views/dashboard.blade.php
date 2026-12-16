@@ -1,5 +1,7 @@
 <x-app-layout>
-@php($hasClinicalWorkspace = auth()->user()->hasWorkspaceAccess() && (auth()->user()->isClinicStaff() || auth()->user()->isAdmin() || auth()->user()->isPhysician()))
+@php
+    $hasClinicalWorkspace = auth()->user()->hasWorkspaceAccess() && (auth()->user()->isClinicStaff() || auth()->user()->isAdmin() || auth()->user()->isPhysician());
+@endphp
 <div @class(['healthsync-dashboard', 'no-sidebar' => ! $hasClinicalWorkspace])>
     @if ($hasClinicalWorkspace)
         @include('livewire.partials.clinical-navigation', ['active' => 'dashboard'])
@@ -171,7 +173,7 @@
                                         $isAvailableStatus = strtolower($statusLabel) === 'available';
                                     @endphp
                                     <div
-                                        x-show="showAllShifts || {{ $idx }} < 6"
+                                        x-show="showAllShifts || {{ $idx >= 6 ? 'false' : 'true' }}"
                                         style="border: 1px solid {{ $isTodayDuty ? '#93c5fd' : '#e2e8f0' }}; background-color: {{ $isTodayDuty ? '#eff6ff' : '#f8fafc' }}; border-radius: 0.9rem; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.3rem;"
                                     >
                                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
