@@ -46,7 +46,7 @@
                 <div class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2">
                     <button
                         type="button"
-                        x-on:click="selectedCampus = 'QC'"
+                        x-on:click="selectedCampus = 'QC'; window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'QC' } }))"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Quezon City</span>
@@ -55,7 +55,7 @@
 
                     <button
                         type="button"
-                        x-on:click="selectedCampus = 'Antipolo'"
+                        x-on:click="selectedCampus = 'Antipolo'; window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'Antipolo' } }))"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Antipolo</span>
@@ -371,27 +371,45 @@
                 </div>
             </div>
 
-            {{-- 2. WCC QC Campus Dental & Medical Clinic — Contact & Official Updates --}}
-            <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important; margin-bottom: 1.15rem;" class="rounded-2xl shadow-sm">
-                <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.1rem 1.3rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
-                    <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.78rem;" class="font-bold uppercase">WCC QC Campus Dental &amp; Medical Clinic</p>
-                    <p style="color: #dbeafe; margin: 0.25rem 0 0 0; font-size: 0.75rem;" class="font-normal">Contact &amp; Official Updates</p>
-                </div>
-                <div style="padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.1rem;">
-                    <div style="display: flex; flex-direction: column; gap: 0.55rem;">
-                        <p style="color: #1c3559; letter-spacing: 0.06em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
-                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Contact Number:</strong> <a href="tel:09398960296" style="color: #1c3559;" class="font-semibold underline">0939-896-0296</a></p>
-                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> Cdmc Nurses</p>
-                        <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:campusdentalmedicalclinic@gmail.com" style="color: #1c3559;" class="font-semibold underline">campusdentalmedicalclinic@gmail.com</a></p>
+                            {{-- 2. Campus-Specific Contact & Official Updates --}}
+                <template x-if="selectedCampus === 'Antipolo'">
+                    <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important; margin-bottom: 1.15rem;" class="rounded-2xl shadow-sm">
+                        <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.1rem 1.3rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
+                            <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.78rem;" class="font-bold uppercase">WCC Antipolo Clinic</p>
+                            <p style="color: #dbeafe; margin: 0.25rem 0 0 0; font-size: 0.75rem;" class="font-normal">Contact &amp; Official Updates</p>
+                        </div>
+                        <div style="padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.1rem;">
+                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                                <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC Antipolo Clinic</a></p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:clinicwccantipolo@gmail.com" style="color: #1c3559;" class="font-semibold underline">clinicwccantipolo@gmail.com</a></p>
+                            </div>
+                        </div>
                     </div>
-                    <div style="background-color: #eaf0f8; border: 1px solid #cbd5e1; padding: 0.95rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; height: auto !important;" class="rounded-xl">
-                        <p style="color: #1c3559; letter-spacing: 0.06em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">For the Latest Announcement</p>
-                        <p style="color: #0f172a; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong>Facebook Page:</strong> WCC QC Campus Dental and Medical Clinic</p>
-                    </div>
-                </div>
-            </div>
+                </template>
 
-            {{-- 3. How Check-In Works --}}
+                <template x-if="selectedCampus !== 'Antipolo'">
+                    <div style="background-color: #ffffff; border: 1px solid #cbd5e1; color: #172b4d; height: auto !important; overflow: visible !important; margin-bottom: 1.15rem;" class="rounded-2xl shadow-sm">
+                        <div style="background: linear-gradient(135deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.1rem 1.3rem; border-top-left-radius: 1rem; border-top-right-radius: 1rem;">
+                            <p style="letter-spacing: 0.05em; margin: 0; font-size: 0.78rem;" class="font-bold uppercase">WCC QC Campus Dental &amp; Medical Clinic</p>
+                            <p style="color: #dbeafe; margin: 0.25rem 0 0 0; font-size: 0.75rem;" class="font-normal">Contact &amp; Official Updates</p>
+                        </div>
+                        <div style="padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 1.1rem;">
+                            <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                                <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">How to Reach Us</p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Contact Number:</strong> <a href="tel:09398960296" style="color: #1c3559;" class="font-semibold underline">0939-896-0296</a></p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook / Messenger:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">Cdmc Nurses</a></p>
+                                <p style="color: #334155; margin: 0; font-size: 0.8rem; line-height: 1.45; word-break: break-word;"><strong style="color: #0f172a;">Email:</strong> <a href="mailto:campusdentalmedicalclinic@gmail.com" style="color: #1c3559;" class="font-semibold underline">campusdentalmedicalclinic@gmail.com</a></p>
+                            </div>
+                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 0.95rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; height: auto !important;" class="rounded-xl">
+                                <p style="color: #1c3559; letter-spacing: 0.05em; margin: 0; font-size: 0.72rem;" class="font-bold uppercase">For the Latest Announcement</p>
+                                <p style="color: #0f172a; margin: 0; font-size: 0.8rem; line-height: 1.45;"><strong style="color: #0f172a;">Facebook Page:</strong> <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" style="color: #1c3559;" class="font-semibold underline">WCC QC Campus Dental and Medical Clinic</a></p>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- 3. How Check-In Works --}}
             <div style="background: linear-gradient(160deg, #1c3559 0%, #122744 100%); color: #ffffff; padding: 1.25rem 1.3rem; display: flex; flex-direction: column; gap: 0.9rem;" class="rounded-2xl shadow-sm">
                 <div>
                     <p style="color: #93c5fd; letter-spacing: 0.08em; margin: 0;" class="text-[10px] font-bold uppercase">A simple start to your visit</p>
