@@ -78,9 +78,11 @@ campus ?? '')),
                     <button
                         type="button"
                         x-on:click="showClinicSidebar = true"
-                        class="inline-flex items-center gap-1.5 rounded-full bg-[#192f52] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#29456c]"
+                        style="background: linear-gradient(135deg, #192f52 0%, #2563eb 100%); color: #ffffff; padding: 0.55rem 1.15rem; border-radius: 9999px; font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.5rem; box-shadow: 0 4px 12px rgba(25, 47, 82, 0.22); border: none; cursor: pointer;"
                     >
-                        <span>🩺 Clinic Info &amp; Doctors</span>
+                        <span style="width: 0.55rem; height: 0.55rem; border-radius: 9999px; background-color: #4ade80; display: inline-block;"></span>
+                        <span>Clinic Info &amp; Doctors On Duty</span>
+                        <span aria-hidden="true">→</span>
                     </button>
                     
                 </div>
@@ -90,6 +92,29 @@ campus ?? '')),
         <div class="w-full px-4 pt-6 sm:px-8">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
+            <button
+                type="button"
+                x-on:click="showClinicSidebar = true"
+                style="width: 100%; text-align: left; background: linear-gradient(135deg, #192f52 0%, #1e3a8a 60%, #1d4ed8 100%); color: #ffffff; border-radius: 1.15rem; padding: 1.15rem 1.35rem; box-shadow: 0 10px 25px rgba(25, 47, 82, 0.16); border: 1px solid rgba(147, 197, 253, 0.35); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer;"
+            >
+                <div style="display: flex; align-items: center; gap: 0.9rem; min-width: 0;">
+                    <div style="width: 2.75rem; height: 2.75rem; border-radius: 0.85rem; background-color: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; flex-shrink: 0;">
+                        🩺
+                    </div>
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 0.45rem;">
+                            <span style="width: 0.5rem; height: 0.5rem; border-radius: 9999px; background-color: #4ade80; display: inline-block;"></span>
+                            <span style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #bae6fd;">Live Campus Clinic Board</span>
+                        </div>
+                        <p style="margin: 0.2rem 0 0 0; font-size: 1.05rem; font-weight: 800; color: #ffffff; line-height: 1.25;">Check Clinic Info &amp; Doctors On Duty</p>
+                        <p style="margin: 0.2rem 0 0 0; font-size: 0.78rem; color: #dbeafe;">See who is currently in the clinic, urgent notice, contact numbers &amp; visit guide</p>
+                    </div>
+                </div>
+                <span style="background-color: #ffffff; color: #192f52; font-size: 0.8rem; font-weight: 800; padding: 0.55rem 1rem; border-radius: 0.75rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);">
+                    Open Clinic Info →
+                </span>
+            </button>
+
             @include('check-ins.guided-intake')
 
         <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
@@ -288,7 +313,7 @@ campus ?? '')),
             x-cloak
             x-show="showClinicSidebar"
             x-on:keydown.escape.window="showClinicSidebar = false"
-            style="position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end;"
+            style="position: fixed; inset: 0; z-index: 60;"
             role="dialog"
             aria-modal="true"
             aria-label="Clinic Information and Doctors on Duty"
@@ -307,7 +332,7 @@ campus ?? '')),
                 x-transition:leave="transition ease-in duration-150 transform"
                 x-transition:leave-start="translate-x-0"
                 x-transition:leave-end="translate-x-full"
-                style="position: relative; z-index: 61; width: 100%; max-width: 26rem; height: 100dvh; overflow-y: auto; background-color: #f8fafc; box-shadow: -10px 0 30px rgba(15, 23, 42, 0.2); padding: 1.15rem; display: flex; flex-direction: column; gap: 1.15rem;"
+                style="position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: 100%; max-width: 27rem; height: 100dvh; overflow-y: auto; background-color: #f1f5f9; box-shadow: -12px 0 35px rgba(15, 23, 42, 0.25); padding: 1.25rem; display: flex; flex-direction: column; gap: 1.15rem;"
             >
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.65rem; border-bottom: 1px solid #cbd5e1;">
                     <div>
@@ -346,12 +371,12 @@ campus ?? '')),
                         @php($rawCampus = strtoupper(trim((string) ($prov->campus ?? 'QC'))))
                         @php($provCampus = in_array($rawCampus, ['AC', 'ANTIPOLO'], true) ? 'Antipolo' : 'QC')
                         @php($inClinic = (bool) ($cpByUserId->get($prov->id)?->is_present_in_clinic ?? false))
-                        <div x-show="(selectedCampus || 'QC') === '{{ $provCampus }}'" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.65rem; border-radius: 0.65rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
-                            <div>
-                                <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #172b4d;">{{ $prov->name }}</p>
-                                <p style="margin: 0.1rem 0 0 0; font-size: 0.68rem; color: #64748b;">{{ (($cpByUserId->get($prov->id)?->provider_type ?? $prov->role) === 'dentist' ? 'Dentist' : 'Physician') }}</p>
+                        <div x-show="(selectedCampus || 'QC') === '{{ $provCampus }}'" style="display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 0.85rem; border-radius: 0.75rem; background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                            <div style="min-width: 0; flex: 1;">
+                                <p style="margin: 0; font-size: 0.82rem; font-weight: 700; color: #0f172a; line-height: 1.25;">{{ $prov->name }}</p>
+                                <p style="margin: 0.15rem 0 0 0; font-size: 0.7rem; font-weight: 600; color: #64748b;">{{ (($cpByUserId->get($prov->id)?->provider_type ?? $prov->role) === 'dentist' ? 'Dentist' : 'Physician') }}</p>
                             </div>
-                            <span style="font-size: 0.68rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px; background-color: {{ $inClinic ? '#dcfce7' : '#f1f5f9' }}; color: {{ $inClinic ? '#166534' : '#64748b' }};">
+                            <span style="flex-shrink: 0; white-space: nowrap; font-size: 0.7rem; font-weight: 700; padding: 0.25rem 0.65rem; border-radius: 9999px; border: 1px solid {{ $inClinic ? '#86efac' : '#cbd5e1' }}; background-color: {{ $inClinic ? '#dcfce7' : '#ffffff' }}; color: {{ $inClinic ? '#166534' : '#475569' }};">
                                 {{ $inClinic ? '● In Clinic' : '○ Out' }}
                             </span>
                         </div>
