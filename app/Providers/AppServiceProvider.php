@@ -45,13 +45,32 @@ class AppServiceProvider extends ServiceProvider
                         $table->boolean('weekday_open')->default(true);
                         $table->string('weekday_start', 5)->default('08:00');
                         $table->string('weekday_end', 5)->default('17:00');
-                        $table->boolean('weekend_open')->default(false);
-                        $table->string('weekend_start', 5)->default('08:00');
-                        $table->string('weekend_end', 5)->default('12:00');
+                        $table->boolean('saturday_open')->default(true);
+                        $table->string('saturday_start', 5)->default('08:00');
+                        $table->string('saturday_end', 5)->default('12:00');
                         $table->string('lunch_start', 5)->nullable()->default('12:00');
                         $table->string('lunch_end', 5)->nullable()->default('13:00');
                         $table->timestamps();
                     });
+                } else {
+                    Schema::table('clinic_hours_settings', function (Blueprint $table) {
+                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_open')) {
+                            $table->boolean('saturday_open')->default(true);
+                        }
+                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_start')) {
+                            $table->string('saturday_start', 5)->default('08:00');
+                        }
+                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_end')) {
+                            $table->string('saturday_end', 5)->default('12:00');
+                        }
+                    });
+                }
+                foreach (['users', 'patients', 'patient_identities', 'appointments', 'check_ins', 'clinic_providers', 'provider_schedules'] as $tbl) {
+                    if (Schema::hasTable($tbl) && ! Schema::hasColumn($tbl, 'campus')) {
+                        Schema::table($tbl, function (Blueprint $table) {
+                            $table->string('campus', 20)->default('QC');
+                        });
+                    }
                 }
                 if (Schema::hasTable('clinic_providers')) {
                     Schema::table('clinic_providers', function (Blueprint $table) {
@@ -61,14 +80,6 @@ class AppServiceProvider extends ServiceProvider
                         if (! Schema::hasColumn('clinic_providers', 'is_present_in_clinic')) {
                             $table->boolean('is_present_in_clinic')->default(false);
                         }
-                        if (! Schema::hasColumn('clinic_providers', 'campus')) {
-                            $table->string('campus', 20)->default('QC');
-                        }
-                    });
-                }
-                if (Schema::hasTable('provider_schedules') && ! Schema::hasColumn('provider_schedules', 'campus')) {
-                    Schema::table('provider_schedules', function (Blueprint $table) {
-                        $table->string('campus', 20)->default('QC');
                     });
                 }
                 if (Schema::hasTable('medical_supplies') && (! Schema::hasColumn('medical_supplies', 'expiration_date') || ! Schema::hasColumn('medical_supplies', 'category') || ! Schema::hasColumn('medical_supplies', 'campus'))) {
