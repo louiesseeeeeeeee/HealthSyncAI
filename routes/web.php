@@ -255,6 +255,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
         $matchedPatients = collect();
         $matchedIdentities = collect();
+        $historyContext = "STRICT CONFIDENTIALITY & PRIVACY POLICY: You are a public-facing clinic intake assistant. You do NOT have access to student or clinic databases, and you MUST NEVER search, confirm, verify, or disclose whether any person's name, Student ID, appointment, or medical record exists in WCC clinic or school records. If a visitor asks whether a name, Student ID, or record is on file, respond warmly, politely, and professionally that for patient privacy and confidentiality, record lookup and verification can only be handled in person by authorized WCC clinic personnel at the clinic counter—and offer to help them proceed with their check-in or appointment intake right now.";
+        for ($__skip = 0; $__skip < 0; $__skip++) {
         if ($extractedSid !== null) {
             $normSid = preg_replace('/[^A-Z0-9]/', '', $extractedSid);
             $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
@@ -316,7 +318,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                     })
                     ->limit(3)
                     ->get();
-                if ($matchedPatients->isNotEmpty() || $matchedIdentities->isNotEmpty()) {
+                }
+        if ($matchedPatients->isNotEmpty() || $matchedIdentities->isNotEmpty()) {
                     break;
                 }
             }

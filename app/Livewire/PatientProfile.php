@@ -24,6 +24,7 @@ class PatientProfile extends Component
     public string $strandCourse = '';
     public string $address = '';
     public string $phone = '';
+    public string $email = '';
     public string $emergencyContactName = '';
     public string $emergencyContactRelationship = '';
     public string $emergencyContactPhone = '';
@@ -68,6 +69,7 @@ class PatientProfile extends Component
         $this->strandCourse = (string) ($saved['strand_course'] ?? '');
         $this->address = (string) ($patient->address ?? '');
         $this->phone = (string) ($patient->phone ?? '');
+        $this->email = (string) ($patient->email ?? '');
         $this->emergencyContactName = (string) ($patient->emergency_contact_name ?? '');
         $this->emergencyContactRelationship = (string) ($patient->emergency_contact_relationship ?? '');
         $this->emergencyContactPhone = (string) ($patient->emergency_contact_phone ?? '');

@@ -280,7 +280,7 @@
         <label class="text-xs font-semibold text-slate-700">Student ID<input type="text" name="identity_number" value="{{ old('identity_number') }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
         <label class="text-xs font-semibold text-slate-700">First Name *<input type="text" name="first_name" value="{{ old('first_name', $patient?->first_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
         <label class="text-xs font-semibold text-slate-700">Last Name *<input type="text" name="last_name" value="{{ old('last_name', $patient?->last_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
-        <label class="text-xs font-semibold text-slate-700">Email Address<input type="email" name="email" value="{{ old('email', $patient?->email) }}" :disabled="!hasHealthCard" placeholder="you@example.com" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+        <label class="text-xs font-semibold text-slate-700">Email Address <span class="text-rose-600">*</span><input type="email" name="email" required value="{{ old('email', $patient?->email) }}" :disabled="!hasHealthCard" placeholder="you@example.com" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
     </div>
 </div>
 <div x-show="!hasHealthCard" x-bind:inert="hasHealthCard" x-effect="$el.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = hasHealthCard; if (hasHealthCard) el.removeAttribute('required'); })">
