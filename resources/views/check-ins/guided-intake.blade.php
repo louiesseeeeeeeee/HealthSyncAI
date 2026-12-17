@@ -62,7 +62,7 @@ function healthSyncGuidedIntake() {
                         'X-CSRF-TOKEN': '{{ csrf_token() }}',
                         'Accept': 'application/json',
                     },
-                    body: JSON.stringify({ action: 'chat', messages: this.messages, campus: activeCampus }),
+                    body: JSON.stringify({ action: 'chat', messages: this.messages, campus: activeCampus, live_providers: window.__healthsyncLiveProviders || [] }),
                 });
                 const data = await res.json();
                 if (data.qc_hours) this.campusHours.qc = data.qc_hours;
@@ -309,7 +309,7 @@ function healthSyncGuidedIntake() {
 }
 
 </script>
-<section x-data="healthSyncGuidedIntake()" x-on:healthsync-campus-switched.window="handleCampusSwitch($event.detail.campus)" style="border-radius: 1.25rem !important; overflow: hidden !important; border: 2px solid #cbd5e1 !important; background: #ffffff !important; box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.12) !important; margin-bottom: 1.75rem !important;">
+<section x-data="healthSyncGuidedIntake()" x-on:healthsync-campus-switched.window="handleCampusSwitch($event.detail.campus)" x-on:healthsync-provider-presence-changed.window="handlePresenceChange($event.detail)" style="border-radius: 1.25rem !important; overflow: hidden !important; border: 2px solid #cbd5e1 !important; background: #ffffff !important; box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.12) !important; margin-bottom: 1.75rem !important;">
     <header style="background: #f1f5f9 !important; border-bottom: 1.5px solid #e2e8f0 !important; padding: 1.15rem 1.45rem !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: space-between !important; gap: 0.75rem !important;">
         <div style="display: flex !important; align-items: center !important; gap: 0.8rem !important;">
             <span aria-hidden="true" style="width: 2.4rem !important; height: 2.4rem !important; border-radius: 0.75rem !important; background: #102a56 !important; color: #ffffff !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 1.05rem !important; flex-shrink: 0 !important;">✦</span>

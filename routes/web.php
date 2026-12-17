@@ -215,7 +215,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $activeCampusContext = $buildCampusContext($activeCampusKey, $activeCampusUpper);
 
-        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
+        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
             . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
             . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
             . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n"
