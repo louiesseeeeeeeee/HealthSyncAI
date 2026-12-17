@@ -1444,11 +1444,11 @@ Route::get('/medical-records', MedicalRecords::class)
                 $latestPatNo = $latestPatRecord->patient_number ?? $sid;
 
                 $visitCount = \App\Models\CheckIn::withoutGlobalScopes()
-                    ->whereIn('patient_id', $relatedPatientIds)
+                    ->whereIn('patient_id', !empty($nonNullPatIds) ? $nonNullPatIds : [-1])
                     ->count();
 
                 $appts = \App\Models\Appointment::withoutGlobalScopes()
-                    ->whereIn('patient_id', $relatedPatientIds)
+                    ->whereIn('patient_id', !empty($nonNullPatIds) ? $nonNullPatIds : [-1])
                     ->when($isPhysician && $user, fn ($q) => $q->where('physician_user_id', $user->id))
                     ->orderByDesc('scheduled_at')
                     ->get();
