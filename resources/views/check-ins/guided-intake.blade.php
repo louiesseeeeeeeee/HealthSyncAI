@@ -12,7 +12,52 @@ function healthSyncGuidedIntake() {
         pendingSummaryData: null,
         pendingTransferCampus: null,
         campusHours: { qc: '8:00 AM - 5:00 PM', antipolo: '8:00 AM - 5:00 PM' },
+        _presenceSnapshot: {},
+        _presenceBootstrapped: false,
+        startLivePresenceWatcher() {
+            const pollPresence = async () => {
+                try {
+                    const activeCamp = String(window.__healthsyncActiveCampus || document.querySelector('#patient-check-in-form input[name=campus]')?.value || '').trim().toLowerCase();
+                    if (!activeCamp) return;
+                    const res = await fetch('{{ route('patient-check-in.live-providers') }}', {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store'
+                    });
+                    if (!res.ok) return;
+                    const list = await res.json();
+                    if (!Array.isArray(list)) return;
+
+                    const currentMap = {};
+                    for (const p of list) {
+                        const pCamp = String(p.campus || '').trim().toLowerCase();
+                        if (pCamp !== activeCamp) continue;
+                        const key = `${activeCamp}:${p.id || p.name}`;
+                        const isIn = Boolean(p.in_clinic);
+                        currentMap[key] = isIn;
+
+                        if (this._presenceBootstrapped && Object.prototype.hasOwnProperty.call(this._presenceSnapshot, key)) {
+                            const wasIn = this._presenceSnapshot[key];
+                            if (wasIn !== isIn) {
+                                const campusLabel = activeCamp === 'antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
+                                const roleText = String(p.role || '').toLowerCase().includes('dentist') ? 'Dentist' : 'Physician';
+                                this.started = true;
+                                if (isIn) {
+                                    this.addMessage('assistant', `Live Clinic Update: ${p.name} (${roleText}) just arrived and is now inside the clinic at ${campusLabel}!`);
+                                } else {
+                                    this.addMessage('assistant', `Live Clinic Update: ${p.name} (${roleText}) just stepped out of the clinic (currently Out / on break) at ${campusLabel}.`);
+                                }
+                            }
+                        }
+                        this._presenceSnapshot[key] = isIn;
+                    }
+                    this._presenceBootstrapped = true;
+                } catch (e) {}
+            };
+            pollPresence();
+            setInterval(pollPresence, 2000);
+        },
         init() {
+            this.startLivePresenceWatcher();
             this.$watch('loading', () => { this.$nextTick(() => { if (this.$refs.chatFeed) this.$refs.chatFeed.scrollTop = this.$refs.chatFeed.scrollHeight; }); });
             this.$watch('messages', () => {
                 this.$nextTick(() => {
