@@ -240,10 +240,12 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             ? "LIVE REAL-TIME CLINIC DOOR PRESENCE (AUTHORITATIVE RIGHT NOW):\n" . implode("\n", $presenceLines) . "\nSTRICT PRESENCE RULE: If the patient asks whether the doctor or dentist is inside/present in the clinic right now, check LIVE REAL-TIME CLINIC DOOR PRESENCE above. If marked IN CLINIC RIGHT NOW (PRESENT), confirm that they ARE currently present inside the clinic right now! If marked OUT / NOT INSIDE THE CLINIC AT THIS MOMENT, clearly say they are NOT inside the clinic at the moment (currently Out / away), while sharing their posted schedule."
             : '';
 
-        $patientMsgText = collect($data['messages'])
+        $patientMsgs = collect($data['messages'])
             ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
             ->pluck('text')
-            ->implode(' ');
+            ->values();
+        $latestPatientMsg = (string) ($patientMsgs->last() ?? '');
+        $patientMsgText = $latestPatientMsg !== '' ? ($latestPatientMsg . ' ' . $patientMsgs->implode(' ')) : '';
         $extractedSid = null;
         if (preg_match('/\b\d{2}\s*-?\s*(?:QC|AC|ANT)\s*-?\s*\d{4,6}\b/i', $patientMsgText, $sidMatch)) {
             $extractedSid = strtoupper(preg_replace('/\s+/', '', $sidMatch[0]));
@@ -283,24 +285,40 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 ], true))
                 ->values();
 
-            if ($cleanWords->count() >= 2) {
-                $firstWord = strtolower($cleanWords[0]);
-                $secondWord = strtolower($cleanWords[1]);
+            $latestCleanWords = collect(preg_split('/[^a-zA-Z]+/', $latestPatientMsg) ?: [])
+                ->map(fn ($w) => trim($w))
+                ->filter(fn ($w) => strlen($w) >= 3 && ! in_array(strtolower($w), [
+                    'hello', 'hi', 'good', 'morning', 'afternoon', 'evening', 'po', 'opo', 'sir', 'maam',
+                    'check', 'record', 'records', 'existing', 'have', 'student', 'name', 'bsit', 'bsn',
+                    'bsba', 'bsa', 'bsmt', 'bspt', 'bsrt', 'bshm', 'bstm', 'humss', 'stem', 'abm', 'gas',
+                    'clinic', 'visit', 'appointment', 'walk', 'pain', 'headache', 'fever', 'cough', 'cold',
+                    'can', 'you', 'now', 'for', 'the', 'and', 'with', 'please', 'help', 'need', 'want',
+                    'what', 'about', 'how', 'does', 'there', 'any', 'from', 'campus', 'quezon', 'city', 'antipolo',
+                ], true))
+                ->values();
+            $candidateWords = $latestCleanWords->count() >= 2 ? $latestCleanWords : $cleanWords;
+
+            for ($wi = 0; $wi < $candidateWords->count() - 1; $wi++) {
+                $w1 = strtolower($candidateWords[$wi]);
+                $w2 = strtolower($candidateWords[$wi + 1]);
                 $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
                     ->with('identity')
-                    ->where(function ($q) use ($firstWord, $secondWord) {
-                        $q->whereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$firstWord, $secondWord])
-                          ->orWhereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$secondWord, $firstWord]);
+                    ->where(function ($q) use ($w1, $w2) {
+                        $q->whereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w1}%", "%{$w2}%"])
+                          ->orWhereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w2}%", "%{$w1}%"]);
                     })
                     ->limit(3)
                     ->get();
                 $matchedIdentities = \App\Models\PatientIdentity::withoutGlobalScopes()
-                    ->where(function ($q) use ($firstWord, $secondWord) {
-                        $q->whereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$firstWord, $secondWord])
-                          ->orWhereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$secondWord, $firstWord]);
+                    ->where(function ($q) use ($w1, $w2) {
+                        $q->whereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w1}%", "%{$w2}%"])
+                          ->orWhereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w2}%", "%{$w1}%"]);
                     })
                     ->limit(3)
                     ->get();
+                if ($matchedPatients->isNotEmpty() || $matchedIdentities->isNotEmpty()) {
+                    break;
+                }
             }
         }
 
@@ -1299,7 +1317,7 @@ Route::get('/medical-records', MedicalRecords::class)
             $foundPatients = $campusPatients->filter(function ($pat) use ($searchPhrase, $words) {
                 $fullName = mb_strtolower(trim((string) ($pat->full_name ?? trim(($pat->first_name ?? '') . ' ' . ($pat->middle_name ?? '') . ' ' . ($pat->last_name ?? '')))));
                 $pNo = mb_strtolower(trim((string) ($pat->patient_number ?? '')));
-                $sNo = mb_strtolower(trim((string) ($pat->student_number ?? ($pat->school_id ?? ''))));
+                $sNo = mb_strtolower(trim((string) ($pat->identity?->school_id ?? ($pat->student_number ?? ($pat->school_id ?? '')))));
                 $haystack = trim("{$fullName} {$pNo} {$sNo}");
 
                 if ($searchPhrase !== '' && str_contains($haystack, mb_strtolower($searchPhrase))) {
@@ -1330,6 +1348,60 @@ Route::get('/medical-records', MedicalRecords::class)
                 if (! empty($histPatIds)) {
                     $foundPatients = $campusPatients->whereIn('id', $histPatIds)->values();
                 }
+
+            // Also include newly uploaded Student Identities (patient_identities) so imported rosters are immediately searchable by AI
+            if (($isAdmin || $isClinicStaff) && \Illuminate\Support\Facades\Schema::hasTable('patient_identities')) {
+                $normSearch = preg_replace('/[^a-z0-9]/', '', mb_strtolower($searchPhrase));
+                $matchedRoster = \App\Models\PatientIdentity::withoutGlobalScopes()
+                    ->when(! $isSuperAdmin && in_array('campus', \Illuminate\Support\Facades\Schema::getColumnListing('patient_identities'), true), function ($q) use ($userCampusUpper) {
+                        $q->where(function ($sq) use ($userCampusUpper) {
+                            $sq->whereNull('campus')->orWhereRaw('UPPER(TRIM(campus)) = ?', [$userCampusUpper]);
+                        });
+                    })
+                    ->get()
+                    ->filter(function ($si) use ($searchPhrase, $normSearch, $words) {
+                        $sidRaw = mb_strtolower(trim((string) ($si->school_id ?? '')));
+                        $sidNorm = preg_replace('/[^a-z0-9]/', '', $sidRaw);
+                        $full = mb_strtolower(trim("{$si->first_name} {$si->middle_name} {$si->last_name}"));
+                        $hay = "{$full} {$sidRaw}";
+                        if ($normSearch !== '' && $sidNorm !== '' && str_contains($sidNorm, $normSearch)) {
+                            return true;
+                        }
+                        if ($searchPhrase !== '' && str_contains($hay, mb_strtolower($searchPhrase))) {
+                            return true;
+                        }
+                        foreach ($words as $w) {
+                            if (mb_strlen($w) >= 2 && str_contains($hay, mb_strtolower($w))) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    })
+                    ->take(5);
+
+                foreach ($matchedRoster as $si) {
+                    $alreadyIncluded = $foundPatients->contains(function ($p) use ($si) {
+                        return strcasecmp((string) ($p->identity?->school_id ?? ''), (string) $si->school_id) === 0;
+                    });
+                    if (! $alreadyIncluded) {
+                        $foundPatients->push((object) [
+                            'id' => null,
+                            'patient_number' => 'Directory Only (Not Checked In Yet)',
+                            'student_number' => $si->school_id,
+                            'school_id' => $si->school_id,
+                            'full_name' => trim("{$si->first_name} {$si->middle_name} {$si->last_name}"),
+                            'first_name' => $si->first_name,
+                            'middle_name' => $si->middle_name,
+                            'last_name' => $si->last_name,
+                            'campus' => $si->campus ?? $userCampusUpper,
+                            'program' => $si->strand_or_course,
+                            'year_level' => $si->year_level,
+                            'date_of_birth' => $si->date_of_birth,
+                            'source' => 'uploaded_student_identity',
+                        ]);
+                    }
+                }
+            }
             }
 
             // Sort newest first; when summarizing by name (not searching a specific historical patient number), keep ONLY the latest record per person
