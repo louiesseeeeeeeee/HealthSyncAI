@@ -1505,39 +1505,52 @@ Route::get('/medical-records', MedicalRecords::class)
                 $summaryLines[] = "Student: {$name} | ID: {$idDisplay} | Campus: {$campusVal} | Program/Course: {$course} | Total Clinic Visits: {$visitCount} | Appointments: {$apptCount} | Latest Visit: {$lastDate} (Reason: {$lastReason})"
                     . ($latestRecord ? " | Latest Assessment: {$latestRecord->assessment} | Plan: {$latestRecord->plan}" : '');
             }
-            // 2. Also check PatientIdentity ONLY for Clinic Staff & Admin (never for Physicians/Dentists)
-            if (empty($summaryLines) && ! $isPhysician && class_exists(\App\Models\PatientIdentity::class)) {
-                $idCols = \Illuminate\Support\Facades\Schema::getColumnListing('patient_identities');
-                $campusIds = \App\Models\PatientIdentity::query()
-                    ->when(! $isSuperAdmin && in_array('campus', $idCols, true), fn ($q) => $q->where(fn ($c) => $c->whereNull('campus')->orWhere('campus', '')->orWhereRaw('UPPER(TRIM(campus)) = ?', [$userCampusUpper])))
-                    ->get();
+    // 2. Check ALL uploaded Student Identities (PatientIdentity) immediately—including newly imported rosters with no clinic visits yet
+    if (empty($summaryLines) && ! $isPhysician && class_exists(\App\Models\PatientIdentity::class)) {
+        $campusAliasesPi = in_array($userCampusUpper, ['AC', 'ANTIPOLO'], true)
+            ? ['AC', 'ANTIPOLO', 'WCC ANTIPOLO']
+            : ['QC', 'QUEZON CITY', 'WCC QC', 'WCC QUEZON CITY'];
 
-                $matchedIdentities = $campusIds->filter(function ($pi) use ($searchPhrase, $words) {
-                    $fullName = mb_strtolower(trim((string) ($pi->full_name ?? '')));
-                    $sNo = mb_strtolower(trim((string) ($pi->student_number ?? '')));
-                    $haystack = trim("{$fullName} {$sNo}");
+        $campusIds = \App\Models\PatientIdentity::withoutGlobalScopes()
+            ->when(! $isSuperAdmin, fn ($q) => $q->where(fn ($c) => $c->whereNull('campus')->orWhere('campus', '')->orWhereIn(\Illuminate\Support\Facades\DB::raw('UPPER(TRIM(campus))'), $campusAliasesPi)))
+            ->orderByDesc('id')
+            ->get();
 
-                    if ($searchPhrase !== '' && str_contains($haystack, mb_strtolower($searchPhrase))) {
-                        return true;
-                    }
-                    foreach ($words as $w) {
-                        if (mb_strlen($w) >= 3 && str_contains($haystack, mb_strtolower($w))) {
-                            return true;
-                        }
-                    }
-                    return false;
-                })->take(3);
+        $normSearchPi = preg_replace('/[^a-z0-9]/', '', mb_strtolower($searchPhrase));
+        $matchedIdentities = $campusIds->filter(function ($pi) use ($searchPhrase, $normSearchPi, $words) {
+            $firstLast = trim(($pi->first_name ?? '') . ' ' . ($pi->middle_name ?? '') . ' ' . ($pi->last_name ?? ''));
+            $lastFirst = trim(($pi->last_name ?? '') . ', ' . ($pi->first_name ?? '') . ' ' . ($pi->middle_name ?? ''));
+            $stNo = mb_strtolower(trim((string) ($pi->school_id ?? '')));
+            $stNoNorm = preg_replace('/[^a-z0-9]/', '', $stNo);
+            $course = mb_strtolower(trim((string) ($pi->strand_or_course ?? $pi->program_or_strand ?? $pi->course ?? '')));
+            $haystack = mb_strtolower(trim("{$firstLast} {$lastFirst} {$stNo} {$course}"));
 
-                foreach ($matchedIdentities as $pi) {
-                    $name = trim((string) ($pi->full_name ?? 'Student'));
-                    $sid = $pi->student_number ?? 'N/A';
-                    $program = $pi->course ?? ($pi->program ?? 'N/A');
-                    $campusVal = strtoupper((string) ($pi->campus ?? $userCampusUpper));
-                    $matchedPatients[] = ['label' => "Open {$name} ({$sid})", 'url' => route('patient-identities') . '?ai_focus=main-section'];
-                    $richCards[] = "**{$name}** (`{$sid}` · {$campusVal} Campus)\n• **Program / Course:** {$program}\n• **Status:** Registered student identity (no clinical consultation records yet).";
-                    $summaryLines[] = "Student Identity Record: {$name} | Student ID: {$sid} | Program: {$program} (No clinical visit logs yet)";
+            if ($normSearchPi !== '' && $stNoNorm !== '' && str_contains($stNoNorm, $normSearchPi)) {
+                return true;
+            }
+            if ($searchPhrase !== '' && str_contains($haystack, mb_strtolower($searchPhrase))) {
+                return true;
+            }
+            foreach ($words as $w) {
+                if (mb_strlen($w) >= 2 && str_contains($haystack, mb_strtolower($w))) {
+                    return true;
                 }
             }
+            return false;
+        })->take(10);
+
+        foreach ($matchedIdentities as $pi) {
+            $name = trim(($pi->first_name ?? '') . ' ' . ($pi->middle_name ? $pi->middle_name . ' ' : '') . ($pi->last_name ?? '')) ?: 'Student';
+            $sid = $pi->school_id ?? 'N/A';
+            $program = trim((string) ($pi->strand_or_course ?? $pi->program_or_strand ?? $pi->course ?? 'N/A'));
+            $yr = trim((string) ($pi->year_level ?? ''));
+            $dobStr = $pi->date_of_birth ? \Carbon\Carbon::parse($pi->date_of_birth)->format('M d, Y') : 'N/A';
+            $campusVal = strtoupper((string) ($pi->campus ?? $userCampusUpper));
+            $matchedPatients[] = ['label' => "Open {$name} ({$sid})", 'url' => route('patient-identities') . '?search=' . urlencode((string) $sid) . '&ai_focus=main-section'];
+            $richCards[] = "**{$name}** (`{$sid}` · {$campusVal} Campus)\n• **Program / Course:** {$program}" . ($yr !== '' ? " ({$yr})" : '') . "\n• **Date of Birth:** {$dobStr}\n• **Status:** Registered student identity (no clinic or consultation records yet).";
+            $summaryLines[] = "Student Identity Record: {$name} | Student ID: {$sid} | Campus: {$campusVal} | Program: {$program}" . ($yr !== '' ? " ({$yr})" : '') . " | DOB: {$dobStr} (No clinical visit logs yet)";
+        }
+    }
 
             if (! $isSuperAdmin && ! empty($richCards)) {
                 $links = collect($matchedPatients)->map(fn ($item, $idx) => [
