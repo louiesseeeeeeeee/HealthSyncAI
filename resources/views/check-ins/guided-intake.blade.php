@@ -44,7 +44,7 @@ function healthSyncGuidedIntake() {
             this.campusMismatch = null;
             this.pendingSummaryData = null;
             this.pendingTransferCampus = null;
-            this.addMessage('assistant', 'Hello! I am HealthSyncAI. Please share your Full Name, Student ID, and your symptoms or preferred appointment date (you can chat in English, Tagalog, or any language).');
+            this.addMessage('assistant', 'Hello! I am HealthSyncAI. Please share your Full Name, Student ID, and your symptoms or preferred appointment date (you can chat in English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, or any language you prefer).');
         },
         async send() {
             const response = this.answer.trim();

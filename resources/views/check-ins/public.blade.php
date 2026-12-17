@@ -7,6 +7,7 @@
         class="min-h-screen bg-slate-50 pb-24"
         x-data="{
             selectedCampus: @js(old('campus', '')),
+        previousCampus: @js(old('campus', '')),
             showSkipToForm: true,
             showClinicSidebar: false,
             liveProviders: [],
@@ -46,7 +47,7 @@
                 <div class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2">
                     <button
                         type="button"
-                        x-on:click="selectedCampus = 'QC'; window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'QC' } }))"
+                        x-on:click="const prev = previousCampus; selectedCampus = 'QC'; previousCampus = 'QC'; if (prev && prev !== 'QC') { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'QC', previous: prev } })); }"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Quezon City</span>
@@ -55,7 +56,7 @@
 
                     <button
                         type="button"
-                        x-on:click="selectedCampus = 'Antipolo'; window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'Antipolo' } }))"
+                        x-on:click="const prev = previousCampus; selectedCampus = 'Antipolo'; previousCampus = 'Antipolo'; if (prev && prev !== 'Antipolo') { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'Antipolo', previous: prev } })); }"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Antipolo</span>
@@ -76,7 +77,7 @@
                         type="button"
                         x-cloak
                         x-show="selectedCampus !== ''"
-                        x-on:click="selectedCampus = ''"
+                        x-on:click="if (selectedCampus) previousCampus = selectedCampus; selectedCampus = ''"
                         class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#192f52] hover:bg-blue-100"
                     >
                         <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
