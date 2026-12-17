@@ -215,17 +215,29 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $activeCampusContext = $buildCampusContext($activeCampusKey, $activeCampusUpper);
 
-        $liveProvidersInput = (array) $request->input('live_providers', []);
+        $dbProviders = \App\Models\User::withoutGlobalScopes()
+            ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
+            ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
+            ->where('is_active', true)
+            ->get()
+            ->filter(function ($u) use ($activeCampusKey) {
+                $rc = strtoupper(trim((string) ($u->campus ?? 'QC')));
+                $isAc = in_array($rc, ['AC', 'ANTIPOLO'], true);
+                return $activeCampusKey === 'antipolo' ? $isAc : ! $isAc;
+            });
+        $cpMap = \App\Models\ClinicProvider::withoutGlobalScopes()
+            ->whereIn('user_id', $dbProviders->pluck('id'))
+            ->get()
+            ->keyBy('user_id');
         $presenceLines = [];
-        foreach ($liveProvidersInput as $lp) {
-            $lpName = trim((string) ($lp['name'] ?? 'Provider'));
-            $lpRole = trim((string) ($lp['role_label'] ?? $lp['role'] ?? 'Provider'));
-            $lpCamp = strtoupper(trim((string) ($lp['campus'] ?? 'QC')));
-            $lpIn = (bool) ($lp['is_in_clinic'] ?? $lp['in_clinic'] ?? (strtolower((string) ($lp['status'] ?? '')) === 'in'));
-            $presenceLines[] = "- {$lpName} ({$lpRole}, Campus: {$lpCamp}): " . ($lpIn ? 'CURRENTLY INSIDE THE CLINIC (IN)' : 'NOT CURRENTLY INSIDE THE CLINIC (OUT / ON BREAK)');
+        foreach ($dbProviders as $u) {
+            $cp = $cpMap->get($u->id);
+            $lpRole = (($cp?->provider_type ?? $u->role) === 'dentist') ? 'Dentist' : 'Physician';
+            $lpIn = (bool) ($cp?->is_present_in_clinic ?? false);
+            $presenceLines[] = "- {$u->name} ({$lpRole}): " . ($lpIn ? 'IN CLINIC RIGHT NOW (PRESENT)' : 'OUT / NOT INSIDE THE CLINIC AT THIS MOMENT');
         }
         $livePresenceContext = $presenceLines !== []
-            ? "LIVE REAL-TIME CLINIC PRESENCE RIGHT NOW:\n" . implode("\n", $presenceLines) . "\nCRITICAL PRESENCE RULE: If the patient asks whether the doctor or dentist is inside/present in the clinic right now, check LIVE REAL-TIME CLINIC PRESENCE RIGHT NOW above. If they are marked NOT CURRENTLY INSIDE THE CLINIC (OUT / ON BREAK), clearly state that they are NOT present inside the clinic at the moment (currently Out / on break), while still sharing their posted schedule for the day. Only say they are inside the clinic right now if marked CURRENTLY INSIDE THE CLINIC (IN)."
+            ? "LIVE REAL-TIME CLINIC DOOR PRESENCE (AUTHORITATIVE RIGHT NOW):\n" . implode("\n", $presenceLines) . "\nSTRICT PRESENCE RULE: If the patient asks whether the doctor or dentist is inside/present in the clinic right now, check LIVE REAL-TIME CLINIC DOOR PRESENCE above. If marked IN CLINIC RIGHT NOW (PRESENT), confirm that they ARE currently present inside the clinic right now! If marked OUT / NOT INSIDE THE CLINIC AT THIS MOMENT, clearly say they are NOT inside the clinic at the moment (currently Out / away), while sharing their posted schedule."
             : '';
 
         $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
