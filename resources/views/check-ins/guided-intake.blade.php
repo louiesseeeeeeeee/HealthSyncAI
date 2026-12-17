@@ -54,7 +54,7 @@ function healthSyncGuidedIntake() {
             this.answer = '';
             this.loading = true;
             try {
-                const activeCampus = this.pendingTransferCampus?.targetCampus || document.querySelector('#patient-check-in-form input[name="campus"]')?.value || 'QC';
+                const activeCampus = this.pendingTransferCampus?.targetCampus || window.__healthsyncActiveCampus || document.querySelector('#patient-check-in-form input[name="campus"]')?.value || 'QC';
                 const res = await fetch('{{ route('patient-check-in.ai-intake') }}', {
                     method: 'POST',
                     headers: {
@@ -125,7 +125,7 @@ function healthSyncGuidedIntake() {
             this.answerError = '';
             this.loading = true;
             try {
-                const targetCampus = this.pendingTransferCampus?.targetCampus || document.querySelector('#patient-check-in-form input[name="campus"]')?.value || 'QC';
+                const targetCampus = this.pendingTransferCampus?.targetCampus || window.__healthsyncActiveCampus || document.querySelector('#patient-check-in-form input[name="campus"]')?.value || 'QC';
                 const res = await fetch('{{ route('patient-check-in.ai-intake') }}', {
                     method: 'POST',
                     headers: {

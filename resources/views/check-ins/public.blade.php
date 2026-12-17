@@ -10,7 +10,7 @@
         previousCampus: @js(old('campus', '')),
         chooseCampus(campus) {
             const prev = this.previousCampus;
-            this.selectedCampus = campus;
+            this.selectedCampus = campus; window.__healthsyncActiveCampus = campus; const inp = document.querySelector('#patient-check-in-form input[name="campus"]'); if (inp) { inp.value = campus; inp.dispatchEvent(new Event('change', { bubbles: true })); }
             this.previousCampus = campus;
             if (prev && prev !== campus) {
                 window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus, previous: prev } }));
