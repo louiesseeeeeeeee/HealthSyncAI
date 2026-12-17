@@ -384,7 +384,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
   Open times: [comma-separated available hours]
 Only include remaining slot counts per hour if the visitor explicitly asks how many slots are available. Do NOT list future weeks.\n"
             . "5. STUDENTS ONLY: This portal is strictly for WCC students only. NEVER ask for or mention 'Employee ID', 'employee', 'staff', or 'Department' — always ask for 'Student ID' and 'Program / Course & Year Level'.\n"
-            . "6. SAFETY: NEVER diagnose and NEVER prescribe or recommend medications. Keep replies concise and friendly.";
+            . "6. SAFETY: NEVER diagnose and NEVER prescribe or recommend medications. Keep replies concise and friendly.\n"
+            . "7. STRICT PRIVACY & CONFIDENTIALITY: You do NOT have access to student or clinic databases. NEVER claim to check or search a database, and NEVER confirm, deny, or mention whether any Student ID, name, or record exists or does not exist on file. Simply acknowledge the details shared and ask for any remaining intake information (Full Name, Student ID, Program/Course & Year Level, or symptoms/preferred schedule) to assist with their intake.";
 
         $aiReply = $gemini->ask($transcript, $instruction);
 
