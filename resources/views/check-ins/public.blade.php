@@ -8,6 +8,14 @@
         x-data="{
             selectedCampus: @js(old('campus', '')),
         previousCampus: @js(old('campus', '')),
+        chooseCampus(campus) {
+            const prev = this.previousCampus;
+            this.selectedCampus = campus;
+            this.previousCampus = campus;
+            if (prev && prev !== campus) {
+                window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus, previous: prev } }));
+            }
+        },
             showSkipToForm: true,
             showClinicSidebar: false,
             liveProviders: [],
@@ -47,7 +55,7 @@
                 <div class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2">
                     <button
                         type="button"
-                        x-on:click="const prev = previousCampus; selectedCampus = 'QC'; previousCampus = 'QC'; if (prev && prev !== 'QC') { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'QC', previous: prev } })); }"
+                        x-on:click="chooseCampus('QC')"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Quezon City</span>
@@ -56,7 +64,7 @@
 
                     <button
                         type="button"
-                        x-on:click="const prev = previousCampus; selectedCampus = 'Antipolo'; previousCampus = 'Antipolo'; if (prev && prev !== 'Antipolo') { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: 'Antipolo', previous: prev } })); }"
+                        x-on:click="chooseCampus('Antipolo')"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Antipolo</span>
