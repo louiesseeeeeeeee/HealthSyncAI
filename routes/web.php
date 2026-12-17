@@ -231,7 +231,35 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
             . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
             . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
-            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n"
+            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n";
+        $dbProviders = \App\Models\User::withoutGlobalScopes()
+            ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
+            ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
+            ->where('is_active', true)
+            ->get()
+            ->filter(function ($u) use ($activeCampusKey) {
+                $rc = strtoupper(trim((string) ($u->campus ?? 'QC')));
+                $isAc = in_array($rc, ['AC', 'ANTIPOLO'], true);
+                return $activeCampusKey === 'antipolo' ? $isAc : ! $isAc;
+            });
+        $cpMap = \App\Models\ClinicProvider::withoutGlobalScopes()
+            ->whereIn('user_id', $dbProviders->pluck('id'))
+            ->get()
+            ->keyBy('user_id');
+        $dbPresenceLines = [];
+        foreach ($dbProviders as $u) {
+            $cp = $cpMap->get($u->id);
+            $roleLabel = (($cp?->provider_type ?? $u->role) === 'dentist') ? 'Dentist' : 'Physician';
+            $isPresent = (bool) ($cp?->is_present_in_clinic ?? false);
+            $dbPresenceLines[] = "- {$u->name} ({$roleLabel}): " . ($isPresent ? 'IN CLINIC RIGHT NOW (PRESENT)' : 'OUT / NOT INSIDE THE CLINIC AT THIS MOMENT');
+        }
+        if ($dbPresenceLines !== []) {
+            $instruction .= "\n\nLIVE REAL-TIME CLINIC DOOR PRESENCE (AUTHORITATIVE RIGHT NOW):\n"
+                . implode("\n", $dbPresenceLines)
+                . "\nSTRICT RULE FOR 'IS THE DOCTOR/DENTIST IN THE CLINIC NOW?': "
+                . "Even if a provider has an active schedule today, if their LIVE REAL-TIME CLINIC DOOR PRESENCE above says 'OUT / NOT INSIDE THE CLINIC AT THIS MOMENT', you MUST clearly tell the patient that the provider is NOT inside the clinic at the moment (currently Out / away), while letting them know their scheduled hours for today. Only say they are inside the clinic right now if marked 'IN CLINIC RIGHT NOW (PRESENT)'.\n";
+        }
+        $instruction .= ""
             . "ACTIVE CAMPUS ({$activeCampusName}) LIVE SCHEDULES & SLOTS:\n{$activeCampusContext}\n\n"
             . "STRICT RULES:\n"
             . "1. ONLY talk about {$activeCampusName}. NEVER mention the other campus unless the visitor explicitly asks about it or provides a Student ID from the other campus.\n"
