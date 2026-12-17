@@ -240,7 +240,87 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             ? "LIVE REAL-TIME CLINIC DOOR PRESENCE (AUTHORITATIVE RIGHT NOW):\n" . implode("\n", $presenceLines) . "\nSTRICT PRESENCE RULE: If the patient asks whether the doctor or dentist is inside/present in the clinic right now, check LIVE REAL-TIME CLINIC DOOR PRESENCE above. If marked IN CLINIC RIGHT NOW (PRESENT), confirm that they ARE currently present inside the clinic right now! If marked OUT / NOT INSIDE THE CLINIC AT THIS MOMENT, clearly say they are NOT inside the clinic at the moment (currently Out / away), while sharing their posted schedule."
             : '';
 
-        $instruction = "You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
+        $patientMsgText = collect($data['messages'])
+            ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
+            ->pluck('text')
+            ->implode(' ');
+        $extractedSid = null;
+        if (preg_match('/\b\d{2}\s*-?\s*(?:QC|AC|ANT)\s*-?\s*\d{4,6}\b/i', $patientMsgText, $sidMatch)) {
+            $extractedSid = strtoupper(preg_replace('/\s+/', '', $sidMatch[0]));
+        } elseif (preg_match('/\b20\d{2}-\d{4,6}\b/', $patientMsgText, $sidMatch)) {
+            $extractedSid = $sidMatch[0];
+        }
+
+        $matchedPatients = collect();
+        $matchedIdentities = collect();
+        if ($extractedSid !== null) {
+            $normSid = preg_replace('/[^A-Z0-9]/', '', $extractedSid);
+            $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
+                ->with('identity')
+                ->where(function ($q) use ($extractedSid, $normSid) {
+                    $q->where('patient_number', $extractedSid)
+                      ->orWhereHas('identity', function ($iq) use ($extractedSid, $normSid) {
+                          $iq->whereRaw("REPLACE(REPLACE(UPPER(school_id), '-', ''), ' ', '') = ?", [$normSid]);
+                      });
+                })
+                ->limit(3)
+                ->get();
+            $matchedIdentities = \App\Models\PatientIdentity::withoutGlobalScopes()
+                ->whereRaw("REPLACE(REPLACE(UPPER(school_id), '-', ''), ' ', '') = ?", [$normSid])
+                ->limit(3)
+                ->get();
+        }
+
+        if ($matchedPatients->isEmpty() && $matchedIdentities->isEmpty()) {
+            $cleanWords = collect(preg_split('/[^a-zA-Z]+/', $patientMsgText) ?: [])
+                ->map(fn ($w) => trim($w))
+                ->filter(fn ($w) => strlen($w) >= 3 && ! in_array(strtolower($w), [
+                    'hello', 'hi', 'good', 'morning', 'afternoon', 'evening', 'po', 'opo', 'sir', 'maam',
+                    'check', 'record', 'records', 'existing', 'have', 'student', 'name', 'bsit', 'bsn',
+                    'bsba', 'bsa', 'bsmt', 'bspt', 'bsrt', 'bshm', 'bstm', 'humss', 'stem', 'abm', 'gas',
+                    'clinic', 'visit', 'appointment', 'walk', 'pain', 'headache', 'fever', 'cough', 'cold',
+                    'can', 'you', 'now', 'for', 'the', 'and', 'with', 'please', 'help', 'need', 'want',
+                ], true))
+                ->values();
+
+            if ($cleanWords->count() >= 2) {
+                $firstWord = strtolower($cleanWords[0]);
+                $secondWord = strtolower($cleanWords[1]);
+                $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
+                    ->with('identity')
+                    ->where(function ($q) use ($firstWord, $secondWord) {
+                        $q->whereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$firstWord, $secondWord])
+                          ->orWhereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$secondWord, $firstWord]);
+                    })
+                    ->limit(3)
+                    ->get();
+                $matchedIdentities = \App\Models\PatientIdentity::withoutGlobalScopes()
+                    ->where(function ($q) use ($firstWord, $secondWord) {
+                        $q->whereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$firstWord, $secondWord])
+                          ->orWhereRaw('LOWER(first_name) = ? AND LOWER(last_name) = ?', [$secondWord, $firstWord]);
+                    })
+                    ->limit(3)
+                    ->get();
+            }
+        }
+
+        if ($matchedPatients->isNotEmpty()) {
+            $lines = $matchedPatients->map(function ($p) {
+                $sid = $p->identity?->school_id ?: 'N/A';
+                $camp = strtoupper((string) ($p->campus ?? 'QC'));
+                return "- {$p->full_name} (Student ID: {$sid}, Patient #: {$p->patient_number}, Campus: {$camp})";
+            })->implode("\n");
+            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: MATCH FOUND IN CLINIC PATIENT RECORDS:\n{$lines}\nSTRICT RULE: Confirm that an existing clinic record was found for the matched person above (never disclose sensitive medical history, just confirm their profile exists). ";
+        } elseif ($matchedIdentities->isNotEmpty()) {
+            $lines = $matchedIdentities->map(function ($si) {
+                return "- {$si->first_name} {$si->last_name} (Student ID: {$si->school_id}, Program: " . ($si->strand_or_course ?: 'N/A') . ")";
+            })->implode("\n");
+            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: VERIFIED STUDENT DIRECTORY ENTRY FOUND (No prior clinic medical chart yet):\n{$lines}\nSTRICT RULE: Confirm their student ID is listed in the school directory, and let them know clinic staff will create their clinic patient record upon check-in. ";
+        } else {
+            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: NO EXISTING RECORD FOUND IN DATABASE for the name or Student ID mentioned by the visitor.\nSTRICT ANTI-HALLUCINATION RULE: If the visitor asks whether they have an existing record or profile, you MUST clearly and politely state that NO existing record was found in the clinic database for that name/Student ID (do NOT say they have an active profile or existing record!). Offer to continue their intake as a new visitor or ask them to double-check their Student ID spelling. ";
+        }
+
+        $instruction = "{$dbRecordContext}You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
             . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
             . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
             . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n";

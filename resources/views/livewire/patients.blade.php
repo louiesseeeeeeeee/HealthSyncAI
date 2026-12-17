@@ -355,7 +355,7 @@
                         @if ($showDeleted)
                             <button class="primary-button" type="button" wire:click="restorePatient({{ $selectedPatient->id }})">Restore patient</button>
                         @else
-                            <a class="primary-button" href="{{ route('patients', ['patient' => ($selectedPatient)?->id ?? $selectedPatient]) }}">Edit patient information</a>
+                            <a class="primary-button" href="{{ route('patients.show', $selectedPatient) }}">Edit patient information</a>
                             @if ($selectedPatient->identity?->identity_type === 'student' && $selectedPatient->identity->identity_verified_at)
                                 <a class="primary-button" href="{{ route('student-clinic-records', $selectedPatient) }}">Student clinic records</a>
                             @endif
