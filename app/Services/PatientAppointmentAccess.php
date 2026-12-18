@@ -150,8 +150,8 @@ class PatientAppointmentAccess
 
         return match ($subjectType) {
             'patient' => URL::temporarySignedRoute('check-ins.show', $expiration, ['patient' => $subjectId]),
-            'check_in' => URL::temporarySignedRoute('patient-visits.status', $expiration, ['checkIn' => $subjectId], false),
-            'appointment' => URL::temporarySignedRoute('patient-appointments.manage', $expiration, ['appointment' => $subjectId], false),
+            'check_in' => URL::temporarySignedRoute('patient-visits.status', $expiration, ['checkIn' => $subjectId]),
+            'appointment' => URL::temporarySignedRoute('patient-appointments.manage', $expiration, ['appointment' => $subjectId]),
             default => abort(404),
         };
     }
