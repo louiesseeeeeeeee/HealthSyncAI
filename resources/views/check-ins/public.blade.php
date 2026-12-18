@@ -146,7 +146,7 @@ html, body {
         <div class="public-checkin-left-scroll space-y-6">
 @include('check-ins.guided-intake')
 
-        <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+        <section id="checkin-form-section" class="form-section-snap rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Submit your information</h1>
             <p class="mt-3 text-sm leading-6 text-slate-600">

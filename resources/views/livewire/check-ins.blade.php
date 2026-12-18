@@ -113,8 +113,7 @@
                                             @endif
                                         </small>
                                     @else
-                                        <small class="block">New patient request
-@php $rCard = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : []; $rSid = strtoupper(trim((string) ($checkIn->identity_number ?? ($rCard['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? ''))))); @endphp @if($rSid !== '')<div class="mt-0.5 inline-flex items-center rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">ID: {{ $rSid }}</div>@else<div class="mt-0.5 inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">No Student ID</div>@endif</small>
+                                        <small class="block">New patient request</small>
                                     @endif
                                 </td>
                                 <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
@@ -334,7 +333,7 @@
 <p><span class="text-slate-500">Course:</span> <strong>{{ $reviewData['course'] }}</strong></p>
 <p><span class="text-slate-500">Birthdate / Gender:</span> {{ $reviewData['date_of_birth'] }} • {{ $reviewData['gender'] }}</p>
 <p><span class="text-slate-500">Phone:</span> {{ $reviewData['phone'] }}</p>
-<p><span class="text-slate-500">Email:</span> {{ $reviewData['email'] }} @if($reviewData['email_verified'])<span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">Verified</span>@endif</p>
+<p><span class="text-slate-500">Email:</span> {{ $reviewData['email'] }} @if ($reviewData['email_verified']) <span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">Verified</span> @endif</p>
 </div>
 <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
 <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Student Identities Roster &amp; Visit</p>
