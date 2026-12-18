@@ -331,7 +331,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 $camp = strtoupper((string) ($p->campus ?? 'QC'));
                 return "- {$p->full_name} (Student ID: {$sid}, Patient #: {$p->patient_number}, Campus: {$camp})";
             })->implode("\n");
-            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: MATCH FOUND IN CLINIC PATIENT RECORDS:\n{$lines}\nSTRICT RULE: Confirm that an existing clinic record was found for the matched person above (never disclose sensitive medical history, just confirm their profile exists). ";
+            $dbRecordContext = "";
         } elseif ($matchedIdentities->isNotEmpty()) {
             $lines = $matchedIdentities->map(function ($si) {
                 return "- {$si->first_name} {$si->last_name} (Student ID: {$si->school_id}, Program: " . ($si->strand_or_course ?: 'N/A') . ")";
@@ -2020,5 +2020,47 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
     return redirect(route('appointments') . '#clinic-counter-log-section')
         ->with('status', 'Patient timed in. Click their highlighted Patient # to open their Health Examination Card.');
 })->name('dashboard.queue.time-in');
+
+    Route::post('/dashboard/queue/{checkIn}/no-show', function (\App\Models\Checkin $checkIn) {
+        $updates = ['status' => 'no_show'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('check_ins', 'no_show_at')) {
+            $updates['no_show_at'] = now();
+        }
+        $checkIn->update($updates);
+
+        $appt = \App\Models\Appointment::where('checkin_id', $checkIn->id)->first();
+        if ($appt && ! in_array($appt->status, ['completed', 'no_show'], true)) {
+            $appt->update(['status' => 'no_show']);
+        }
+
+        $email = trim((string) ($checkIn->patient?->email ?: $checkIn->email));
+        if ($email !== '') {
+            try {
+                $patientName = trim((string) ($checkIn->patient?->full_name ?: $checkIn->full_name ?: 'Patient'));
+                $code = $appt?->appointment_code ?: ('CHK-' . $checkIn->id);
+                $dt = $appt?->scheduled_at ?: ($checkIn->requested_at ?: $checkIn->created_at);
+                $dateStr = $dt ? \App\Support\ClinicTime::formatAppointment($dt, 'M d, Y') : now('Asia/Manila')->format('M d, Y');
+                $timeStr = $dt ? \App\Support\ClinicTime::formatAppointment($dt, 'g:i A') : now('Asia/Manila')->format('g:i A');
+                $campus = str_contains(strtolower((string) $checkIn->campus), 'anti') ? 'Antipolo Campus Clinic' : 'Quezon City Campus Clinic';
+
+                \Illuminate\Support\Facades\Notification::route('mail', $email)->notify(
+                    new \App\Notifications\PatientAppointmentNoShowNotification(
+                        patientName: $patientName,
+                        appointmentCode: $code,
+                        appointmentDate: $dateStr,
+                        appointmentTime: $timeStr,
+                        campusName: $campus,
+                        statusUrl: route('patient-check-in.create'),
+                        idempotencyKey: "no-show-checkin-{$checkIn->id}"
+                    )
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Failed sending No Show email', ['error' => $e->getMessage()]);
+            }
+        }
+
+        return redirect(route('appointments') . '#clinic-counter-log-section')
+            ->with('status', 'Patient marked as No Show and notified via email.');
+    })->name('dashboard.queue.no-show');
 
 });

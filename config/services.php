@@ -26,6 +26,7 @@ return [
         'templates' => [
             'appointment_slot_secured' => env('RESEND_TEMPLATE_APPOINTMENT_SLOT_SECURED') ?: '127da623-24fb-428a-9a01-9b2343524825',
             'appointment_schedule_confirmed' => env('RESEND_TEMPLATE_APPOINTMENT_SCHEDULE_CONFIRMED') ?: 'f1793457-727e-4525-96a0-0db9b3ce538f',
+            'appointment_no_show' => env('RESEND_TEMPLATE_APPOINTMENT_NO_SHOW', 'cdb76fb7-fbd7-456c-b4f2-ca39ae77fd7b'),
             'appointment_reminder' => env('RESEND_TEMPLATE_APPOINTMENT_REMINDER') ?: '25c229b6-4f61-46c8-a5e7-856900feb476',
             'queue_registration_confirmed' => env('RESEND_TEMPLATE_QUEUE_REGISTRATION_CONFIRMED') ?: 'a93727dc-a3fe-4e7f-aff1-9db4782439bd',
             'queue_notification_call' => env('RESEND_TEMPLATE_QUEUE_NOTIFICATION_CALL') ?: 'e3f568a4-816e-454d-883e-ae0d2f3a3a42',
