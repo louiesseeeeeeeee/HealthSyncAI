@@ -7,33 +7,36 @@ html, body {
     padding: 0 !important;
 }
 .public-checkin-scroll-root {
-    position: fixed;
-    inset: 0;
-    height: 100dvh;
-    width: 100vw;
-    overflow-y: auto;
-    overflow-x: hidden;
-    scroll-snap-type: y mandatory;
-    scroll-behavior: smooth;
-    z-index: 10;
+    height: calc(100dvh - 4.25rem) !important;
+    max-height: calc(100dvh - 4.25rem) !important;
+    width: 100% !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scroll-snap-type: y mandatory !important;
+    scroll-behavior: smooth !important;
+    position: relative !important;
+    inset: auto !important;
 }
 .public-checkin-layout { max-width: 56rem; margin: 0 auto; width: 100%; padding: 0 1rem; }
 .public-checkin-left-scroll { width: 100%; }
 .ai-hero-snap {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
-    padding: 1.25rem 0;
+    min-height: calc(100dvh - 4.25rem) !important;
+    height: calc(100dvh - 4.25rem) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    scroll-snap-align: start !important;
+    scroll-snap-stop: always !important;
+    padding: 0.75rem 0 !important;
+    box-sizing: border-box !important;
 }
 .form-section-snap {
-    min-height: 100dvh;
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
-    padding-top: 1.5rem;
-    padding-bottom: 5rem;
+    min-height: calc(100dvh - 4.25rem) !important;
+    scroll-snap-align: start !important;
+    scroll-snap-stop: always !important;
+    margin-top: 1.5rem !important;
+    padding-top: 1.5rem !important;
+    padding-bottom: 5rem !important;
 }
 </style>
 <main
