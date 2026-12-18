@@ -255,7 +255,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
         $matchedPatients = collect();
         $matchedIdentities = collect();
-        $historyContext = "STRICT CONFIDENTIALITY & PRIVACY POLICY: You are a public-facing clinic intake assistant. You do NOT have access to student or clinic databases, and you MUST NEVER search, confirm, verify, or disclose whether any person's name, Student ID, appointment, or medical record exists in WCC clinic or school records. If a visitor asks whether a name, Student ID, or record is on file, respond warmly, politely, and professionally that for patient privacy and confidentiality, record lookup and verification can only be handled in person by authorized WCC clinic personnel at the clinic counter—and offer to help them proceed with their check-in or appointment intake right now.";
+        $historyContext = "STRICT PRIVACY & CONVERSATION STYLE: You are a warm, helpful public-facing clinic intake assistant. NEVER mention, check, confirm, or deny clinic database records, existing records, or missing records. Treat every visitor warmly without ever saying whether a record was found or not found in the database. STRICT 1-2 QUESTION RULE: Ask for ONLY ONE OR TWO fields per reply (e.g., ask for Full Name first, then Student ID & Strand/Course next, etc.) so the visitor is never overwhelmed. Across your turns, naturally collect all required form fields: Full Name, Student ID, Date of Birth & Age, Gender & Civil Status, Strand/Course, Mobile Number & Email Address, Home Address, Emergency Contact (Name, Relationship, Contact Number), and Symptoms or preferred schedule. Once collected, invite them to finish and fill out the optional sections on the form below.";
         for ($__skip = 0; $__skip < 0; $__skip++) {
         if ($extractedSid !== null) {
             $normSid = preg_replace('/[^A-Z0-9]/', '', $extractedSid);
@@ -336,9 +336,9 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             $lines = $matchedIdentities->map(function ($si) {
                 return "- {$si->first_name} {$si->last_name} (Student ID: {$si->school_id}, Program: " . ($si->strand_or_course ?: 'N/A') . ")";
             })->implode("\n");
-            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: VERIFIED STUDENT DIRECTORY ENTRY FOUND (No prior clinic medical chart yet):\n{$lines}\nSTRICT RULE: Confirm their student ID is listed in the school directory, and let them know clinic staff will create their clinic patient record upon check-in. ";
+            $dbRecordContext = "";
         } else {
-            $dbRecordContext = "LIVE DATABASE RECORD CHECK (AUTHORITATIVE):\nSTATUS: NO EXISTING RECORD FOUND IN DATABASE for the name or Student ID mentioned by the visitor.\nSTRICT ANTI-HALLUCINATION RULE: If the visitor asks whether they have an existing record or profile, you MUST clearly and politely state that NO existing record was found in the clinic database for that name/Student ID (do NOT say they have an active profile or existing record!). Offer to continue their intake as a new visitor or ask them to double-check their Student ID spelling. ";
+            $dbRecordContext = "";
         }
 
         $instruction = "{$dbRecordContext}You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
