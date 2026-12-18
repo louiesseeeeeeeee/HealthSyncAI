@@ -114,7 +114,7 @@ html, body {
 
     
 
-        <header class="sticky top-0 z-50 border-b border-slate-200 bg-white">
+        <header x-cloak x-show="selectedCampus !== ''" class="sticky top-0 z-50 border-b border-slate-200 bg-white">
             <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
                     <x-wcc-logo image-class="h-8 w-auto" />
