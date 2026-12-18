@@ -33,7 +33,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if (app()->environment('production')) {
+        if (app()->environment('production') || str_starts_with((string) config('app.url'), 'https://') || str_contains((string) request()->getHost(), 'healthsyncai.cloud')) {
             URL::forceScheme('https');
 
             try {
