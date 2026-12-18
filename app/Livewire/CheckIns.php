@@ -80,7 +80,7 @@ class CheckIns extends Component
             return;
         }
 
-        $record = \App\Models\PatientCheckIn::withoutGlobalScopes()->find($targetId);
+        $record = \App\Models\Checkin::withoutGlobalScopes()->find($targetId);
         if (! $record) {
             $this->notificationNotice = 'This notification refers to a request that no longer exists.';
             return;
