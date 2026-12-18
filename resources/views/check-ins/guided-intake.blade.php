@@ -384,7 +384,7 @@ function healthSyncGuidedIntake() {
 
     <div style="padding: 0.85rem 1.4rem !important; background: #ffffff !important;">
         {{-- Chat Messages Area (Always Visible with Initial Greeting) --}}
-        <div x-ref="chatFeed" @wheel.stop @touchmove.stop style="max-height: 17.5rem !important; overflow-y: auto !important; overscroll-behavior: contain !important; scroll-behavior: smooth !important; display: flex !important; flex-direction: column !important; gap: 0.85rem !important; padding-bottom: 1rem !important;">
+        <div x-ref="chatFeed" class="guided-chat-scroll overflow-y-auto" @wheel.stop @touchmove.stop style="max-height: 17.5rem !important; overflow-y: auto !important; overscroll-behavior: contain !important; scroll-behavior: smooth !important; display: flex !important; flex-direction: column !important; gap: 0.85rem !important; padding-bottom: 1rem !important;">
             {{-- Default Welcome Bubble --}}
             <div style="display: flex !important; justify-content: flex-start !important; width: 100% !important;">
                 <div style="max-width: 82% !important; background-color: #f1f5f9 !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; border-radius: 1.1rem !important; border-bottom-left-radius: 0.25rem !important; padding: 0.85rem 1.05rem !important; box-shadow: 0 1px 2px rgba(15,23,42,0.04) !important;">

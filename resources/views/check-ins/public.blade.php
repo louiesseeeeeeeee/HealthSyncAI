@@ -536,7 +536,7 @@ html, body {
         const formSec = document.getElementById('checkin-form-section');
         if (!root || !formSec) return;
 
-        if (e.target && e.target.closest && e.target.closest('.overflow-y-auto:not(#public-checkin-scroll-root)')) {
+        if (e.target && e.target.closest && e.target.closest('[x-ref="chatFeed"], .guided-chat-scroll, .overflow-y-auto:not(#public-checkin-scroll-root)')) {
             return;
         }
 
