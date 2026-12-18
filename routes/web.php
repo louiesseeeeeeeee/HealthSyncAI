@@ -385,9 +385,92 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 Only include remaining slot counts per hour if the visitor explicitly asks how many slots are available. Do NOT list future weeks.\n"
             . "5. STUDENTS ONLY: This portal is strictly for WCC students only. NEVER ask for or mention 'Employee ID', 'employee', 'staff', or 'Department' — always ask for 'Student ID' and 'Program / Course & Year Level'.\n"
             . "6. SAFETY: NEVER diagnose and NEVER prescribe or recommend medications. Keep replies concise and friendly.\n"
-            . "7. STRICT PRIVACY & CONFIDENTIALITY: You do NOT have access to student or clinic databases. NEVER claim to check or search a database, and NEVER confirm, deny, or mention whether any Student ID, name, or record exists or does not exist on file. Simply acknowledge the details shared and ask for any remaining intake information (Full Name, Student ID, Program/Course & Year Level, or symptoms/preferred schedule) to assist with their intake. Do NOT mention wearing a face mask during regular back-and-forth chat replies. Only include the face mask reminder ONCE when wrapping up the conversation to direct the student to fill out and submit the check-in/appointment form.";
+            . "7. STRICT PRIVACY, EMAIL UPDATES & VERIFIED RESEND: NEVER display appointment details, schedules, or full email addresses in chat, and NEVER say whether a record exists or does not exist in the clinic database. If a visitor asks to check their appointment, explain clearly that for privacy and security, all appointment updates and schedules are sent directly to their registered email address—and if they did not receive the notification or are unsure which email is on file, ask for ONLY their Full Name and Student ID so you can resend their appointment details to their registered email. STRICT 1-2 QUESTION RULE: Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence (never a 3+ item bullet list). Do NOT mention a face mask during regular back-and-forth chat replies; only include the face mask reminder ONCE when wrapping up a new intake.";
 
-        $aiReply = $gemini->ask($transcript, $instruction);
+        $transcriptLower = strtolower($transcript);
+    $isCheckingAppt = str_contains($transcriptLower, 'appointment')
+        || str_contains($transcriptLower, 'my sched')
+        || str_contains($transcriptLower, 'check')
+        || str_contains($transcriptLower, 'resend')
+        || str_contains($transcriptLower, 'notif')
+        || str_contains($transcriptLower, 'email');
+
+    if ($isCheckingAppt && preg_match('/\b(\d{2,4}-[A-Za-z0-9]{3,12}|\d{6,12})\b/', $transcript, $idMatch)) {
+        $providedId = strtoupper(trim($idMatch[1]));
+        $matchedPatient = \App\Models\Patient::withoutGlobalScopes()
+            ->whereHas('identity', fn ($q) => $q->whereRaw('UPPER(school_id) = ?', [$providedId]))
+            ->first();
+
+        $matchedCheckin = \App\Models\Checkin::withoutGlobalScopes()
+            ->whereRaw('UPPER(identity_number) = ?', [$providedId])
+            ->latest('id')
+            ->first();
+
+        $recordFullName = trim((string) ($matchedPatient?->full_name ?: $matchedCheckin?->full_name ?: ''));
+        $recordEmail = trim((string) ($matchedPatient?->email ?: $matchedCheckin?->email ?: ''));
+
+        $nameVerified = false;
+        if ($recordFullName !== '') {
+            $nameParts = array_values(array_filter(preg_split('/\s+/', strtolower($recordFullName)), fn ($p) => strlen($p) >= 2));
+            $matchedParts = 0;
+            foreach ($nameParts as $part) {
+                if (str_contains($transcriptLower, $part)) {
+                    $matchedParts++;
+                }
+            }
+            $nameVerified = count($nameParts) >= 2 ? ($matchedParts >= 2) : ($matchedParts >= 1);
+        }
+
+        if ($nameVerified && $recordEmail !== '' && str_contains($recordEmail, '@')) {
+            [$localPart, $domainPart] = explode('@', $recordEmail, 2);
+            $len = strlen($localPart);
+            if ($len >= 4) {
+                $maskedEmail = substr($localPart, 0, 2) . '****' . substr($localPart, -2) . '@' . $domainPart;
+            } elseif ($len >= 2) {
+                $maskedEmail = substr($localPart, 0, 1) . '****' . substr($localPart, -1) . '@' . $domainPart;
+            } else {
+                $maskedEmail = '****@' . $domainPart;
+            }
+
+            $appt = $matchedPatient
+                ? \App\Models\Appointment::withoutGlobalScopes()->where('patient_id', $matchedPatient->id)->latest('id')->first()
+                : ($matchedCheckin ? \App\Models\Appointment::withoutGlobalScopes()->where('checkin_id', $matchedCheckin->id)->latest('id')->first() : null);
+
+            $code = $appt?->appointment_code ?: ($matchedCheckin ? 'CHK-' . $matchedCheckin->id : 'APT-REF');
+            $dt = $appt?->scheduled_at ?: ($matchedCheckin?->requested_at ?: $matchedCheckin?->created_at);
+            $dateStr = $dt ? \App\Support\ClinicTime::formatAppointment($dt, 'M d, Y') : now('Asia/Manila')->format('M d, Y');
+            $timeStr = $dt ? \App\Support\ClinicTime::formatAppointment($dt, 'g:i A') : now('Asia/Manila')->format('g:i A');
+            $statusLabel = str((string) ($appt?->status ?: ($matchedCheckin?->status ?: 'Scheduled')))->replace('_', ' ')->title()->toString();
+            $campusLabel = str_contains(strtolower((string) ($appt?->campus ?: $matchedCheckin?->campus)), 'anti') ? 'Antipolo Campus Clinic' : 'Quezon City Campus Clinic';
+
+            try {
+                \Illuminate\Support\Facades\Notification::route('mail', $recordEmail)->notify(
+                    new \App\Notifications\PatientAppointmentDetailsResentNotification(
+                        patientName: $recordFullName,
+                        appointmentCode: $code,
+                        appointmentDate: $dateStr,
+                        appointmentTime: $timeStr,
+                        appointmentStatus: $statusLabel,
+                        campusName: $campusLabel,
+                        statusUrl: route('patient-check-in.create'),
+                        idempotencyKey: "resend-details-{$providedId}-" . floor(time() / 60)
+                    )
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Verified appointment resend failed', ['error' => $e->getMessage()]);
+            }
+
+            return response()->json([
+                'reply' => "Thank you! For your privacy, we do not display appointment details in chat. We have sent your latest appointment details to your registered email address ({$maskedEmail}). Please check your inbox or spam folder.",
+            ]);
+        }
+
+        return response()->json([
+            'reply' => "For your privacy and security, we could not verify that Full Name and Student ID combination to resend appointment details. Please double-check that both your Full Name and Student ID match your school record, or visit the clinic counter for assistance.",
+        ]);
+    }
+
+    $aiReply = $gemini->ask($transcript, $instruction);
 
         if ($aiReply === '') {
             $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
