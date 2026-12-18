@@ -355,22 +355,22 @@
 </div>
 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                         <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p>
-                        @php
-                            $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
-                            $revAiSummary = strcasecmp($revAiSummary, 'Not provided') === 0 ? '' : $revAiSummary;
-                            $revTypedReason = trim((string) ($reviewData['reason_for_visit'] ?? ''));
-                            $revConcern = is_array($reviewData['symptom_concern'] ?? null) ? $reviewData['symptom_concern'] : [];
-                            $revConcernFields = [
-                                'Main complaint' => 'main_complaint',
-                                'Symptoms' => 'symptoms',
-                                'When it started' => 'started_when',
-                                'Duration (days)' => 'duration_days',
-                                'Severity (patient-reported)' => 'severity',
-                                'Frequency' => 'frequency',
-                                'Other concerns' => 'other_concerns',
-                            ];
-                            $hasRevConcern = collect($revConcernFields)->contains(fn ($key) => filled(data_get($revConcern, $key)));
-                        @endphp
+                        <?php
+        $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
+        $revAiSummary = strcasecmp($revAiSummary, 'Not provided') === 0 ? '' : $revAiSummary;
+        $revTypedReason = trim((string) ($reviewData['reason_for_visit'] ?? ''));
+        $revConcern = is_array($reviewData['symptom_concern'] ?? null) ? $reviewData['symptom_concern'] : [];
+        $revConcernFields = [
+            'Main complaint' => 'main_complaint',
+            'Symptoms' => 'symptoms',
+            'When it started' => 'started_when',
+            'Duration (days)' => 'duration_days',
+            'Severity (patient-reported)' => 'severity',
+            'Frequency' => 'frequency',
+            'Other concerns' => 'other_concerns',
+        ];
+        $hasRevConcern = collect($revConcernFields)->contains(fn ($key) => filled(data_get($revConcern, $key)));
+    ?>
 
                         @if ($revAiSummary !== '')
                             <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
@@ -398,7 +398,7 @@
 </div>
 <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
 <button type="button" wire:click="closeReviewModal" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
-<button type="button" wire:click="rejectCheckIn({{ $reviewData['id'] }}); closeReviewModal()" class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">Decline Request</button>
+<button type="button" wire:click="rejectCheckIn({{ ($reviewData['id'] ?? '') }}); closeReviewModal()" class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">Decline Request</button>
 <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">✓ Confirm &amp; Accept Student</button>
 </div>
 </div>
