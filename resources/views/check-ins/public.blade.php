@@ -12,7 +12,7 @@ html, body {
     width: 100% !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    scroll-snap-type: y mandatory !important;
+    scroll-snap-type: y proximity !important;
     scroll-behavior: smooth !important;
     position: relative !important;
     inset: auto !important;
@@ -33,7 +33,7 @@ html, body {
 .form-section-snap {
     min-height: calc(100dvh - 4.25rem) !important;
     scroll-snap-align: start !important;
-    scroll-snap-stop: always !important;
+    scroll-snap-stop: normal !important;
     margin-top: 1.5rem !important;
     padding-top: 1.5rem !important;
     padding-bottom: 5rem !important;
@@ -147,6 +147,12 @@ html, body {
 @include('check-ins.guided-intake')
 
         <section id="checkin-form-section" class="form-section-snap rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+<div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+    <span class="text-xs font-medium text-slate-500">Need help filling this out?</span>
+    <button type="button" onclick="const r=document.getElementById('public-checkin-scroll-root'); if(r) r.scrollTo({top:0,behavior:'smooth'});" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100">
+        ↑ Back to AI Assistant
+    </button>
+</div>
             <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Patient check-in</p>
             <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Submit your information</h1>
             <p class="mt-3 text-sm leading-6 text-slate-600">
