@@ -18,7 +18,7 @@ html, body {
     inset: auto !important;
 }
 .public-checkin-layout { max-width: 52rem; margin: 0 auto; width: 100%; padding: 0 1.25rem; display: flex; flex-direction: column; align-items: center; }
-.public-checkin-left-scroll { width: 100%; max-width: 48rem; margin: 0 auto; }
+.public-checkin-left-scroll { width: 100%; max-width: 62rem; margin: 0 auto; }
 .ai-hero-snap {
     min-height: calc(100dvh - 4.25rem) !important;
     height: calc(100dvh - 4.25rem) !important;
@@ -141,7 +141,7 @@ html, body {
             </div>
         </header>
 
-        <div class="w-full px-4 pt-6 sm:px-8">
+        <div class="w-full px-4 pt-2 sm:px-8">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
 <div class="ai-hero-snap">
