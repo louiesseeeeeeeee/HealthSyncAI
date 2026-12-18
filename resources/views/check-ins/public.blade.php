@@ -39,36 +39,7 @@ html, body {
     padding-bottom: 5rem !important;
 }
 </style>
-    <header class="sticky top-0 z-50 border-b border-slate-200 bg-white">
-            <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
-                <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
-                    <x-wcc-logo image-class="h-8 w-auto" />
-                    <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
-                </a>
-                <div class="flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        x-cloak
-                        x-show="selectedCampus !== ''"
-                        x-on:click="if (selectedCampus) previousCampus = selectedCampus; selectedCampus = ''"
-                        class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#192f52] hover:bg-blue-100"
-                    >
-                        <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
-                        <span class="text-blue-600 underline">Switch</span>
-                    </button>
-                    <button
-                        type="button"
-                        x-on:click="showClinicSidebar = true"
-                        style="background: linear-gradient(135deg, #192f52 0%, #2563eb 100%); color: #ffffff; padding: 0.55rem 1.15rem; border-radius: 9999px; font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.5rem; box-shadow: 0 4px 12px rgba(25, 47, 82, 0.22); border: none; cursor: pointer;"
-                    >
-                        <span style="width: 0.55rem; height: 0.55rem; border-radius: 9999px; background-color: #4ade80; display: inline-block;"></span>
-                        <span>Clinic Info &amp; Doctors On Duty</span>
-                        <span aria-hidden="true">→</span>
-                    </button>
-                    
-                </div>
-            </div>
-        </header>
+    
 
     <main
         id="public-checkin-scroll-root" class="public-checkin-scroll-root bg-slate-50"
@@ -143,7 +114,38 @@ html, body {
 
     
 
-        <div class="w-full px-4 pt-1 sm:px-6">
+        <header class="sticky top-0 z-50 border-b border-slate-200 bg-white">
+            <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+                <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
+                    <x-wcc-logo image-class="h-8 w-auto" />
+                    <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
+                </a>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button
+                        type="button"
+                        x-cloak
+                        x-show="selectedCampus !== ''"
+                        x-on:click="if (selectedCampus) previousCampus = selectedCampus; selectedCampus = ''"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#192f52] hover:bg-blue-100"
+                    >
+                        <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
+                        <span class="text-blue-600 underline">Switch</span>
+                    </button>
+                    <button
+                        type="button"
+                        x-on:click="showClinicSidebar = true"
+                        style="background: linear-gradient(135deg, #192f52 0%, #2563eb 100%); color: #ffffff; padding: 0.55rem 1.15rem; border-radius: 9999px; font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.5rem; box-shadow: 0 4px 12px rgba(25, 47, 82, 0.22); border: none; cursor: pointer;"
+                    >
+                        <span style="width: 0.55rem; height: 0.55rem; border-radius: 9999px; background-color: #4ade80; display: inline-block;"></span>
+                        <span>Clinic Info &amp; Doctors On Duty</span>
+                        <span aria-hidden="true">→</span>
+                    </button>
+                    
+                </div>
+            </div>
+        </header>
+
+    <div class="w-full px-4 pt-1 sm:px-6">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
 <div class="ai-hero-snap">
@@ -498,9 +500,12 @@ html, body {
 
 <!-- Floating Side Helper Card -->
 <aside
+    x-cloak
+    x-show="selectedCampus !== ''"
+    x-transition
     class="healthsync-side-float"
     aria-label="Direct to Check-In Form"
-    style="position: fixed !important; right: 1.5rem !important; top: 52% !important; transform: translateY(-50%) !important; z-index: 9999 !important; width: 15.5rem !important; padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
+    style="position: fixed !important; right: 1.5rem !important; top: 52% !important; transform: translateY(-50%) !important; z-index: 40 !important; width: 15.5rem !important; padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
 >
     <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
         <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
