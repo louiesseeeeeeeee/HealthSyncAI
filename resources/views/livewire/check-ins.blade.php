@@ -317,7 +317,35 @@
             </div>
         </div>
     </div>
-<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+    @if ($showReviewModal && ! empty($reviewData))
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
+        <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-200 bg-[#192f52] px-6 py-4 text-white">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-cyan-200">Staff Verification &amp; Intake Review</p>
+                    <h3 class="text-lg font-bold">Review Student Submission Before Accepting</h3>
+                </div>
+                <button type="button" wire:click="closeReviewModal" class="rounded-lg p-1.5 text-slate-200 hover:bg-white/10">✕</button>
+            </div>
+            <div class="space-y-4 p-6 text-sm">
+                @if ($reviewData['identity_found'] && $reviewData['sid_matches'] && $reviewData['name_matches'])
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-900">
+                        <p class="font-bold">✓ Verified Match in Student Identities ({{ $reviewData['campus'] }})</p>
+                        <p class="mt-0.5 text-xs">Student ID <strong>{{ $reviewData['official_school_id'] }}</strong> and name match the official campus roster.</p>
+                    </div>
+                @elseif ($reviewData['identity_found'])
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                        <p class="font-bold">⚠ Partial Match — Verify Student ID &amp; Details Carefully</p>
+                        <p class="mt-0.5 text-xs">Roster ID: <strong>{{ $reviewData['official_school_id'] }}</strong> | Roster Name: <strong>{{ $reviewData['official_name'] }}</strong></p>
+                    </div>
+                @else
+                    <div class="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900">
+                        <p class="font-bold">✕ Not Found in Student Identities ({{ $reviewData['campus'] }})</p>
+                        <p class="mt-0.5 text-xs">Student ID <strong>{{ $reviewData['submitted_student_id'] }}</strong> was not found in the campus student list. Verify physical school ID before accepting.</p>
+                    </div>
+                @endif
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
                         <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Submitted Form Details</p>
                         <p><span class="text-slate-500">Full Name:</span> <strong>{{ $reviewData['full_name'] }}</strong></p>
