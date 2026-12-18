@@ -325,7 +325,7 @@ html, body {
     </div>
     <input type="hidden" name="has_health_card" :value="hasHealthCard ? 1 : 0">
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label class="text-xs font-semibold text-slate-700">Student ID<input type="text" name="identity_number" value="{{ old('identity_number') }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
+        <label class="text-xs font-semibold text-slate-700">Student ID <span class="text-rose-600">*</span><input type="text" name="identity_number" value="{{ old('identity_number') }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm" required></label>
         <label class="text-xs font-semibold text-slate-700">First Name *<input type="text" name="first_name" value="{{ old('first_name', $patient?->first_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
         <label class="text-xs font-semibold text-slate-700">Last Name *<input type="text" name="last_name" value="{{ old('last_name', $patient?->last_name) }}" :disabled="!hasHealthCard" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
         <label class="text-xs font-semibold text-slate-700">Email Address <span class="text-rose-600">*</span><input type="email" name="email" required value="{{ old('email', $patient?->email) }}" :disabled="!hasHealthCard" placeholder="you@example.com" class="mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm"></label>
@@ -494,7 +494,7 @@ html, body {
 </div>
 @include('partials.floating-toast')
 <!-- Floating Side Helper Card -->
-<aside x-show="showSkipToForm" x-transition class="healthsync-side-float" aria-label="Direct to Check-In Form">
+<aside x-show="selectedCampus !== ''" x-transition class="healthsync-side-float" aria-label="Direct to Check-In Form">
     <p style="margin: 0 0 0.65rem 0; font-size: 0.76rem; line-height: 1.45; color: #334155;">
         <strong style="color: #0f172a; display: block; margin-bottom: 0.2rem;">Why chat first?</strong>
         Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
