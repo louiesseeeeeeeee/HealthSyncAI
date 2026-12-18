@@ -385,7 +385,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 Only include remaining slot counts per hour if the visitor explicitly asks how many slots are available. Do NOT list future weeks.\n"
             . "5. STUDENTS ONLY: This portal is strictly for WCC students only. NEVER ask for or mention 'Employee ID', 'employee', 'staff', or 'Department' — always ask for 'Student ID' and 'Program / Course & Year Level'.\n"
             . "6. SAFETY: NEVER diagnose and NEVER prescribe or recommend medications. Keep replies concise and friendly.\n"
-            . "7. STRICT PRIVACY & CONFIDENTIALITY: You do NOT have access to student or clinic databases. NEVER claim to check or search a database, and NEVER confirm, deny, or mention whether any Student ID, name, or record exists or does not exist on file. Simply acknowledge the details shared and ask for any remaining intake information (Full Name, Student ID, Program/Course & Year Level, or symptoms/preferred schedule) to assist with their intake.";
+            . "7. STRICT PRIVACY & CONFIDENTIALITY: You do NOT have access to student or clinic databases. NEVER claim to check or search a database, and NEVER confirm, deny, or mention whether any Student ID, name, or record exists or does not exist on file. Simply acknowledge the details shared and ask for any remaining intake information (Full Name, Student ID, Program/Course & Year Level, or symptoms/preferred schedule) to assist with their intake. Always remind visitors to wear a face mask whenever entering the clinic or attending their clinic appointment.";
 
         $aiReply = $gemini->ask($transcript, $instruction);
 
@@ -427,12 +427,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         . "Return a concise summary with:\n"
         . "• Main Concern & Symptoms:\n"
         . "• Clinic Visit Recommendation: Clearly state whether they SHOULD visit the clinic (e.g., 'Recommended to visit the clinic for evaluation' or 'Urgent clinic visit recommended') or if it appears mild and does not urgently require a clinic visit.\n"
-        . "• Suggested Provider: Physician or Dentist.";
+        . "• Suggested Provider: Physician or Dentist.\n• Clinic Safety Reminder: Please wear a face mask whenever entering the clinic or attending your clinic appointment.";
 
     try {
             $summary = $gemini->ask($transcript, $summaryInstruction);
         } catch (\Throwable) {
-            $summary = "• Main Concern & Symptoms: Visitor symptom intake recorded.\n• Clinic Visit Recommendation: Recommended to visit the clinic for evaluation.\n• Suggested Provider: Physician or Dentist.";
+            $summary = "• Main Concern & Symptoms: Visitor symptom intake recorded.\n• Clinic Visit Recommendation: Recommended to visit the clinic for evaluation.\n• Suggested Provider: Physician or Dentist.\n• Clinic Safety Reminder: Please wear a face mask whenever entering the clinic or attending your clinic appointment.";
         }
     $todayIso = \App\Support\ClinicTime::today()->toDateString();
     $todayDayName = \App\Support\ClinicTime::today()->format('l');

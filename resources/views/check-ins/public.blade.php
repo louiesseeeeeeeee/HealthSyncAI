@@ -125,10 +125,14 @@
                 <p class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">{{ session('status') }}</p>
             @endif
 
-            <form
+            <div class="mt-4 flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-medium text-sky-900">
+    <span aria-hidden="true" class="text-base leading-none">😷</span>
+    <span><strong>Clinic Health &amp; Safety Reminder:</strong> Please wear a face mask whenever entering the clinic or attending your clinic appointment.</span>
+</div>
+<form
                 id="patient-check-in-form"
                 method="POST"
-                action="{{ request()->fullUrl() }}"
+                action="{{ request()->getRequestUri() }}"
                 class="mt-7 space-y-5"
                 x-data="{
                     hasHealthCard: @js((bool) old('has_health_card', $patient !== null && is_array($patient->health_examination_card) && $patient->health_examination_card !== [])),
