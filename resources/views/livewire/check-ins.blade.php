@@ -115,6 +115,15 @@
                                     @else
                                         <small class="block">New patient request</small>
                                     @endif
+                                @php
+                                    $rCard = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
+                                    $rSid = strtoupper(trim((string) ($checkIn->identity_number ?? ($rCard['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? '')))));
+                                @endphp
+                                @if ($rSid !== '')
+                                    <div class="mt-0.5 inline-flex items-center rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">ID: {{ $rSid }}</div>
+                                @else
+                                    <div class="mt-0.5 inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">No Student ID</div>
+                                @endif
                                 </td>
                                 <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
                                 <td data-label="Visit reason" style="min-width: 290px; max-width: 380px; white-space: normal; word-break: normal; overflow-wrap: break-word; vertical-align: top;">
