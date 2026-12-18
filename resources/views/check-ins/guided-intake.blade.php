@@ -37,7 +37,7 @@ function healthSyncGuidedIntake() {
 
                         if (this._presenceBootstrapped && Object.prototype.hasOwnProperty.call(this._presenceSnapshot, key)) {
                             const wasIn = this._presenceSnapshot[key];
-                            if (wasIn !== isIn) {
+                            if (wasIn !== isIn && this.messages.length > 0) {
                                 const campusLabel = activeCamp === 'antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
                                 const roleText = String(p.role || '').toLowerCase().includes('dentist') ? 'Dentist' : 'Physician';
                                 this.started = true;
@@ -290,7 +290,7 @@ function healthSyncGuidedIntake() {
                 if (sa.has_health_card) {
                     this.addMessage('assistant', 'Welcome back! Your WCC School Health Examination Card is already on file, so we skipped the full medical history form. Review your appointment details below and click Submit.');
                 } else if (sa.has_existing_record === false) {
-                    this.addMessage('assistant', 'You do not have a School Health Examination Card on file yet. Please complete the School Health Examination Card form below and submit to notify Clinic Staff.');
+                    this.addMessage('assistant', 'Your required details have been pre-filled in the form below. Please complete the remaining optional sections (such as Middle Name, Medical History, or Allergies/Medications) and click Submit to notify Clinic Staff.');
                 }
                 const fillInput = (selector, val) => {
                     if (!val) return;
@@ -307,6 +307,7 @@ function healthSyncGuidedIntake() {
                 fillInput('input[name="middle_name"]', sa.middle_name);
                 fillInput('input[name="last_name"]', sa.last_name);
                 fillInput('input[name="date_of_birth"]', sa.date_of_birth);
+                    fillInput('input[name="age"]', sa.age);
                 fillInput('select[name="gender"]', sa.gender);
                 fillInput('input[name="phone"]', sa.phone);
                 fillInput('input[name="address"]', sa.address);
@@ -383,7 +384,7 @@ function healthSyncGuidedIntake() {
 
     <div style="padding: 0.85rem 1.4rem !important; background: #ffffff !important;">
         {{-- Chat Messages Area (Always Visible with Initial Greeting) --}}
-        <div x-ref="chatFeed" style="max-height: 17.5rem !important; overflow-y: auto !important; scroll-behavior: smooth !important; display: flex !important; flex-direction: column !important; gap: 0.85rem !important; padding-bottom: 1rem !important;">
+        <div x-ref="chatFeed" @wheel.stop @touchmove.stop style="max-height: 17.5rem !important; overflow-y: auto !important; overscroll-behavior: contain !important; scroll-behavior: smooth !important; display: flex !important; flex-direction: column !important; gap: 0.85rem !important; padding-bottom: 1rem !important;">
             {{-- Default Welcome Bubble --}}
             <div style="display: flex !important; justify-content: flex-start !important; width: 100% !important;">
                 <div style="max-width: 82% !important; background-color: #f1f5f9 !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; border-radius: 1.1rem !important; border-bottom-left-radius: 0.25rem !important; padding: 0.85rem 1.05rem !important; box-shadow: 0 1px 2px rgba(15,23,42,0.04) !important;">

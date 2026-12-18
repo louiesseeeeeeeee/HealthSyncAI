@@ -91,7 +91,7 @@
             @error('address') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
         </label>
         <label class="text-sm font-medium text-slate-700">Email Address <span x-show="visitType === 'online_appointment'" class="font-normal text-slate-500">(For verification code)</span>
-            <input name="email" type="email" maxlength="255" :disabled="hasHealthCard" value="{{ old('email', $patient?->email) }}" :required="visitType === 'online_appointment'" placeholder="you@example.com" class="mt-1.5 block min-h-11 w-full rounded-xl border-slate-300 bg-white text-sm">
+            <input name="email" type="email" maxlength="255" :disabled="hasHealthCard" value="{{ old('email', $patient?->email) }}" required placeholder="you@example.com" class="mt-1.5 block min-h-11 w-full rounded-xl border-slate-300 bg-white text-sm">
             @error('email') <span class="mt-1 block text-xs text-rose-600">{{ $message }}</span> @enderror
         </label>
         
