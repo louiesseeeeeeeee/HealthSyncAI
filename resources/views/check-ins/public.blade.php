@@ -12,7 +12,7 @@ html, body {
     width: 100% !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    scroll-snap-type: y proximity !important;
+    scroll-snap-type: none !important;
     scroll-behavior: smooth !important;
     position: relative !important;
     inset: auto !important;
