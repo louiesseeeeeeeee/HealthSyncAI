@@ -209,7 +209,6 @@
                                             @else
                                                 <button type="button" wire:click="openReviewModal({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Create patient & register' }}</button>
                                             @endif
-                                            <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button destructive-action">Reject</button>
                                         </div>
                                     @elseif ($checkIn->status === 'scheduled' && $statusFilter === 'scheduled')
                                         @php $isDueAppt = $checkIn->appointment && $checkIn->appointment->scheduled_at->lessThanOrEqualTo(\App\Support\ClinicTime::now()); @endphp
