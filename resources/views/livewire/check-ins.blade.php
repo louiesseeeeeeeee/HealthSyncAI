@@ -212,7 +212,8 @@
                                             <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button destructive-action">Reject</button>
                                         </div>
                                     @elseif ($checkIn->status === 'scheduled' && $statusFilter === 'scheduled')
-                                        @if ($checkIn->appointment && $checkIn->appointment->scheduled_at->lessThanOrEqualTo(\App\Support\ClinicTime::now()))
+                                        @php $isDueAppt = $checkIn->appointment && $checkIn->appointment->scheduled_at->lessThanOrEqualTo(\App\Support\ClinicTime::now()); @endphp
+                                        @if ($isDueAppt)
                                             <button type="button" wire:click="registerAppointmentArrival({{ $checkIn->id }})" class="small-outline-button">Register arrival in queue</button>
                                         @else
                                             <small>Do not add to the queue until the patient arrives.</small>
