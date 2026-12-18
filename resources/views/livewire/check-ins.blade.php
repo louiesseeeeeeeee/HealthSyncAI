@@ -13,6 +13,12 @@
             @endif
         </div>
         @if (session()->has('status')) <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div> @endif
+    @if ($notificationNotice)
+        <div x-data="{ show: true }" x-show="show" x-transition class="mb-3 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 shadow-sm" role="status">
+            <span>{{ $notificationNotice }}</span>
+            <button type="button" x-on:click="show = false" class="rounded-lg px-2 py-0.5 text-xs font-bold text-amber-800 hover:bg-amber-100">Dismiss</button>
+        </div>
+    @endif
         <div role="note" style="display:flex;align-items:center;gap:0.65rem;margin-bottom:1rem;padding:0.75rem 1rem;border-radius:0.75rem;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #0284c7;color:#334155;font-size:0.82rem;"><strong style="color:#0f172a;">Workflow Note:</strong> Queue waiting times are estimates for workflow planning only, not medical judgments. Review patients who may need urgent care using your clinical procedures.</div>
         <section class="directory-panel mb-4" style="padding: 1.35rem 1.5rem;">
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;">
@@ -342,11 +348,54 @@
 <p><span class="text-slate-500">Roster Program:</span> {{ $reviewData['official_program'] }}</p>
 <p><span class="text-slate-500">Year Level:</span> {{ $reviewData['official_year_level'] }}</p>
 <p><span class="text-slate-500">Visit Type:</span> <strong>{{ $reviewData['visit_type'] }}</strong></p>
-<p><span class="text-slate-500">Schedule:</span> <strong>{{ $reviewData['requested_at'] }}</strong></p>
+<p><span class="text-slate-500">Submitted:</span> <strong>{{ $reviewData[\'submitted_at\'] ?? \'—\' }}</strong></p>
+                        <p><span class="text-slate-500">Schedule:</span> <strong>{{ $reviewData['requested_at'] }}</strong></p>
 <p><span class="text-slate-500">Emergency:</span> {{ $reviewData['emergency_contact'] }}</p>
 </div>
 </div>
-<div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5"><p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p><p class="mt-1 text-slate-800">{{ $reviewData['symptom_summary'] }}</p></div>
+<div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p>
+                        @php
+                            $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
+                            if (strcasecmp($revAiSummary, 'Not provided') === 0) {
+                                $revAiSummary = '';
+                            }
+                            $revTypedReason = trim((string) ($reviewData['reason_for_visit'] ?? ''));
+                            $revConcern = is_array($reviewData['symptom_concern'] ?? null) ? $reviewData['symptom_concern'] : [];
+                            $revConcernFields = [
+                                'Main complaint' => 'main_complaint',
+                                'Symptoms' => 'symptoms',
+                                'When it started' => 'started_when',
+                                'Duration (days)' => 'duration_days',
+                                'Severity (patient-reported)' => 'severity',
+                                'Frequency' => 'frequency',
+                                'Other concerns' => 'other_concerns',
+                            ];
+                            $hasRevConcern = collect($revConcernFields)->contains(fn ($key) => filled(data_get($revConcern, $key)));
+                        @endphp
+
+                        @if ($revAiSummary !== '')
+                            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
+                                <span class="block font-bold text-slate-900 mb-1">HealthSyncAI Intake Summary</span>
+                                {{ $revAiSummary }}
+                            </div>
+                        @endif
+
+                        @if ($revTypedReason !== '')
+                            <p class="mt-2 text-sm text-slate-800 whitespace-pre-line">{{ $revTypedReason }}</p>
+                        @endif
+
+                        @if ($hasRevConcern)
+                            <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs leading-relaxed text-slate-700">
+                                <span class="block font-bold text-slate-900 mb-1">Patient-reported concern</span>
+                                @foreach ($revConcernFields as $label => $field)
+                                    @if (filled(data_get($revConcern, $field)))
+                                        <p><strong>{{ $label }}:</strong> {{ data_get($revConcern, $field) }}</p>
+                                    @endif
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
 </div>
 <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
 <button type="button" wire:click="closeReviewModal" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>

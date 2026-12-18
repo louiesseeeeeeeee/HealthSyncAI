@@ -41,6 +41,8 @@ class CheckIns extends Component
      */
     public array $selectedCheckInIds = [];
 
+    public ?string $notificationNotice = null;
+
     public function updatedStatusFilter(): void
     {
         if (! in_array($this->statusFilter, ['pending', 'scheduled', 'queue', 'rejected', 'cancelled'], true)) {
@@ -64,6 +66,38 @@ class CheckIns extends Component
             ->getCollection()
             ->filter(fn (PatientCheckIn $checkIn): bool => in_array($checkIn->status, ['pending', 'rejected'], true))
             ->modelKeys();
+    }
+
+    public function mount(): void
+    {
+        $this->resolveNotificationNotice();
+    }
+
+    public function resolveNotificationNotice(): void
+    {
+        $targetId = (int) (request()->query('highlightCheckIn') ?: request()->query('checkIn') ?: 0);
+        if ($targetId <= 0) {
+            return;
+        }
+
+        $record = \App\Models\PatientCheckIn::withoutGlobalScopes()->find($targetId);
+        if (! $record) {
+            $this->notificationNotice = 'This notification refers to a request that no longer exists.';
+            return;
+        }
+
+        $status = strtolower(trim((string) $record->status));
+        if ($status === 'completed') {
+            $this->notificationNotice = 'This patient request has already been completed.';
+        } elseif ($status === 'rejected') {
+            $this->notificationNotice = 'This patient request has already been rejected.';
+        } elseif ($status === 'cancelled') {
+            $this->notificationNotice = 'This patient request has already been cancelled.';
+        } elseif (in_array($status, ['registered', 'in_progress', 'serving', 'queued', 'queue'], true)) {
+            $this->notificationNotice = 'This patient request has already been accepted and moved to the queue.';
+        } elseif ($status === 'scheduled') {
+            $this->notificationNotice = 'This request has already been scheduled under Scheduled appointments.';
+        }
     }
 
     public function clearSelectedCheckIns(): void
@@ -223,8 +257,11 @@ class CheckIns extends Component
             'email' => (string) ($checkIn->email ?? 'Not provided'),
             'email_verified' => ! empty($card['email_verified_at']) || ($checkIn->patient?->identity?->identity_verified_at !== null),
             'visit_type' => $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Check-In',
-            'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
-            'symptom_summary' => (string) ($checkIn->symptom_summary ?? 'Not provided'),
+            'submitted_at' => $checkin->created_at ? \App\Support\ClinicTime::formatAppointment($checkin->created_at, 'M d, Y g:i A') : '—',
+            'requested_at' => $checkin->requested_at ? \App\Support\ClinicTime::formatAppointment($checkin->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
+            'symptom_summary' => trim((string) ($checkin->symptom_summary ?? '')),
+            'reason_for_visit' => trim((string) ($checkin->reason_for_visit ?? '')),
+            'symptom_concern' => is_array($checkin->symptom_concern) ? $checkin->symptom_concern : [],
             'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
             'identity_found' => $idRec !== null,
             'sid_matches' => $idRec !== null && $sid !== '' && strtoupper(trim((string) $idRec->school_id)) === $sid,
