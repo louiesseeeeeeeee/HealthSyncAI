@@ -1,7 +1,40 @@
 <x-guest-layout>
     <style>
-.public-checkin-layout { max-width: 56rem; margin: 0 auto; width: 100%; }
+html, body {
+    height: 100dvh !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.public-checkin-scroll-root {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    width: 100vw;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+    z-index: 10;
+}
+.public-checkin-layout { max-width: 56rem; margin: 0 auto; width: 100%; padding: 0 1rem; }
 .public-checkin-left-scroll { width: 100%; }
+.ai-hero-snap {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: 1.25rem 0;
+}
+.form-section-snap {
+    min-height: 100dvh;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding-top: 1.5rem;
+    padding-bottom: 5rem;
+}
 </style>
 <main
         id="public-checkin-scroll-root" class="public-checkin-scroll-root bg-slate-50"

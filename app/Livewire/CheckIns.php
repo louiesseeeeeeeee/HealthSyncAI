@@ -193,6 +193,69 @@ class CheckIns extends Component
         session()->flash('status', 'Queue #'.str_pad((string) $checkIn->queue_number, 3, '0', STR_PAD_LEFT).' has been completed.');
     }
 
+    public bool $showReviewModal = false;
+    public ?int $reviewCheckInId = null;
+    /** @var array<string, mixed> */
+    public array $reviewData = [];
+
+    public function openReviewModal(int $checkInId): void
+    {
+        $checkIn = PatientCheckIn::with(['patient.identity', 'appointment'])->findOrFail($checkInId);
+        $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
+        $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($card['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? '')))));
+        $campus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
+        $idRec = $sid !== '' ? \App\Models\PatientIdentity::withoutGlobalScopes()->where('campus', $campus)->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid])->first() : null;
+        if ($idRec === null) {
+            $idRec = \App\Models\PatientIdentity::withoutGlobalScopes()->where('campus', $campus)
+                ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim((string) $checkIn->first_name))])
+                ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim((string) $checkIn->last_name))])->first();
+        }
+        $this->reviewCheckInId = $checkIn->id;
+        $this->reviewData = [
+            'id' => $checkIn->id,
+            'full_name' => trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name]))),
+            'submitted_student_id' => $sid !== '' ? $sid : 'Not provided',
+            'campus' => $campus,
+            'course' => (string) ($card['strand_course'] ?? ($idRec?->program ?? 'Not specified')),
+            'date_of_birth' => $checkIn->date_of_birth?->format('M d, Y') ?? 'Not provided',
+            'gender' => ucfirst((string) ($checkIn->gender ?? 'Not specified')),
+            'phone' => (string) ($checkIn->phone ?? 'Not provided'),
+            'email' => (string) ($checkIn->email ?? 'Not provided'),
+            'email_verified' => ! empty($card['email_verified_at']) || ($checkIn->patient?->identity?->identity_verified_at !== null),
+            'visit_type' => $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Check-In',
+            'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
+            'symptom_summary' => (string) ($checkIn->symptom_summary ?? 'Not provided'),
+            'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
+            'identity_found' => $idRec !== null,
+            'sid_matches' => $idRec !== null && $sid !== '' && strtoupper(trim((string) $idRec->school_id)) === $sid,
+            'name_matches' => $idRec !== null && mb_strtolower(trim((string) $idRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $idRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
+            'official_school_id' => $idRec?->school_id ?? 'Not found in Student Identities',
+            'official_name' => $idRec ? trim(implode(' ', array_filter([$idRec->first_name, $idRec->middle_name, $idRec->last_name]))) : '—',
+            'official_program' => $idRec?->program ?? '—',
+            'official_year_level' => $idRec?->year_level ?? '—',
+        ];
+        $this->showReviewModal = true;
+    }
+
+    public function closeReviewModal(): void
+    {
+        $this->showReviewModal = false;
+        $this->reviewCheckInId = null;
+        $this->reviewData = [];
+    }
+
+    public function confirmAndAcceptReview(
+        \App\Support\SecurityEventRecorder $events,
+        \App\Support\DailyPatientNumberAllocator $patientNumbers
+    ): void {
+        if ($this->reviewCheckInId === null) {
+            return;
+        }
+        $id = $this->reviewCheckInId;
+        $this->closeReviewModal();
+        $this->reviewAndRegister($id, $events, $patientNumbers, true);
+    }
+
     public function registerInQueue(
         int $checkInId,
         SecurityEventRecorder $events,
