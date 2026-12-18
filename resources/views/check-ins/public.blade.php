@@ -144,7 +144,9 @@ html, body {
         <div class="w-full px-4 pt-6 sm:px-8">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
-@include('check-ins.guided-intake')
+<div class="ai-hero-snap">
+                        @include('check-ins.guided-intake')
+                    </div>
 
         <section id="checkin-form-section" class="form-section-snap rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
 <div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
@@ -492,5 +494,38 @@ html, body {
 </div>
 @include('partials.floating-toast')
 </main>
+<script>
+(function() {
+    let isSnapping = false;
+    window.addEventListener('wheel', function(e) {
+        const root = document.getElementById('public-checkin-scroll-root');
+        const formSec = document.getElementById('checkin-form-section');
+        if (!root || !formSec) return;
+
+        if (e.target && e.target.closest && e.target.closest('.overflow-y-auto:not(#public-checkin-scroll-root)')) {
+            return;
+        }
+
+        const targetTop = Math.max(0, formSec.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop);
+
+        // On AI Hero -> scroll down snaps cleanly to the form
+        if (e.deltaY > 5 && root.scrollTop < targetTop - 20) {
+            e.preventDefault();
+            if (isSnapping) return;
+            isSnapping = true;
+            root.scrollTo({ top: targetTop, behavior: 'smooth' });
+            setTimeout(() => { isSnapping = false; }, 600);
+        }
+        // At top edge of the form -> scroll up snaps cleanly back to AI Hero
+        else if (e.deltaY < -5 && root.scrollTop > 0 && root.scrollTop <= targetTop + 40) {
+            e.preventDefault();
+            if (isSnapping) return;
+            isSnapping = true;
+            root.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => { isSnapping = false; }, 600);
+        }
+    }, { passive: false, capture: true });
+})();
+</script>
 </x-guest-layout>
 
