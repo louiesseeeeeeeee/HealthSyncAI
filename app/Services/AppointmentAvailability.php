@@ -60,6 +60,21 @@ class AppointmentAvailability
      *   available: bool
      * }>
      */
+    public function isFirstOpeningHourBlockedByCutoff(Carbon $slotStart, ?ClinicHoursSetting $hours): bool
+    {
+        $now = ClinicTime::now();
+        if ($slotStart->toDateString() <= $now->toDateString()) return false;
+        $openStr = $slotStart->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
+        if ((int) $slotStart->format('G') !== (int) explode(':', $openStr)[0]) return false;
+        $todayOpen = ! $now->isSunday() && ($now->isSaturday() ? (bool) ($hours?->saturday_open ?? false) : (bool) ($hours?->weekday_open ?? true));
+        if (! $todayOpen) return true;
+        $tStart = $now->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
+        $tEnd = $now->isSaturday() ? ($hours?->saturday_end ?? '12:00') : ($hours?->weekday_end ?? '17:00');
+        $openAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tStart);
+        $closeAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tEnd);
+        return $now->lt($openAt) || $now->gte($closeAt->copy()->subHour());
+    }
+
     public function dailySlots(
         string $date,
         ?int $exceptAppointmentId = null,
@@ -199,6 +214,7 @@ class AppointmentAvailability
             $past = $slot->lessThanOrEqualTo(ClinicTime::now());
             $providerAvailable = true;
             $lunchBreak = $lunchStart !== '' && $lunchEnd !== '' && $time >= $lunchStart && $time < $lunchEnd;
+            $cutoffBlocked = $this->isFirstOpeningHourBlockedByCutoff($slot, $hours);
 
             $slots[] = [
                 'time' => $time,

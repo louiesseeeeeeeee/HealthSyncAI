@@ -113,7 +113,8 @@
                                             @endif
                                         </small>
                                     @else
-                                        <small class="block">New patient request</small>
+                                        <small class="block">New patient request
+@php $rCard = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : []; $rSid = strtoupper(trim((string) ($checkIn->identity_number ?? ($rCard['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? ''))))); @endphp @if($rSid !== '')<div class="mt-0.5 inline-flex items-center rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">ID: {{ $rSid }}</div>@else<div class="mt-0.5 inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">No Student ID</div>@endif</small>
                                     @endif
                                 </td>
                                 <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
@@ -195,13 +196,13 @@
                                     @if ($checkIn->status === 'pending')
                                         <div class="flex flex-col gap-2">
                                             @if ($checkIn->patient)
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Verify & confirm appointment' : 'Verify & register' }}</button>
+                                                <button type="button" wire:click="openReviewModal({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Verify & confirm appointment' : 'Verify & register' }}</button>
                                             @elseif ($checkIn->possibleMatchPatient || $checkIn->requestedPatient)
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Match & confirm appointment' : 'Match & register' }}</button>
+                                                <button type="button" wire:click="openReviewModal({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Match & confirm appointment' : 'Match & register' }}</button>
                                             @elseif ($checkIn->existing_patient_number)
-                                                <button type="button" wire:click="registerAsNewPatient({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Register as new patient' }}</button>
+                                                <button type="button" wire:click="openReviewModal({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Register as new patient' }}</button>
                                             @else
-                                                <button type="button" wire:click="registerInQueue({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Create patient & register' }}</button>
+                                                <button type="button" wire:click="openReviewModal({{ $checkIn->id }})" class="small-outline-button">{{ $checkIn->visit_type === 'online_appointment' ? 'Create patient & confirm' : 'Create patient & register' }}</button>
                                             @endif
                                             <button type="button" wire:click="rejectCheckIn({{ $checkIn->id }})" class="small-outline-button destructive-action">Reject</button>
                                         </div>

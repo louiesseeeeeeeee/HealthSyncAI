@@ -4,7 +4,7 @@
 .public-checkin-left-scroll { width: 100%; }
 </style>
 <main
-        class="min-h-screen bg-slate-50 pb-24"
+        id="public-checkin-scroll-root" class="public-checkin-scroll-root bg-slate-50"
         x-data="{
             selectedCampus: @js(old('campus', '')),
         previousCampus: @js(old('campus', '')),
