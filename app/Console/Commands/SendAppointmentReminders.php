@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Console\Commands;
 
 use App\Models\Appointment;
@@ -12,91 +11,33 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 
 #[Signature('app:send-appointment-reminders')]
-#[Description('Send reminders for confirmed appointments scheduled tomorrow')]
+#[Description('Send appointment reminders (skips >=10 PM day-before reminders and sends 2-hour live queue reminders)')]
 class SendAppointmentReminders extends Command
 {
     public function handle(): int
     {
-        if (! config('app.appointment_reminders_enabled')) {
-            $this->info('Appointment reminders are disabled.');
-
-            return self::SUCCESS;
+        if (! config('app.appointment_reminders_enabled')) return self::SUCCESS;
+        $now = ClinicTime::now();
+        $count = 0;
+        if ($now->hour < 22) {
+            foreach (ClinicTime::whereBusinessDate(Appointment::query(), 'scheduled_at', $now->copy()->addDay()->toDateString())->with(['patient:id,first_name,middle_name,last_name,email', 'checkIn:id,email'])->where('status', 'scheduled')->whereNull('reminder_sent_at')->get() as $appt) {
+                $email = $appt->checkIn?->email ?: $appt->patient?->email;
+                if ($appt->patient === null || blank($email)) continue;
+                $url = $appt->checkIn === null ? URL::temporarySignedRoute('patient-appointments.manage', now()->addDays(30), ['appointment' => $appt]) : URL::temporarySignedRoute('patient-visits.status', now()->addDays(30), ['checkIn' => $appt->checkIn]);
+                Notification::route('mail', $email)->notify(new PatientAppointmentReminderNotification($appt->id, $appt->patient->full_name, $appt->appointment_code, ClinicTime::formatAppointment($appt->scheduled_at, 'l, F j · g:i A'), ClinicTime::formatAppointment($appt->scheduled_at, 'l, F j, Y'), ClinicTime::formatAppointment($appt->scheduled_at, 'g:i A'), $url, "appointment-reminder-day-{$appt->id}-{$appt->scheduled_at->timestamp}", 'day_before'));
+                $count++;
+            }
         }
-
-        $tomorrow = ClinicTime::today()->addDay()->toDateString();
-        $appointments = ClinicTime::whereBusinessDate(
-            Appointment::query(),
-            'scheduled_at',
-            $tomorrow,
-        )
-            ->with([
-                'patient:id,first_name,middle_name,last_name,email',
-                'checkIn:id,email',
-            ])
-            ->where('status', 'scheduled')
-            ->whereNull('reminder_sent_at')
-            ->orderBy('scheduled_at')
-            ->orderBy('id')
-            ->get();
-        $processedCount = 0;
-
-        foreach ($appointments as $appointment) {
-            $patient = $appointment->patient;
-
-            if ($patient === null) {
-                continue;
-            }
-
-            $email = $appointment->checkIn?->email ?: $patient->email;
-
-            if (blank($email)) {
-                continue;
-            }
-
-            $reminderEligible = ClinicTime::whereBusinessDate(
-                $appointment->newQuery()
-                    ->whereKey($appointment->id)
-                    ->where('status', 'scheduled'),
-                'scheduled_at',
-                $tomorrow,
-            )
-                ->whereNull('reminder_sent_at')
-                ->exists();
-
-            if (! $reminderEligible) {
-                continue;
-            }
-
-            $statusUrl = $appointment->checkIn === null
-                ? URL::temporarySignedRoute(
-                    'patient-appointments.manage',
-                    now()->addDays(30),
-                    ['appointment' => $appointment],
-                )
-                : URL::temporarySignedRoute(
-                    'patient-visits.status',
-                    now()->addDays(30),
-                    ['checkIn' => $appointment->checkIn],
-                );
-
-            Notification::route('mail', $email)->notify(
-                new PatientAppointmentReminderNotification(
-                    appointmentId: $appointment->id,
-                    patientName: $patient->full_name,
-                    appointmentCode: $appointment->appointment_code,
-                    scheduledAt: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j · g:i A'),
-                    appointmentDate: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j, Y'),
-                    appointmentTime: ClinicTime::formatAppointment($appointment->scheduled_at, 'g:i A'),
-                    statusUrl: $statusUrl,
-                    idempotencyKey: "appointment-reminder-{$appointment->id}-{$appointment->scheduled_at->timestamp}",
-                ),
-            );
-
-            $processedCount++;
+        foreach (ClinicTime::whereBusinessDate(Appointment::query(), 'scheduled_at', $now->toDateString())->with(['patient:id,first_name,middle_name,last_name,email', 'checkIn:id,email'])->where('status', 'scheduled')->get() as $appt) {
+            $email = $appt->checkIn?->email ?: $appt->patient?->email;
+            if ($appt->patient === null || blank($email) || $appt->scheduled_at === null) continue;
+            $mins = $now->diffInMinutes(ClinicTime::parseAppointment($appt->scheduled_at->toDateTimeString()), false);
+            if ($mins < 0 || $mins > 135) continue;
+            $url = $appt->checkIn === null ? URL::temporarySignedRoute('patient-appointments.manage', now()->addDays(30), ['appointment' => $appt]) : URL::temporarySignedRoute('patient-visits.status', now()->addDays(30), ['checkIn' => $appt->checkIn]);
+            Notification::route('mail', $email)->notify(new PatientAppointmentReminderNotification($appt->id, $appt->patient->full_name, $appt->appointment_code, ClinicTime::formatAppointment($appt->scheduled_at, 'l, F j · g:i A'), ClinicTime::formatAppointment($appt->scheduled_at, 'l, F j, Y'), ClinicTime::formatAppointment($appt->scheduled_at, 'g:i A'), $url, "appointment-reminder-2hr-{$appt->id}-{$appt->scheduled_at->timestamp}", 'two_hours_before'));
+            $count++;
         }
-
-        $this->info("Processed {$processedCount} appointment reminder(s).");
-
+        $this->info("Processed {$count} appointment reminder(s).");
         return self::SUCCESS;
     }
 }

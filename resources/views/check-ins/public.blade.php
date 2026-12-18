@@ -17,8 +17,8 @@ html, body {
     position: relative !important;
     inset: auto !important;
 }
-.public-checkin-layout { max-width: 56rem; margin: 0 auto; width: 100%; padding: 0 1rem; }
-.public-checkin-left-scroll { width: 100%; }
+.public-checkin-layout { max-width: 52rem; margin: 0 auto; width: 100%; padding: 0 1.25rem; display: flex; flex-direction: column; align-items: center; }
+.public-checkin-left-scroll { width: 100%; max-width: 48rem; margin: 0 auto; }
 .ai-hero-snap {
     min-height: calc(100dvh - 4.25rem) !important;
     height: calc(100dvh - 4.25rem) !important;
