@@ -355,7 +355,7 @@ function healthSyncGuidedIntake() {
 }
 
 </script>
-<section x-data="healthSyncGuidedIntake()" x-on:healthsync-campus-switched.window="handleCampusSwitch($event.detail.campus)" x-on:healthsync-provider-presence-changed.window="handlePresenceChange($event.detail)" style="border-radius: 1.25rem !important; overflow: hidden !important; border: 2px solid #cbd5e1 !important; background: #ffffff !important; box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.12) !important; margin-top: 0 !important; margin-bottom: 0.5rem !important;">
+<section x-data="healthSyncGuidedIntake()" x-on:healthsync-campus-switched.window="handleCampusSwitch($event.detail.campus)" x-on:healthsync-provider-presence-changed.window="handlePresenceChange($event.detail)" style="width: 100% !important; max-width: 68rem !important; margin: 0 auto !important; border-radius: 1.25rem !important; overflow: hidden !important; border: 2px solid #cbd5e1 !important; background: #ffffff !important; box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.12) !important;">
     <header style="background: #f1f5f9 !important; border-bottom: 1.5px solid #e2e8f0 !important; padding: 1rem 1.5rem !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: space-between !important; gap: 0.75rem !important;">
         <div style="display: flex !important; align-items: center !important; gap: 0.8rem !important;">
             <span aria-hidden="true" style="width: 2.4rem !important; height: 2.4rem !important; border-radius: 0.75rem !important; background: #102a56 !important; color: #ffffff !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 1.05rem !important; flex-shrink: 0 !important;">✦</span>
@@ -461,27 +461,7 @@ function healthSyncGuidedIntake() {
                         <input x-ref="chatInput" type="text" x-model="answer" maxlength="1000" autocomplete="off" placeholder="Type your name, Student ID, or symptoms..." style="flex: 1 !important; height: 2.85rem !important; border: 1.5px solid #94a3b8 !important; border-radius: 9999px !important; padding: 0 1.15rem !important; font-size: 0.88rem !important; color: #0f172a !important; background: #ffffff !important; outline: none !important; box-shadow: 0 1px 2px rgba(15,23,42,0.05) !important;">
                         <button type="submit" :disabled="loading || !answer.trim()" aria-label="Send message" style="width: 2.85rem !important; height: 2.85rem !important; background-color: #102a56 !important; color: #ffffff !important; border: none !important; border-radius: 9999px !important; font-size: 1.05rem !important; font-weight: 800 !important; cursor: pointer !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important;">↑</button>
                     </form>
-<div style="margin-top: 0.55rem !important; padding: 0.55rem 0.85rem !important; border-radius: 0.75rem !important; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 0.75rem !important;">
-                <p style="margin: 0 !important; font-size: 0.76rem !important; line-height: 1.4 !important; color: #334155 !important;">
-                    <strong style="color: #0f172a !important;">Why chat first?</strong> Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
-                </p>
-                <button
-                    type="button"
-                    onclick="document.getElementById('patient-check-in-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                    title="Scroll down to Check-In Form"
-                    style="flex-shrink: 0 !important; display: inline-flex !important; align-items: center !important; gap: 0.35rem !important; padding: 0.4rem 0.75rem !important; border-radius: 9999px !important; background: #102a56 !important; color: #ffffff !important; font-size: 0.73rem !important; font-weight: 700 !important; border: none !important; cursor: pointer !important; box-shadow: 0 4px 12px rgba(16, 42, 86, 0.22) !important; animation: healthsyncFloatDown 1.8s ease-in-out infinite !important;"
-                >
-                    <span>Form</span>
-                    <span aria-hidden="true" style="font-size: 0.9rem !important; line-height: 1 !important;">↓</span>
-                </button>
-            </div>
-            <style>
-                @keyframes healthsyncFloatDown {
-                    0%, 100% { transform: translateY(0); }
-                    50% { transform: translateY(4px); }
-                }
-            </style>
-            <div class="mt-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900"><span class="font-semibold">Clinic Scheduling Cutoff Rule:</span> Booking within <strong>1 hour before clinic closing</strong> or <strong>off-shift</strong> reserves the first opening hour (e.g., <strong>8:00 AM</strong>) on the next clinic day for staff review. Booking during clinic hours at least 1 hour before closing allows the 8:00 AM opening slot if available.</div>
+<div class="mt-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900"><span class="font-semibold">Clinic Scheduling Cutoff Rule:</span> Booking within <strong>1 hour before clinic closing</strong> or <strong>off-shift</strong> reserves the first opening hour (e.g., <strong>8:00 AM</strong>) on the next clinic day for staff review. Booking during clinic hours at least 1 hour before closing allows the 8:00 AM opening slot if available.</div>
                     <div style="margin-top: 0.75rem !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: space-between !important; gap: 0.5rem !important;">
                         <span style="font-size: 0.74rem !important; color: #64748b !important;">Guided intake only; this assistant does not provide medical prescriptions.</span>
                         <button x-show="messages.length >= 2" type="button" x-on:click="endConversation()" :disabled="loading" style="background-color: #dcfce7 !important; border: 1.5px solid #4ade80 !important; color: #166534 !important; border-radius: 9999px !important; padding: 0.45rem 1.05rem !important; font-size: 0.8rem !important; font-weight: 700 !important; cursor: pointer !important;">Finish &amp; Fill Form →</button>

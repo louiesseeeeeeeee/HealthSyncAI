@@ -18,7 +18,7 @@ html, body {
     inset: auto !important;
 }
 .public-checkin-layout { max-width: 52rem; margin: 0 auto; width: 100%; padding: 0 1.25rem; display: flex; flex-direction: column; align-items: center; }
-.public-checkin-left-scroll { width: 100%; max-width: 62rem; margin: 0 auto; }
+.public-checkin-left-scroll { width: 100%; max-width: 68rem; margin: 0 auto; }
 .ai-hero-snap {
     min-height: calc(100dvh - 4.25rem) !important;
     height: calc(100dvh - 4.25rem) !important;
@@ -141,7 +141,7 @@ html, body {
             </div>
         </header>
 
-        <div class="w-full px-4 pt-2 sm:px-8">
+        <div class="w-full px-4 pt-1 sm:px-6">
     <div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
 <div class="ai-hero-snap">
@@ -493,6 +493,21 @@ html, body {
     </div>
 </div>
 @include('partials.floating-toast')
+<!-- Floating Side Helper Card -->
+<aside x-show="showSkipToForm" x-transition class="healthsync-side-float" aria-label="Direct to Check-In Form">
+    <p style="margin: 0 0 0.65rem 0; font-size: 0.76rem; line-height: 1.45; color: #334155;">
+        <strong style="color: #0f172a; display: block; margin-bottom: 0.2rem;">Why chat first?</strong>
+        Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
+    </p>
+    <button
+        type="button"
+        onclick="document.getElementById('checkin-form-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+        style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 9999px; background: #102a56; color: #ffffff; font-size: 0.78rem; font-weight: 700; border: none; cursor: pointer; box-shadow: 0 6px 14px rgba(16, 42, 86, 0.25); animation: healthsyncFloatDown 1.8s ease-in-out infinite;"
+    >
+        <span>Scroll to Form</span>
+        <span aria-hidden="true" style="font-size: 0.95rem; line-height: 1;">↓</span>
+    </button>
+</aside>
 </main>
 <script>
 (function() {
