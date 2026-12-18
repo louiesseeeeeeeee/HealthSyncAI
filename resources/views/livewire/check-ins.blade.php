@@ -113,8 +113,7 @@
                                             @endif
                                         </small>
                                     @else
-                                        <small class="block">New patient request
-@php $rCard = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : []; $rSid = strtoupper(trim((string) ($checkIn->identity_number ?? ($rCard['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? ''))))); @endphp @if($rSid !== '')<div class="mt-0.5 inline-flex items-center rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-semibold text-blue-800">ID: {{ $rSid }}</div>@else<div class="mt-0.5 inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">No Student ID</div>@endif</small>
+                                        <small class="block">New patient request</small>
                                     @endif
                                 </td>
                                 <td data-label="Contact">{{ $checkIn->phone ?: '—' }}<small class="block">{{ $checkIn->email ?: '' }}</small><small class="block">{{ $checkIn->address ?: '' }}</small></td>
@@ -309,6 +308,69 @@
             </div>
         </div>
     </div>
+
+    @if ($showReviewModal && ! empty($reviewData))
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
+        <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-200 bg-[#192f52] px-6 py-4 text-white">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-cyan-200">Staff Verification &amp; Intake Review</p>
+                    <h3 class="text-lg font-bold">Review Student Submission Before Accepting</h3>
+                </div>
+                <button type="button" wire:click="closeReviewModal" class="rounded-lg p-1.5 text-slate-200 hover:bg-white/10">✕</button>
+            </div>
+            <div class="space-y-4 p-6 text-sm">
+                @if ($reviewData['identity_found'] && $reviewData['sid_matches'] && $reviewData['name_matches'])
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-900">
+                        <p class="font-bold">✓ Verified Match in Student Identities ({{ $reviewData['campus'] }})</p>
+                        <p class="mt-0.5 text-xs">Student ID <strong>{{ $reviewData['official_school_id'] }}</strong> and name match the official campus roster.</p>
+                    </div>
+                @elseif ($reviewData['identity_found'])
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900">
+                        <p class="font-bold">⚠ Partial Match — Verify Student ID &amp; Details Carefully</p>
+                        <p class="mt-0.5 text-xs">Roster ID: <strong>{{ $reviewData['official_school_id'] }}</strong> | Roster Name: <strong>{{ $reviewData['official_name'] }}</strong></p>
+                    </div>
+                @else
+                    <div class="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900">
+                        <p class="font-bold">✕ Not Found in Student Identities ({{ $reviewData['campus'] }})</p>
+                        <p class="mt-0.5 text-xs">Student ID <strong>{{ $reviewData['submitted_student_id'] }}</strong> was not found in the campus student list. Verify physical school ID before accepting.</p>
+                    </div>
+                @endif
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Submitted Form Details</p>
+                        <p><span class="text-slate-500">Full Name:</span> <strong>{{ $reviewData['full_name'] }}</strong></p>
+                        <p><span class="text-slate-500">Student ID:</span> <strong class="text-blue-800">{{ $reviewData['submitted_student_id'] }}</strong></p>
+                        <p><span class="text-slate-500">Campus:</span> <strong>{{ $reviewData['campus'] }}</strong></p>
+                        <p><span class="text-slate-500">Course:</span> <strong>{{ $reviewData['course'] }}</strong></p>
+                        <p><span class="text-slate-500">Birthdate / Gender:</span> {{ $reviewData['date_of_birth'] }} • {{ $reviewData['gender'] }}</p>
+                        <p><span class="text-slate-500">Phone:</span> {{ $reviewData['phone'] }}</p>
+                        <p><span class="text-slate-500">Email:</span> {{ $reviewData['email'] }} @if($reviewData['email_verified'])<span class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">Verified</span>@endif</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Student Identities Roster &amp; Visit</p>
+                        <p><span class="text-slate-500">Roster ID:</span> <strong>{{ $reviewData['official_school_id'] }}</strong></p>
+                        <p><span class="text-slate-500">Roster Name:</span> <strong>{{ $reviewData['official_name'] }}</strong></p>
+                        <p><span class="text-slate-500">Roster Program:</span> {{ $reviewData['official_program'] }}</p>
+                        <p><span class="text-slate-500">Year Level:</span> {{ $reviewData['official_year_level'] }}</p>
+                        <p><span class="text-slate-500">Visit Type:</span> <strong>{{ $reviewData['visit_type'] }}</strong></p>
+                        <p><span class="text-slate-500">Schedule:</span> <strong>{{ $reviewData['requested_at'] }}</strong></p>
+                        <p><span class="text-slate-500">Emergency:</span> {{ $reviewData['emergency_contact'] }}</p>
+                    </div>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p>
+                    <p class="mt-1 text-slate-800">{{ $reviewData['symptom_summary'] }}</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
+                <button type="button" wire:click="closeReviewModal" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
+                <button type="button" wire:click="rejectCheckIn({{ $reviewData['id'] }}); closeReviewModal()" class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">Decline Request</button>
+                <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">✓ Confirm &amp; Accept Student</button>
+            </div>
+        </div>
+    </div>
+    @endif
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
