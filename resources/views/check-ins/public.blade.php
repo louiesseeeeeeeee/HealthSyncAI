@@ -27,7 +27,7 @@ html, body {
     justify-content: center !important;
     scroll-snap-align: start !important;
     scroll-snap-stop: always !important;
-    padding: 0.75rem 0 !important;
+    padding: 0 0 2.75rem 0 !important;
     box-sizing: border-box !important;
 }
 .form-section-snap {
