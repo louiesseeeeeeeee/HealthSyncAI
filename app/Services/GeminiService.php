@@ -36,7 +36,7 @@ class GeminiService
         ];
 
         foreach ($models as $path) {
-            $url = "https://googleapis.com{$path}?key=" . urlencode($apiKey);
+            $url = "https://generativelanguage.googleapis.com{$path}?key=" . urlencode($apiKey);
             try {
                 $response = Http::timeout(20)->post($url, $payload);
                 if ($response->successful()) {
