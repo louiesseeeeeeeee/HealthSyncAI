@@ -834,19 +834,21 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $raw = '{}';
         }
             $dec = json_decode(trim((string) $raw), true);
-        if (! is_array($dec) || empty(array_filter($dec))) {
+        if (! is_array($dec)) {
             $dec = [];
+        }
+        if (true) {
             $pLines = collect($data['messages'])->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
             $pAll = $pLines->implode("\n");
             $idPat = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
-            if (preg_match($idPat, $pAll, $mId)) $dec['student_id'] = strtoupper($mId[0]);
+            if (preg_match($idPat, $pAll, $mId)) $dec['student_id'] = $dec['student_id'] ?? strtoupper($mId[0]);
             foreach ($pLines as $pl) {
                 $cPl = trim((string) preg_replace($idPat, '', $pl), " ,.-");
                 if ($cPl !== '' && ! preg_match('/[0-9@]/', $cPl) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student|in|at|on|from|where|qc|antipolo|campus|clinic|switch)(?![A-Za-z])/i', $cPl)) {
                     $wA = preg_split('/\s+/', $cPl);
                     if (in_array(count($wA), [2, 3, 4, 5], true)) {
                         if (str_contains($cPl, ',')) { [$ln, $fn] = array_map('trim', explode(',', $cPl, 2)); $fp = preg_split('/\s+/', $fn); $dec['last_name'] = $ln; $dec['first_name'] = $fp[0] ?? $fn; if (count($fp) > 1) $dec['middle_name'] = implode(' ', array_slice($fp, 1)); }
-                        else { $dec['first_name'] = $wA[0]; $dec['last_name'] = $wA[count($wA) - 1]; if (count($wA) > 2) $dec['middle_name'] = implode(' ', array_slice($wA, 1, -1)); }
+                        else { $dec['first_name'] = $dec['first_name'] ?? $wA[0]; $dec['last_name'] = $dec['last_name'] ?? $wA[count($wA) - 1]; if (count($wA) > 2 && empty($dec['middle_name'])) $dec['middle_name'] = implode(' ', array_slice($wA, 1, -1)); }
                     }
                 }
             }
@@ -854,17 +856,17 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $isM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $pAll);
             if ($isD || $isM) { $dec['provider_type'] = $isD && ! $isM ? 'dentist' : 'physician'; $dec['should_book_online'] = true; }
             if (preg_match_all('/(09\d{9}|\+639\d{9})/', $pAll, $ap)) { $dec['phone'] = $ap[1][0] ?? null; if (count($ap[1]) > 1) $dec['emergency_contact_number'] = end($ap[1]); }
-            if (preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $pAll, $mE)) $dec['email'] = $mE[0];
-            if (preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $pAll, $mG)) $dec['gender'] = ucfirst(strtolower($mG[1]));
-            if (preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $pAll, $mC)) $dec['civil_status'] = ucfirst(strtolower($mC[1]));
-            if (preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $pAll, $mCr)) $dec['strand_course'] = strtoupper($mCr[1]);
-            if (preg_match('/(?<![0-9])(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})(?![0-9])|((?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4})/i', $pAll, $mDob)) { try { $dec['date_of_birth'] = \Carbon\Carbon::parse($mDob[0])->toDateString(); } catch (\Throwable) {} }
-            if (preg_match('/(?<![A-Za-z])(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)(?![A-Za-z])/i', $pAll, $mDay)) { try { $dec['date'] = \Carbon\Carbon::parse('next ' . $mDay[1], 'Asia/Manila')->toDateString(); } catch (\Throwable) {} }
-            if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $pAll, $mTm)) { try { $dec['time'] = \Carbon\Carbon::parse($mTm[0])->format('H:i'); } catch (\Throwable) {} }
-            if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pAll, $mRel)) $dec['emergency_contact_relationship'] = ucfirst(strtolower($mRel[1]));
+            if (preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $pAll, $mE)) $dec['email'] = $dec['email'] ?? $mE[0];
+            if (preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $pAll, $mG)) $dec['gender'] = $dec['gender'] ?? ucfirst(strtolower($mG[1]));
+            if (preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $pAll, $mC)) $dec['civil_status'] = $dec['civil_status'] ?? ucfirst(strtolower($mC[1]));
+            if (preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $pAll, $mCr)) $dec['strand_course'] = $dec['strand_course'] ?? strtoupper($mCr[1]);
+            if (preg_match('/(?<![0-9])(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})(?![0-9])|((?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4})/i', $pAll, $mDob)) { try { $dec['date_of_birth'] = $dec['date_of_birth'] ?? \Carbon\Carbon::parse($mDob[0])->toDateString(); } catch (\Throwable) {} }
+            if (preg_match('/(?<![A-Za-z])(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)(?![A-Za-z])/i', $pAll, $mDay)) { try { $dec['date'] = $dec['date'] ?? \Carbon\Carbon::parse('next ' . $mDay[1], 'Asia/Manila')->toDateString(); } catch (\Throwable) {} }
+            if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $pAll, $mTm)) { try { $dec['time'] = $dec['time'] ?? \Carbon\Carbon::parse($mTm[0])->format('H:i'); } catch (\Throwable) {} }
+            if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pAll, $mRel)) $dec['emergency_contact_relationship'] = $dec['emergency_contact_relationship'] ?? ucfirst(strtolower($mRel[1]));
             foreach ($pLines as $pl) {
                 if (preg_match('/(?<![A-Za-z])(street|st\.|brgy|barangay|city|quezon|antipolo|manila|pasig|marikina|cainta|taytay|subd|village|ave|road)(?![A-Za-z])/i', $pl)) $dec['address'] = $pl;
-                if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pl)) { $ec = trim((string) preg_replace('/(09\d{9}|\+639\d{9}|(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency|contact|is|my)(?![A-Za-z]))/i', '', $pl), " ,.-:"); if ($ec !== '') $dec['emergency_contact_name'] = $ec; }
+                if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pl)) { $ec = trim((string) preg_replace('/(09\d{9}|\+639\d{9}|(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency|contact|is|my)(?![A-Za-z]))/i', '', $pl), " ,.-:"); if ($ec !== '' && empty($dec['emergency_contact_name'])) $dec['emergency_contact_name'] = $ec; }
             }
         }
         if (! is_array($dec) || empty(array_filter($dec))) {
