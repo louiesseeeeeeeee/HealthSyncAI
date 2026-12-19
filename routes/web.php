@@ -508,6 +508,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
             $mentionedDays = array_map('strtolower', $dayMatches[1]);
         }
+        $cleanSchedules = collect(explode("\n", $activeCampusContext))
+            ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
+            ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
+            ->implode("\n");
         $latestDayInvalid = false;
         if (preg_match('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $latestRaw, $latDayM)) {
             $latDayWord = strtolower($latDayM[1]);
@@ -543,10 +547,6 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             }
             return $variants[0];
         };
-        $cleanSchedules = collect(explode("\n", $activeCampusContext))
-            ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-            ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
-            ->implode("\n");
         if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
             $aiReply = $pickUnique(["At {$activeCampusName}, our clinic operates **{$activeHours}**. Would you like to schedule a consultation with a Physician or Dentist?", "Our **{$activeCampusName}** clinic hours are **{$activeHours}**. Are you looking to book a medical or dental visit?"]);
         } elseif (! $hasId) {
