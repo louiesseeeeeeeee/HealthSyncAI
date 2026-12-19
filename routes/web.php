@@ -538,21 +538,30 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
                 $isSat = $rday === 'saturday';
 
-                $openStr = substr((string) ($isSat ? ($liveHrs?->saturday_start ?: '08:00') : ($liveHrs?->weekday_start ?: '08:00')), 0, 5);
-                $closeStr = substr((string) ($isSat ? ($liveHrs?->saturday_end ?: '17:00') : ($liveHrs?->weekday_end ?: '17:00')), 0, 5);
-                $lunchStartStr = substr((string) ($liveHrs?->lunch_start ?: '12:00'), 0, 5);
-                $lunchEndStr = substr((string) ($liveHrs?->lunch_end ?: '13:00'), 0, 5);
+                $safeTime = function (mixed $rawVal, string $fallback): \Carbon\Carbon {
+                    try {
+                        $v = trim((string) $rawVal);
+                        if ($v !== '') {
+                            return \Carbon\Carbon::parse($v);
+                        }
+                    } catch (\Throwable) {}
+                    return \Carbon\Carbon::parse($fallback);
+                };
 
-                $toMins = fn (string $hhmm): int => ((int) explode(':', $hhmm)[0]) * 60 + ((int) (explode(':', $hhmm)[1] ?? 0));
-                $openM = $toMins($openStr);
-                $closeM = $toMins($closeStr);
-                $lStartM = $toMins($lunchStartStr);
-                $lEndM = $toMins($lunchEndStr);
+                $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), '08:00');
+                $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), '17:00');
+                $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
+                $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 
-                $lStartLabel = \Carbon\Carbon::createFromFormat('H:i', $lunchStartStr)->format('g:i A');
-                $lEndLabel = \Carbon\Carbon::createFromFormat('H:i', $lunchEndStr)->format('g:i A');
-                $openLabel = \Carbon\Carbon::createFromFormat('H:i', $openStr)->format('g:i A');
-                $closeLabel = \Carbon\Carbon::createFromFormat('H:i', $closeStr)->format('g:i A');
+                $openM = ((int) $openC->format('H')) * 60 + ((int) $openC->format('i'));
+                $closeM = ((int) $closeC->format('H')) * 60 + ((int) $closeC->format('i'));
+                $lStartM = ((int) $lStartC->format('H')) * 60 + ((int) $lStartC->format('i'));
+                $lEndM = ((int) $lEndC->format('H')) * 60 + ((int) $lEndC->format('i'));
+
+                $lStartLabel = $lStartC->format('g:i A');
+                $lEndLabel = $lEndC->format('g:i A');
+                $openLabel = $openC->format('g:i A');
+                $closeLabel = $closeC->format('g:i A');
 
                 if ($pm >= $lStartM && $pm < $lEndM) {
                     $latestTimeInvalidMsg = "Online appointments are unavailable during our clinic's **lunch break ({$lStartLabel} – {$lEndLabel})** at **{$activeCampusName}**—even if the **{$targetType}**'s shift spans those hours, the clinic only accommodates **urgent cases at the counter** during lunch, {$firstName}. Please choose an available time before **{$lStartLabel}** or from **{$lEndLabel}** onward within the **{$targetType}** shift!";
