@@ -396,17 +396,18 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         || str_contains($transcriptLower, 'email');
 
     if ($isCheckingAppt) {
-        $hasValidWccId = preg_match('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatch);
-        $hasAnyNumberLikeId = preg_match('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{6,12})\b/', $transcript, $rawIdMatch);
+        $hasValidWccId = preg_match_all('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatches);
+        $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{6,12})\b/', $transcript, $rawIdMatches);
 
         if (! $hasValidWccId && $hasAnyNumberLikeId) {
+            $latestRawId = end($rawIdMatches[1]);
             return response()->json([
-                'reply' => "The Student ID you entered ({$rawIdMatch[1]}) does not match the valid WCC Student ID format. Please enter your valid WCC Student ID using 20-QC00000 for Quezon City Campus or 20-AC00000 for Antipolo Campus, along with your Full Name.",
+                'reply' => "The Student ID you entered ({$latestRawId}) does not match the valid WCC Student ID format. Please enter your valid WCC Student ID using 20-QC00000 for Quezon City Campus or 20-AC00000 for Antipolo Campus, along with your Full Name.",
             ]);
         }
 
         if ($hasValidWccId) {
-            $providedId = strtoupper(trim($validIdMatch[1]));
+            $providedId = strtoupper(trim(end($validIdMatches[1])));
             $matchedPatient = \App\Models\Patient::withoutGlobalScopes()
                 ->whereHas('identity', fn ($q) => $q->whereRaw('UPPER(school_id) = ?', [$providedId]))
                 ->first();
