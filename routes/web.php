@@ -388,6 +388,16 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             . "7. STRICT PRIVACY, EMAIL UPDATES & VERIFIED RESEND: NEVER display appointment details, schedules, or full email addresses in chat, and NEVER say whether a record exists or does not exist in the clinic database. If a visitor asks to check their appointment, explain clearly that for privacy and security, all appointment updates and schedules are sent directly to their registered email address—and if they did not receive the notification or are unsure which email is on file, ask for ONLY their Full Name and Student ID so you can resend their appointment details to their registered email. STRICT 1-2 QUESTION RULE: Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence (never a 3+ item bullet list). Do NOT mention a face mask during regular back-and-forth chat replies; only include the face mask reminder ONCE when wrapping up a new intake.";
 
         $transcriptLower = strtolower($transcript);
+    $hasValidWccId = preg_match_all('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatches);
+    $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{6,12})\b/', $transcript, $rawIdMatches);
+
+    if (! $hasValidWccId && $hasAnyNumberLikeId) {
+        $latestRawId = end($rawIdMatches[1]);
+        return response()->json([
+            'reply' => "The Student ID you entered ({$latestRawId}) does not match the valid WCC Student ID format. Please enter your valid WCC Student ID using 20-QC00000 for Quezon City Campus or 20-AC00000 for Antipolo Campus.",
+        ]);
+    }
+
     $isCheckingAppt = str_contains($transcriptLower, 'appointment')
         || str_contains($transcriptLower, 'my sched')
         || str_contains($transcriptLower, 'check')
@@ -396,16 +406,6 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         || str_contains($transcriptLower, 'email');
 
     if ($isCheckingAppt) {
-        $hasValidWccId = preg_match_all('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatches);
-        $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{6,12})\b/', $transcript, $rawIdMatches);
-
-        if (! $hasValidWccId && $hasAnyNumberLikeId) {
-            $latestRawId = end($rawIdMatches[1]);
-            return response()->json([
-                'reply' => "The Student ID you entered ({$latestRawId}) does not match the valid WCC Student ID format. Please enter your valid WCC Student ID using 20-QC00000 for Quezon City Campus or 20-AC00000 for Antipolo Campus, along with your Full Name.",
-            ]);
-        }
-
         if ($hasValidWccId) {
             $providedId = strtoupper(trim(end($validIdMatches[1])));
             $matchedPatient = \App\Models\Patient::withoutGlobalScopes()
