@@ -762,9 +762,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $cleanSchedules !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich **date and time** works best for you?" : "{$spiel}There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer?";
             }
         } elseif (
-            ! ($hasDob = (bool) preg_match('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/i', $allUserText))
-            || ! ($hasGen = (bool) preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText))
-            || ! ($hasCiv = (bool) preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText))
+            (($hasDob = (bool) preg_match('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/i', $allUserText)) | true)
+            && (($hasGen = (bool) preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText)) | true)
+            && (($hasCiv = (bool) preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText)) | true)
+            && (! $hasDob || ! $hasGen || ! $hasCiv)
         ) {
             $missingBio = [];
             if (! $hasDob) $missingBio[] = '**Date of Birth**';
@@ -778,8 +779,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         } elseif (! preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $allUserText)) {
             $aiReply = $pickUnique(["Thank you, {$firstName}! What is your **Course or Strand** (e.g., BSIT, BSN, STEM, ABM)?", "Got it, {$firstName}. Which **Program, Course, or Strand** are you enrolled in?"]);
         } elseif (
-            ! ($hasMob = (bool) preg_match('/(09[0-9]{9}|\+639[0-9]{9})/', $allUserText))
-            || ! ($hasEm = (bool) preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText))
+            (($hasMob = (bool) preg_match('/(09[0-9]{9}|\+639[0-9]{9})/', $allUserText)) | true)
+            && (($hasEm = (bool) preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText)) | true)
+            && (! $hasMob || ! $hasEm)
         ) {
             if (! $hasMob && ! $hasEm) {
                 $aiReply = "Thanks, {$firstName}! Could you share your **Mobile Number** (`09XXXXXXXXX`) and **Email Address** so we can send your confirmation?";
@@ -869,8 +871,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pl)) { $ec = trim((string) preg_replace('/(09\d{9}|\+639\d{9}|(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency|contact|is|my)(?![A-Za-z]))/i', '', $pl), " ,.-:"); if ($ec !== '' && empty($dec['emergency_contact_name'])) $dec['emergency_contact_name'] = $ec; }
             }
         }
-        if (! is_array($dec) || empty(array_filter($dec))) {
+        if (! is_array($dec)) {
             $dec = [];
+        }
+        if (true) {
             $patientLines = collect($data['messages'])->where('speaker', 'patient')->pluck('text')->map(fn ($t) => trim((string) $t))->filter()->values();
             $patientAll = $patientLines->implode("\n");
             $idPat = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
