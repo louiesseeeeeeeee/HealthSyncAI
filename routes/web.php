@@ -557,7 +557,15 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
 
             $preDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $preAllText);
             $preMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $preAllText);
-            $preType = ($preDent && ! $preMed) ? 'Dentist' : 'Physician';
+            $preType = (function () use ($preUserMsgs) {
+                foreach ($preUserMsgs->reverse() as $um) {
+                    $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
+                    $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
+                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasM && ! $hasD) return 'Physician';
+                }
+                return 'Physician';
+            })();
 
             if ($pm >= $lStartM && $pm < $lEndM) {
                 return response()->json([
@@ -614,7 +622,15 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsDental = $latestDental || (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
-        $targetType = ($latestDental && ! $latestMedical) || ($mentionsDental && ! $mentionsMedical) ? 'Dentist' : 'Physician';
+        $targetType = ($latestDental && ! $latestMedical) || (function () use ($userMsgs) {
+                foreach ($userMsgs->reverse() as $um) {
+                    $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
+                    $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
+                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasM && ! $hasD) return 'Physician';
+                }
+                return 'Physician';
+            })();
         $hasTimePicked = (bool) preg_match('/(?<![0-9])([0-9]{1,2}:[0-9]{2}|[0-9]{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
         $mentionedDays = [];
         if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
@@ -794,7 +810,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $pickUnique(["Got your phone and email, {$firstName}! What is your current **Home Address**?", "Thanks, {$firstName}! Could you share your complete **Home Address** next?"]);
         } elseif (! (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency)(?![A-Za-z])/i', $allUserText) && preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText) >= 2)) {
             $aiReply = $pickUnique(["Last required detail, {$firstName}! Who is your **Emergency Contact** (**Full Name, Relationship**, and **Mobile Number**)?", "One final required item, {$firstName}—please share your **Emergency Contact's Name, Relationship, and Mobile Number**."]);
-        } elseif (preg_match('/(?<![A-Za-z])(change|update|resched|reschedule|edit|different)[[:space:]]+(the[[:space:]]+|my[[:space:]]+)?(time|date|sched|schedule|day|slot)(?![A-Za-z])/i', $latestMsg)) {
+        } elseif (
+            preg_match('/(?<![A-Za-z])(change|update|resched|reschedule|edit|different)[[:space:]]+(the[[:space:]]+|my[[:space:]]+)?(time|date|sched|schedule|day|slot|doctor|dentist|physician|specialist)(?![A-Za-z])/i', $latestMsg)
+            || ($hasPickedDateOrTime && preg_match('/(?<![A-Za-z])(dentist|dental|physician|doctor)(?![A-Za-z])/i', $latestMsg))
+        ) {
             $aiReply = $cleanSchedules !== ''
                 ? "Sure thing, {$firstName}! Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich new **date and time** would you like to switch to?"
                 : "Sure thing, {$firstName}! What new **date and time** would you like to switch to?";
