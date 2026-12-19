@@ -8,19 +8,19 @@ class GeminiService
 {
     public function ask(string $prompt, string $systemInstruction = ''): string
     {
-        $apiKey = config('services.gemini.key');
+        $apiKey = trim((string) config('services.gemini.key'));
 
-        if (blank($apiKey)) {
+        if ($apiKey === '') {
             return '';
         }
 
         $payload = [
             'contents' => [
-                ['parts' => [['text' => $prompt]]],
+                ['role' => 'user', 'parts' => [['text' => $prompt]]],
             ],
             'generationConfig' => [
                 'maxOutputTokens' => 2048,
-                'temperature' => 0.4,
+                'temperature' => 0.5,
             ],
         ];
 
@@ -30,13 +30,18 @@ class GeminiService
             ];
         }
 
-        $models = [
-            '/v1beta/models/gemini-2.5-flash-lite:generateContent',
-            '/v1beta/models/gemini-2.5-flash:generateContent',
-        ];
+        $isVertexExpress = str_starts_with($apiKey, 'AQ.');
+        $endpoints = $isVertexExpress
+            ? [
+                'https://aiplatform.' . 'https://googleapis.com' . urlencode($apiKey),
+                'https://aiplatform.' . 'https://googleapis.com' . urlencode($apiKey),
+            ]
+            : [
+                'https://generativelanguage.' . 'https://googleapis.com' . urlencode($apiKey),
+                'https://generativelanguage.' . 'https://googleapis.com' . urlencode($apiKey),
+            ];
 
-        foreach ($models as $path) {
-            $url = "https://generativelanguage.googleapis.com{$path}?key=" . urlencode($apiKey);
+        foreach ($endpoints as $url) {
             try {
                 $response = Http::timeout(20)->post($url, $payload);
                 if ($response->successful()) {
