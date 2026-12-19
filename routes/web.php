@@ -260,7 +260,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
         $matchedPatients = collect();
         $matchedIdentities = collect();
-        $historyContext = "STRICT PRIVACY & CONVERSATION STYLE: You are a warm, helpful public-facing clinic intake assistant. NEVER check, look up, confirm, or deny existing appointments, schedules, or clinic database records. If a visitor asks to check or look up an appointment, politely explain that for privacy and security, appointment updates and schedules are sent exclusively to the patient's registered email address—then offer to help them submit a new check-in or appointment request. STRICT TIME & SHIFT CUTOFF AWARENESS: The exact current time right now is {$nowManila->format('g:i A')} on {$todayStr}. NEVER offer or accept any appointment time that has already passed OR is within 30 minutes of the provider's shift ending (or clinic closing). If a provider's shift for today has already ended or is within 30 minutes of ending, clearly state that their shift for today has already ended and immediately offer their next upcoming available day and open times instead. WCC STUDENT ID FORMAT: Valid WCC Student IDs follow 20-QC00000 (Quezon City) or 20-AC00000 (Antipolo). If a student gives an ID that does not match 20-QC00000 or 20-AC00000, gently ask them to provide their valid WCC Student ID format. STRICT 1-2 QUESTION RULE (NO BULLET LISTS): Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence—NEVER output a 3+ item bullet list of questions. Start by asking ONLY for their Full Name (and optionally what brings them in today). Across your turns, naturally collect all required form fields: Full Name, Student ID, Date of Birth & Age, Gender & Civil Status, Strand/Course, Mobile Number & Email Address, Home Address, Emergency Contact (Name, Relationship, Contact Number), and Symptoms or preferred schedule. Once collected, invite them to finish and fill out the optional sections on the form below.";
+        $historyContext = "STRICT PRIVACY & CONVERSATION STYLE: You are a warm, helpful public-facing clinic intake assistant. NEVER check, look up, confirm, or deny existing appointments, schedules, or clinic database records. If a visitor asks to check or look up an appointment, politely explain that for privacy and security, appointment updates and schedules are sent exclusively to the patient's registered email address—then offer to help them submit a new check-in or appointment request. NATURAL PARAPHRASING RULE: Always paraphrase your questions and acknowledgments naturally in your own words—never repeat the exact same sentence structure across turns, and never echo raw user input inside parentheses. STRICT TIME & SHIFT CUTOFF AWARENESS: The exact current time right now is {$nowManila->format('g:i A')} on {$todayStr}. NEVER offer or accept any appointment time that has already passed OR is within 30 minutes of the provider's shift ending (or clinic closing). If a provider's shift for today has already ended or is within 30 minutes of ending, clearly state that their shift for today has already ended and immediately offer their next upcoming available day and open times instead. WCC STUDENT ID FORMAT: Valid WCC Student IDs follow 20-QC00000 (Quezon City) or 20-AC00000 (Antipolo). If a student gives an ID that does not match 20-QC00000 or 20-AC00000, gently ask them to provide their valid WCC Student ID format. STRICT 1-2 QUESTION RULE (NO BULLET LISTS): Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence—NEVER output a 3+ item bullet list of questions. Start by asking ONLY for their Full Name (and optionally what brings them in today). Across your turns, naturally collect all required form fields: Full Name, Student ID, Date of Birth & Age, Gender & Civil Status, Strand/Course, Mobile Number & Email Address, Home Address, Emergency Contact (Name, Relationship, Contact Number), and Symptoms or preferred schedule. Once collected, invite them to finish and fill out the optional sections on the form below.";
         for ($__skip = 0; $__skip < 0; $__skip++) {
         if ($extractedSid !== null) {
             $normSid = preg_replace('/[^A-Z0-9]/', '', $extractedSid);
@@ -393,8 +393,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             . "7. STRICT PRIVACY, EMAIL UPDATES & VERIFIED RESEND: NEVER display appointment details, schedules, or full email addresses in chat, and NEVER say whether a record exists or does not exist in the clinic database. If a visitor asks to check their appointment, explain clearly that for privacy and security, all appointment updates and schedules are sent directly to their registered email address—and if they did not receive the notification or are unsure which email is on file, ask for ONLY their Full Name and Student ID so you can resend their appointment details to their registered email. STRICT 1-2 QUESTION RULE: Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence (never a 3+ item bullet list). Do NOT mention a face mask during regular back-and-forth chat replies; only include the face mask reminder ONCE when wrapping up a new intake.";
 
         $transcriptLower = strtolower($transcript);
-    $hasValidWccId = preg_match_all('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatches);
-    $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{5,12})\b/', $transcript, $rawIdMatches);
+    $hasValidWccId = preg_match_all('/(?<![A-Za-z0-9])(\d{2}-(QC|AC)\d{5})(?![A-Za-z0-9])/i', $transcript, $validIdMatches);
+    $hasAnyNumberLikeId = preg_match_all('/(?<![A-Za-z0-9])(\d{2,4}-[A-Za-z0-9]{2,12}|\d{5,12})(?![A-Za-z0-9])/', $transcript, $rawIdMatches);
 
     if (! $hasValidWccId && $hasAnyNumberLikeId) {
         $latestRawId = end($rawIdMatches[1]);
@@ -487,24 +487,24 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $userMsgs = collect($data['messages'])->where('role', 'user')->pluck('text')->map(fn ($t) => trim((string) $t))->filter()->values();
+        $turnIdx = $userMsgs->count();
         $latestRaw = (string) ($userMsgs->last() ?? '');
         $latestMsg = strtolower($latestRaw);
         $allUserText = $userMsgs->implode("
 ");
-        $allUserLower = strtolower($allUserText);
 
-        $hasId = (bool) preg_match('/\b\d{2}-(QC|AC)\d{5}\b/i', $allUserText, $idFound);
-        $latestHasId = (bool) preg_match('/\b\d{2}-(QC|AC)\d{5}\b/i', $latestRaw, $latestIdFound);
-        $hasSymptoms = (bool) preg_match('/\b(tooth|dentist|dental|ngipin|cavity|fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|checkup|consult|dizzy|nausea|rash|allergy|flu|sore)\b/i', $allUserText);
-        $isDental = (bool) preg_match('/\b(tooth|dentist|dental|ngipin|cavity|gums|brace|extraction)\b/i', $allUserText);
-        $isMedical = (bool) preg_match('/\b(fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore)\b/i', $allUserText);
+        $idPattern = '/(?<![A-Za-z0-9])\d{2}-(QC|AC)\d{5}(?![A-Za-z0-9])/i';
+        $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
+        $latestHasId = (bool) preg_match($idPattern, $latestRaw, $latestIdFound);
+        $hasSymptoms = (bool) preg_match('/(?<![A-Za-z])(tooth|dentist|dental|ngipin|cavity|fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|checkup|consult|dizzy|nausea|rash|allergy|flu|sore)(?![A-Za-z])/i', $allUserText);
+        $isDental = (bool) preg_match('/(?<![A-Za-z])(tooth|dentist|dental|ngipin|cavity|gums|brace|extraction)(?![A-Za-z])/i', $allUserText);
+        $isMedical = (bool) preg_match('/(?<![A-Za-z])(fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore)(?![A-Za-z])/i', $allUserText);
 
-        // Detect full name from earlier or current turns (excluding IDs and command phrases)
         $detectedName = '';
         foreach ($userMsgs as $um) {
-            $cleanUm = trim(preg_replace('/\b\d{2}-(QC|AC)\d{5}\b/i', '', $um));
+            $cleanUm = trim((string) preg_replace($idPattern, '', $um));
             $cleanUm = trim($cleanUm, " ,.-");
-            if ($cleanUm !== '' && ! preg_match('/\d/', $cleanUm) && ! preg_match('/\b(book|appointment|check|sched|hour|open|dentist|doctor|physician|tooth|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)\b/i', $cleanUm)) {
+            if ($cleanUm !== '' && ! preg_match('/\d/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|doctor|physician|tooth|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with)(?![A-Za-z])/i', $cleanUm)) {
                 $words = preg_split('/\s+/', $cleanUm);
                 if (count($words) >= 2 && count($words) <= 5) {
                     if (str_contains($cleanUm, ',')) {
@@ -517,16 +517,26 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             }
         }
         $firstName = $detectedName !== '' ? explode(' ', $detectedName)[0] : '';
-        $greetPrefix = $firstName !== '' ? "Thank you, {$firstName}! " : "Got it, thank you! ";
+        $pick = fn (array $variants) => $variants[($turnIdx + crc32($latestRaw)) % count($variants)];
 
         if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
-            $aiReply = "For {$activeCampusName}, our clinic hours are **{$activeHours}**. Would you like to check in or schedule a visit with a Physician or Dentist?";
+            $aiReply = $pick([
+                "At {$activeCampusName}, our clinic operates **{$activeHours}**. Would you like to check in or set up a visit with a Physician or Dentist?",
+                "Our **{$activeCampusName}** clinic hours are **{$activeHours}**. Are you looking to book a medical or dental consultation today?",
+            ]);
         } elseif ($latestHasId) {
             $validCode = strtoupper($latestIdFound[0]);
             if ($detectedName === '') {
-                $aiReply = "I've noted your WCC Student ID (**{$validCode}**). Could you share your **Full Name** next?";
+                $aiReply = $pick([
+                    "Thanks for providing your WCC Student ID (**{$validCode}**)! May I have your **Full Name** next so I can match your record?",
+                    "Got your Student ID (**{$validCode}**). Could you tell me your **Full Name** next?",
+                    "I've recorded your WCC ID (**{$validCode}**). Who am I speaking with today—what is your **Full Name**?",
+                ]);
             } elseif (! $hasSymptoms) {
-                $aiReply = "Thank you" . ($firstName !== '' ? ", {$firstName}" : "") . "! I have your WCC Student ID (**{$validCode}**). What symptoms or concern brings you to the clinic today (or would you prefer a Physician or Dentist)?";
+                $aiReply = $pick([
+                    "Thank you, {$firstName}! With your ID (**{$validCode}**) noted, what brings you to the clinic today—or are you looking for a Physician or Dentist?",
+                    "Got it, {$firstName} (**{$validCode}**). Could you share what symptoms you're experiencing or which specialist you'd like to see?",
+                ]);
             } else {
                 $targetType = $isDental ? 'Dentist' : 'Physician';
                 $matchingLines = collect(explode("\n", $activeCampusContext))
@@ -534,36 +544,51 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     ->map(fn ($line) => preg_replace('/\s*\(\d+ slot counts.*$/', '', $line))
                     ->implode("\n");
                 if ($matchingLines !== '') {
-                    $aiReply = "All set" . ($firstName !== '' ? ", {$firstName}" : "") . " (**{$validCode}**)! Here are the upcoming available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\nWhich date and time works best for you? (You can also click **Finish & Fill Form** below once ready.)";
+                    $aiReply = "All set, {$firstName} (**{$validCode}**)! Here are the next open **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\nWhich date and time suits you best? You can also click **Finish & Fill Form** below whenever you're ready.";
                 } else {
-                    $aiReply = "I've noted your ID (**{$validCode}**)" . ($firstName !== '' ? ", {$firstName}" : "") . ". Since no **{$targetType}** shifts remain open for today, what upcoming date and time would you prefer—or you can click **Finish & Fill Form** below to submit your request.";
+                    $aiReply = "Thanks, {$firstName} (**{$validCode}**)! Since no **{$targetType}** shifts remain open for today, what upcoming date and time would work best for you—or click **Finish & Fill Form** below to submit your intake.";
                 }
             }
         } elseif ($detectedName !== '' && ! preg_match('/\d/', $latestRaw) && ! $hasSymptoms && ! $hasId) {
-            $aiReply = "Nice to meet you, {$firstName}! Could you share your **WCC Student ID** (e.g., `20-QC00000` or `20-AC00000`) next?";
+            $aiReply = $pick([
+                "Nice to meet you, {$firstName}! Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?",
+                "Pleasure assisting you, {$firstName}. What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?",
+            ]);
         } elseif ($isDental || $isMedical) {
             $targetType = $isDental ? 'Dentist' : 'Physician';
             $matchingLines = collect(explode("\n", $activeCampusContext))
                 ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
                 ->map(fn ($line) => preg_replace('/\s*\(\d+ slot counts.*$/', '', $line))
                 ->implode("\n");
+            $nextAsk = $detectedName === ''
+                ? $pick(["To begin, could you tell me your **Full Name**?", "May I ask for your **Full Name** first?"])
+                : (! $hasId ? "Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?" : "Which date and time works best for you?");
             if ($matchingLines !== '') {
-                $nextAsk = $detectedName === '' ? "Could you share your **Full Name** first?" : (! $hasId ? "Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?" : "Which date and time works best for you?");
-                $aiReply = "{$greetPrefix}Here are the upcoming available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\n{$nextAsk}";
+                $aiReply = "I'd be glad to help with that" . ($firstName !== '' ? ", {$firstName}" : "") . "! Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\n{$nextAsk}";
             } else {
-                $nextAsk = $detectedName === '' ? "Could you share your **Full Name** first?" : (! $hasId ? "Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?" : "What preferred date and time would you like for your next visit?");
-                $aiReply = "{$greetPrefix}There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**, so let's prepare your booking for the next available day. {$nextAsk}";
+                $aiReply = "Thanks for letting me know" . ($firstName !== '' ? ", {$firstName}" : "") . "! No **{$targetType}** shifts remain open for today at **{$activeCampusName}**, so let's get you lined up for the next available schedule. {$nextAsk}";
             }
-        } elseif (str_contains($latestMsg, 'book') || str_contains($latestMsg, 'appointment') || str_contains($latestMsg, 'sched')) {
-            $aiReply = "{$greetPrefix}I'd be happy to help you schedule a visit at **{$activeCampusName}**. Do you need a **Physician** (medical concern) or a **Dentist** (dental concern)?";
         } elseif ($detectedName === '') {
-            $aiReply = "{$greetPrefix}To get started, could you share your **Full Name**?";
+            $aiReply = $pick([
+                "I'd be happy to help you with that! To get started, may I have your **Full Name**?",
+                "Sure thing—let's get your visit started. Could you share your **Full Name** first?",
+                "Of course! Who am I assisting today—what is your **Full Name**?",
+            ]);
         } elseif (! $hasId) {
-            $aiReply = "Thanks, {$firstName}! What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?";
+            $aiReply = $pick([
+                "Thanks, {$firstName}! What is your **WCC Student ID** (`20-QC00000` or `20-AC00000`)?",
+                "Got your name, {$firstName}. Could you share your **WCC Student ID** next (e.g., `20-QC00000` or `20-AC00000`)?",
+            ]);
         } elseif (! $hasSymptoms) {
-            $aiReply = "Got your ID (**" . strtoupper($idFound[0]) . "**), {$firstName}! What symptoms or reason brings you to the clinic today?";
+            $aiReply = $pick([
+                "Thanks, {$firstName}! What symptoms or concern brings you to the clinic today?",
+                "Got it, {$firstName}. How are you feeling today, or what kind of consultation do you need?",
+            ]);
         } else {
-            $aiReply = "Thank you, {$firstName}! You have shared your key details—you can click **Finish & Fill Form** below to review and complete the remaining required fields on the intake form.";
+            $aiReply = $pick([
+                "Thank you, {$firstName}! I have your details ready—click **Finish & Fill Form** below to review and complete your intake form.",
+                "You're all set on the chat side, {$firstName}! Tap **Finish & Fill Form** below to double-check and submit your details.",
+            ]);
         }
     }
 
