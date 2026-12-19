@@ -601,7 +601,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
         $targetType = ($latestDental && ! $latestMedical) || ($mentionsDental && ! $mentionsMedical) ? 'Dentist' : 'Physician';
-        $hasTimePicked = (bool) preg_match('/(?<![0-9])(\d{1,2}:\d{2}|\d{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
+        $hasTimePicked = (bool) preg_match('/(?<![0-9])([0-9]{1,2}:[0-9]{2}|[0-9]{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
         $mentionedDays = [];
         if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
             $mentionedDays = array_map('strtolower', $dayMatches[1]);
@@ -733,10 +733,15 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     ? "We don't have a **{$targetType}** on duty on that day, {$firstName}. Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich of those **dates and times** works best for you?"
                     : "There are no **{$targetType}** shifts scheduled on that day at **{$activeCampusName}**. Could you pick another **date and time**?";
             } elseif (count($mentionedDays) > 0 && ! $hasTimePicked) {
-                $aiReply = "Got that day, {$firstName}! What **time** during the shift works best for you (for example, `1:00 PM` or `10:00 AM`)?";
+                $aiReply = "Got that day, {$firstName}! What **time** during the shift works best for you?";
+            } elseif ($hasTimePicked && count($mentionedDays) === 0) {
+                $aiReply = $cleanSchedules !== ''
+                    ? "Got that time, {$firstName}! Which of these available **days** works best for you?\n\n{$cleanSchedules}"
+                    : "Got that time, {$firstName}! Which **date** would you prefer for your visit?";
             } else {
-            $priorMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $allUserText) && ! $latestMedical;
-            $priorDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $allUserText) && ! $latestDental;
+            $priorMsgsText = $userMsgs->slice(0, -1)->implode("\n");
+            $priorMed = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText);
+            $priorDent = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText);
             $spiel = "Thanks for sharing that, {$firstName}! ";
             if ($targetType === 'Dentist' && $priorMed) $spiel = "Since your concern is dental-related, a **Dentist** is the right specialist to treat that rather than a Physician—so I've switched your booking to our Dental clinic, {$firstName}! ";
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
