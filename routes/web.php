@@ -487,8 +487,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $allMsgs = collect($data['messages']);
-        $userMsgs = $allMsgs->where('role', 'user')->pluck('text')->map(fn ($t) => trim((string) $t))->filter()->values();
-        $lastBotReply = trim((string) ($allMsgs->where('role', 'assistant')->pluck('text')->last() ?? ''));
+        $userMsgs = $allMsgs->where('role', 'user')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
+        $lastBotReply = trim((string) ($allMsgs->where('role', 'assistant')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->last() ?? ''));
         $turnIdx = $userMsgs->count();
         $latestRaw = (string) ($userMsgs->last() ?? '');
         $latestMsg = strtolower($latestRaw);
