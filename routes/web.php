@@ -483,6 +483,15 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
     }
 
+    // Urgent / Emergency Medical Notice: never schedule online; direct straight to the clinic counter
+    $uCheckMsgs = collect($data['messages'] ?? [])->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
+    $uLatest = (string) ($uCheckMsgs->last() ?? '');
+    if ($uLatest !== '' && preg_match('/(?<![A-Za-z])(urgent|emergency|severe[[:space:]]+pain|chest[[:space:]]+pain|bleeding|faint|fainting|unconscious|difficulty[[:space:]]+breathing|cant[[:space:]]+breathe|can\'t[[:space:]]+breathe|ambulance|critical)(?![A-Za-z])/i', $uLatest)) {
+        return response()->json([
+            'reply' => "**URGENT MEDICAL NOTICE:** Please **do not wait for an online appointment**—proceed **directly to the {$activeCampusName} clinic counter immediately**! Our clinic staff accommodates **urgent and emergency students/patients right away** (including during lunch hours).",
+        ]);
+    }
+
     // Always validate requested day & time against live clinic hours, lunch break, and provider duty shifts BEFORE Gemini runs
     $preAllMsgs = collect($data['messages'] ?? []);
     $preUserMsgs = $preAllMsgs->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
@@ -678,7 +687,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $detectedName = '';
         foreach ($userMsgs as $um) {
             $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
-            if ($cleanUm !== '' && ! preg_match('/[0-9@]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian)(?![A-Za-z])/i', $cleanUm)) {
+            if ($cleanUm !== '' && ! preg_match('/[0-9@]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student)(?![A-Za-z])/i', $cleanUm)) {
                 $words = preg_split('/\s+/', $cleanUm);
                 if (in_array(count($words), [2, 3, 4, 5], true)) {
                     if (str_contains($cleanUm, ',')) {
@@ -785,7 +794,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             if (preg_match($idPat, $pAll, $mId)) $dec['student_id'] = strtoupper($mId[0]);
             foreach ($pLines as $pl) {
                 $cPl = trim((string) preg_replace($idPat, '', $pl), " ,.-");
-                if ($cPl !== '' && ! preg_match('/[0-9@]/', $cPl) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian)(?![A-Za-z])/i', $cPl)) {
+                if ($cPl !== '' && ! preg_match('/[0-9@]/', $cPl) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student)(?![A-Za-z])/i', $cPl)) {
                     $wA = preg_split('/\s+/', $cPl);
                     if (in_array(count($wA), [2, 3, 4, 5], true)) {
                         if (str_contains($cPl, ',')) { [$ln, $fn] = array_map('trim', explode(',', $cPl, 2)); $fp = preg_split('/\s+/', $fn); $dec['last_name'] = $ln; $dec['first_name'] = $fp[0] ?? $fn; if (count($fp) > 1) $dec['middle_name'] = implode(' ', array_slice($fp, 1)); }
