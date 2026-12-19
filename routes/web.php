@@ -349,7 +349,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $instruction = "{$dbRecordContext}You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
             . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
             . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
-            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours}\n\n";
+            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours} (LIVE LUNCH BREAK: " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_start ?: '12:00'), 0, 5))->format('g:i A')) . " - " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_end ?: '13:00'), 0, 5))->format('g:i A')) . " — strictly no appointments during lunch break or outside clinic/provider duty hours)\n\n";
         $dbProviders = \App\Models\User::withoutGlobalScopes()
             ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
             ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
@@ -527,12 +527,37 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         elseif (preg_match_all('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
         if ($timeToCheck !== '') {
             try {
-                $pc = \Carbon\Carbon::parse($timeToCheck);
+                $normTime = preg_replace('/^([0-9]{1,2})\s*(am|pm)$/i', '$1:00 $2', trim($timeToCheck));
+                $normTime = preg_replace('/^([0-9]{1,2}:[0-9]{2})\s*(am|pm)$/i', '$1 $2', $normTime);
+                $pc = \Carbon\Carbon::parse($normTime);
                 $pm = ((int) $pc->format('H')) * 60 + ((int) $pc->format('i'));
-                if ($pm >= 720 && $pm < 780) {
-                    $latestTimeInvalidMsg = "Our clinic at **{$activeCampusName}** is on **lunch break from 12:00 PM to 1:00 PM** (clinic hours: **{$activeHours}**), {$firstName}. Please choose a time outside 12:00 PM – 1:00 PM during the active **{$targetType}** shift!";
-                } elseif ($pm < 480 || $pm >= 1020) {
-                    $latestTimeInvalidMsg = "That time is outside our **{$activeCampusName}** clinic hours (**{$activeHours}**), {$firstName}. Could you pick a time within clinic hours and the **{$targetType}** schedule?";
+
+                $liveHrs = \App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC');
+                $adw = count($mentionedDays) > 0 ? end($mentionedDays) : '';
+                $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l'))
+                    : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
+                $isSat = $rday === 'saturday';
+
+                $openStr = substr((string) ($isSat ? ($liveHrs?->saturday_start ?: '08:00') : ($liveHrs?->weekday_start ?: '08:00')), 0, 5);
+                $closeStr = substr((string) ($isSat ? ($liveHrs?->saturday_end ?: '17:00') : ($liveHrs?->weekday_end ?: '17:00')), 0, 5);
+                $lunchStartStr = substr((string) ($liveHrs?->lunch_start ?: '12:00'), 0, 5);
+                $lunchEndStr = substr((string) ($liveHrs?->lunch_end ?: '13:00'), 0, 5);
+
+                $toMins = fn (string $hhmm): int => ((int) explode(':', $hhmm)[0]) * 60 + ((int) (explode(':', $hhmm)[1] ?? 0));
+                $openM = $toMins($openStr);
+                $closeM = $toMins($closeStr);
+                $lStartM = $toMins($lunchStartStr);
+                $lEndM = $toMins($lunchEndStr);
+
+                $lStartLabel = \Carbon\Carbon::createFromFormat('H:i', $lunchStartStr)->format('g:i A');
+                $lEndLabel = \Carbon\Carbon::createFromFormat('H:i', $lunchEndStr)->format('g:i A');
+                $openLabel = \Carbon\Carbon::createFromFormat('H:i', $openStr)->format('g:i A');
+                $closeLabel = \Carbon\Carbon::createFromFormat('H:i', $closeStr)->format('g:i A');
+
+                if ($pm >= $lStartM && $pm < $lEndM) {
+                    $latestTimeInvalidMsg = "Our clinic at **{$activeCampusName}** is on **lunch break from {$lStartLabel} to {$lEndLabel}** (clinic hours: **{$openLabel} – {$closeLabel}**), {$firstName}. Please choose a time outside **{$lStartLabel} – {$lEndLabel}** during the active **{$targetType}** shift!";
+                } elseif ($pm < $openM || $pm >= $closeM) {
+                    $latestTimeInvalidMsg = "That time is outside our **{$activeCampusName}** clinic hours (**{$openLabel} – {$closeLabel}**), {$firstName}. Could you pick a time within clinic hours and the **{$targetType}** schedule?";
                 } elseif ($cleanSchedules !== '' && count($mentionedDays) > 0) {
                     $adw = end($mentionedDays);
                     $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l')) : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
