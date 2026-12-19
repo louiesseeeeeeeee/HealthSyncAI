@@ -265,7 +265,7 @@ class CheckIns extends Component
             'id' => $checkIn->id,
             'full_name' => trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name]))),
             'submitted_student_id' => $sid !== '' ? $sid : 'Not provided',
-            'campus' => $campus,
+            'campus' => $scampus,
             'course' => (string) ($card['strand_course'] ?? ($idRec?->program ?? 'Not specified')),
             'date_of_birth' => filled($checkIn->date_of_birth) ? \Carbon\Carbon::parse($checkIn->date_of_birth)->format('M d, Y') : 'Not provided',
             'gender' => ucfirst((string) ($checkIn->gender ?? 'Not specified')),
@@ -273,17 +273,17 @@ class CheckIns extends Component
             'email' => (string) ($checkIn->email ?? 'Not provided'),
             'email_verified' => ! empty($card['email_verified_at']) || ($checkIn->patient?->identity?->identity_verified_at !== null),
             'visit_type' => $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Check-In',
-            'submitted_at' => $checkin->created_at ? \App\Support\ClinicTime::formatAppointment($checkin->created_at, 'M d, Y g:i A') : '—',
-            'requested_at' => $checkin->requested_at ? \App\Support\ClinicTime::formatAppointment($checkin->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
-            'symptom_summary' => trim((string) ($checkin->symptom_summary ?? '')),
-            'reason_for_visit' => trim((string) ($checkin->reason_for_visit ?? '')),
-            'symptom_concern' => is_array($checkin->symptom_concern) ? $checkin->symptom_concern : [],
+            'submitted_at' => $checkIn->created_at ? \App\Support\ClinicTime::formatAppointment($checkIn->created_at, 'M d, Y g:i A') : '—',
+            'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
+            'symptom_summary' => trim((string) ($checkIn->symptom_summary ?? '')),
+            'reason_for_visit' => trim((string) ($checkIn->reason_for_visit ?? '')),
+            'symptom_concern' => is_array($checkIn->symptom_concern) ? $checkIn->symptom_concern : [],
             'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
             'identity_found' => $idRec !== null,
-            'sid_matches' => $idRec !== null && $sid !== '' && strtoupper(trim((string) $idRec->school_id)) === $sid,
-            'name_matches' => $idRec !== null && mb_strtolower(trim((string) $idRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $idRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
+            'sid_matches' => $idRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
+            'name_matches' => $idRec !== null && mb_strtolower(trim((string) $sidRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $sidRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
             'official_school_id' => $idRec?->school_id ?? 'Not found in Student Identities',
-            'official_name' => $idRec ? trim(implode(' ', array_filter([$idRec->first_name, $idRec->middle_name, $idRec->last_name]))) : '—',
+            'official_name' => $sidRec ? trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name]))) : '—',
             'official_program' => $idRec?->program ?? '—',
             'official_year_level' => $idRec?->year_level ?? '—',
         ];
@@ -354,7 +354,7 @@ class CheckIns extends Component
                     ->whereKey($checkIn->patient_id)
                     ->update([
                         'patient_number' => $visitPatientNumber,
-                        'campus' => $campus,
+                        'campus' => $scampus,
                     ]);
             }
 
@@ -363,7 +363,7 @@ class CheckIns extends Component
 
             $checkIn->forceFill([
                 'status' => 'registered',
-                'campus' => $campus,
+                'campus' => $scampus,
                 'check_in_date' => $queueDate,
                 'queue_number' => $queueNumber,
                 'reviewed_by_user_id' => auth()->id(),
@@ -441,7 +441,7 @@ class CheckIns extends Component
 
                 $checkIn->forceFill([
                     'status' => 'registered',
-                    'campus' => $campus,
+                    'campus' => $scampus,
                     'check_in_date' => $queueDate,
                     'queue_number' => $queueNumber,
                     'patient_id' => $patient->id,
@@ -613,7 +613,7 @@ class CheckIns extends Component
         if ($patient === null) {
             $patient = Patient::create([
                 'patient_number' => $visitPatientNumber,
-                'campus' => $campus,
+                'campus' => $scampus,
                 'first_name' => $checkIn->first_name,
                 'middle_name' => $checkIn->middle_name,
                 'last_name' => $checkIn->last_name,
@@ -626,7 +626,7 @@ class CheckIns extends Component
         } else {
             $updates = [
                 'patient_number' => $visitPatientNumber,
-                'campus' => $campus,
+                'campus' => $scampus,
             ];
             if (blank($patient->middle_name) && filled($checkIn->middle_name)) {
                 $updates['middle_name'] = trim($checkIn->middle_name);
@@ -728,7 +728,7 @@ class CheckIns extends Component
 
             $patient = Patient::create([
                 'patient_number' => $initialNumber,
-                'campus' => $campus,
+                'campus' => $scampus,
                 'first_name' => $identity->first_name,
                 'middle_name' => $identity->middle_name ?: $checkIn->middle_name,
                 'last_name' => $identity->last_name,
