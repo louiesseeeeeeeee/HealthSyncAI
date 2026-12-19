@@ -532,7 +532,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $pc = \Carbon\Carbon::parse($normTime);
                 $pm = ((int) $pc->format('H')) * 60 + ((int) $pc->format('i'));
 
-                $liveHrs = \App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC');
+                $liveHrs = null;
+                try { $liveHrs = \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $activeCampusKey === 'antipolo' ? 'antipolo' : 'qc')->first() ?? \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')->first(); } catch (\Throwable) {}
                 $adw = count($mentionedDays) > 0 ? end($mentionedDays) : '';
                 $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l'))
                     : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
