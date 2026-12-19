@@ -14,17 +14,13 @@ class GeminiService
             return '';
         }
 
-        $host = 'generativelanguage.' . 'googleapis.com';
-        $path = '/v1beta/models/gemini-3.5-flash-lite:generateContent';
-        $url = "https://{$host}{$path}?key=" . urlencode($apiKey);
-
         $payload = [
             'contents' => [
                 ['parts' => [['text' => $prompt]]],
             ],
             'generationConfig' => [
                 'maxOutputTokens' => 2048,
-                'temperature' => 0.3,
+                'temperature' => 0.4,
             ],
         ];
 
@@ -34,16 +30,26 @@ class GeminiService
             ];
         }
 
-        try {
-            $response = Http::timeout(20)->post($url, $payload);
-        } catch (\Throwable $e) {
-            return '';
+        $models = [
+            '/v1beta/models/gemini-2.5-flash-lite:generateContent',
+            '/v1beta/models/gemini-2.5-flash:generateContent',
+        ];
+
+        foreach ($models as $path) {
+            $url = "https://googleapis.com{$path}?key=" . urlencode($apiKey);
+            try {
+                $response = Http::timeout(20)->post($url, $payload);
+                if ($response->successful()) {
+                    $text = trim(collect($response->json('candidates.0.content.parts', []))->pluck('text')->implode(''));
+                    if ($text !== '') {
+                        return $text;
+                    }
+                }
+            } catch (\Throwable) {
+                continue;
+            }
         }
 
-        if ($response->failed()) {
-            return '';
-        }
-
-        return collect($response->json('candidates.0.content.parts', []))->pluck('text')->implode('');
+        return '';
     }
 }
