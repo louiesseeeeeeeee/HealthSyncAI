@@ -125,7 +125,7 @@ function healthSyncGuidedIntake() {
                 const data = await res.json();
                 if (data.qc_hours) this.campusHours.qc = data.qc_hours;
                 if (data.antipolo_hours) this.campusHours.antipolo = data.antipolo_hours;
-                let replyText = data.reply || 'Got it! Please share the next required detail so I can pre-fill your check-in form.';
+                let replyText = data.reply || 'Noted on your schedule! Next, could you share your Date of Birth (e.g., May 11, 2007), Gender (Male/Female), and Civil Status (Single/Married)?';
 
                 if (this.campusMismatch && this.campusMismatch.immediate) {
                     const lowerResp = response.toLowerCase();

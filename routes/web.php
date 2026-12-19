@@ -590,7 +590,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         } catch (\Throwable) {}
     }
 
-    $aiReply = $gemini->ask($transcript, $instruction);
+    $aiReply = '';
+    try {
+        $aiReply = (string) $gemini->ask($transcript, $instruction);
+    } catch (\Throwable) {
+        $aiReply = '';
+    }
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $allMsgs = collect($data['messages']);
