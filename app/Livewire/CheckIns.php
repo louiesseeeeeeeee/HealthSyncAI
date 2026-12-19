@@ -236,14 +236,30 @@ class CheckIns extends Component
     {
         $checkIn = PatientCheckIn::with(['patient.identity', 'appointment'])->findOrFail($checkInId);
         $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
-        $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($card['student_id'] ?? ($checkIn->patient?->identity?->school_id ?? '')))));
-        $campus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
-        $idRec = $sid !== '' ? \App\Models\PatientIdentity::withoutGlobalScopes()->where('campus', $campus)->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid])->first() : null;
-        if ($idRec === null) {
-            $idRec = \App\Models\PatientIdentity::withoutGlobalScopes()->where('campus', $campus)
-                ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim((string) $checkIn->first_name))])
-                ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim((string) $checkIn->last_name))])->first();
+        $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($scard['student_id'] ?? ''))));
+        $scampus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
+        $sidRec = null;
+        try {
+            if ($sid !== '') {
+                $sidRec = \App\Models\PatientIdentity::withoutGlobalScopes()
+                    ->where('campus', $scampus)
+                    ->where(function ($q) use ($sid) {
+                        $q->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid])
+                          ->orWhereRaw('UPPER(TRIM(employee_id)) = ?', [$sid]);
+                    })
+                    ->first();
+            }
+            if ($sidRec === null && filled($checkIn->first_name) && filled($checkIn->last_name)) {
+                $sidRec = \App\Models\PatientIdentity::withoutGlobalScopes()
+                    ->where('campus', $scampus)
+                    ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim((string) $checkIn->first_name))])
+                    ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim((string) $checkIn->last_name))])
+                    ->first();
+            }
+        } catch (\Throwable) {
+            $sidRec = null;
         }
+
         $this->reviewCheckInId = $checkIn->id;
         $this->reviewData = [
             'id' => $checkIn->id,
@@ -251,7 +267,7 @@ class CheckIns extends Component
             'submitted_student_id' => $sid !== '' ? $sid : 'Not provided',
             'campus' => $campus,
             'course' => (string) ($card['strand_course'] ?? ($idRec?->program ?? 'Not specified')),
-            'date_of_birth' => $checkIn->date_of_birth?->format('M d, Y') ?? 'Not provided',
+            'date_of_birth' => filled($checkIn->date_of_birth) ? \Carbon\Carbon::parse($checkIn->date_of_birth)->format('M d, Y') : 'Not provided',
             'gender' => ucfirst((string) ($checkIn->gender ?? 'Not specified')),
             'phone' => (string) ($checkIn->phone ?? 'Not provided'),
             'email' => (string) ($checkIn->email ?? 'Not provided'),
