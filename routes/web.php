@@ -576,7 +576,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 "I've noted your WCC ID (**{$validCode}**). Could you tell me your **Full Name** as well?",
             ]);
         } elseif (! $pickedOneSpecialist && ! $hasActualSymptoms) {
-            $profileNote = $existingProfileFound ? "I found your student profile on file, {$firstName}! " : "Thank you, {$firstName}! ";
+            $profileNote = "Thank you, {$firstName}! ";
             $aiReply = $pickUnique([
                 "{$profileNote}Would you like to book with a **Physician** (medical) or a **Dentist** (dental), and what symptoms or reason brings you in?",
                 "{$profileNote}Are you scheduling for a **Physician** or a **Dentist**, and what concern would you like checked?",
@@ -597,7 +597,7 @@ Which **date and time** works best for you?";
                 $aiReply = "Thanks for sharing that, {$firstName}! There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer for your appointment?";
             }
         } else {
-            if ($existingProfileFound) {
+            if (false) {
                 $aiReply = $pickUnique([
                     "Everything is set, {$firstName}! I have your student details, **{$targetType}** preference, reason for visit, and schedule ready. Click **Finish & Fill Form** below to review your pre-filled form and submit!",
                     "You're all set, {$firstName}! Your profile and appointment details are ready—click **Finish & Fill Form** below to double-check everything and submit.",
