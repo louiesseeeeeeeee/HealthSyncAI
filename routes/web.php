@@ -488,6 +488,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     }
 
     $aiReply = $gemini->ask($transcript, $instruction);
+        if ($aiReply === '') {
+            usleep(350000);
+            $aiReply = $gemini->ask($transcript, $instruction);
+        }
 
         if ($aiReply === '') {
             $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
