@@ -483,6 +483,95 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
     }
 
+    // Always validate requested day & time against live clinic hours, lunch break, and provider duty shifts BEFORE Gemini runs
+    $preAllMsgs = collect($data['messages'] ?? []);
+    $preUserMsgs = $preAllMsgs->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
+    $preLatestRaw = (string) ($preUserMsgs->last() ?? '');
+    $preAllText = $preUserMsgs->implode("\n");
+    if ($preLatestRaw !== '' && preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $preLatestRaw, $preTimeM)) {
+        try {
+            $normT = preg_replace('/^([0-9]{1,2})[[:space:]]*(am|pm)$/i', '$1:00 $2', trim($preTimeM[0]));
+            $normT = preg_replace('/^([0-9]{1,2}:[0-9]{2})[[:space:]]*(am|pm)$/i', '$1 $2', $normT);
+            $pc = \Carbon\Carbon::parse($normT);
+            $pm = ((int) $pc->format('H')) * 60 + ((int) $pc->format('i'));
+
+            $liveHrs = null;
+            try {
+                $cLower = $activeCampusKey === 'antipolo' ? 'antipolo' : 'qc';
+                $cUpper = $activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC';
+                $liveHrs = \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $cLower)->first()
+                    ?? \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $cUpper)->first();
+            } catch (\Throwable) {}
+
+            $preDays = [];
+            if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $preAllText, $preDayM)) {
+                $preDays = array_map('strtolower', $preDayM[1]);
+            }
+            $adw = count($preDays) > 0 ? end($preDays) : '';
+            $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l'))
+                : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
+            $isSat = $rday === 'saturday';
+
+            $safeTime = function (mixed $rawVal, string $fallback): \Carbon\Carbon {
+                try {
+                    $v = trim((string) $rawVal);
+                    if ($v !== '') {
+                        return \Carbon\Carbon::parse($v);
+                    }
+                } catch (\Throwable) {}
+                return \Carbon\Carbon::parse($fallback);
+            };
+
+            $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), '08:00');
+            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), '17:00');
+            $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
+            $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
+
+            $openM = ((int) $openC->format('H')) * 60 + ((int) $openC->format('i'));
+            $closeM = ((int) $closeC->format('H')) * 60 + ((int) $closeC->format('i'));
+            $lStartM = ((int) $lStartC->format('H')) * 60 + ((int) $lStartC->format('i'));
+            $lEndM = ((int) $lEndC->format('H')) * 60 + ((int) $lEndC->format('i'));
+
+            $lStartLabel = $lStartC->format('g:i A');
+            $lEndLabel = $lEndC->format('g:i A');
+            $openLabel = $openC->format('g:i A');
+            $closeLabel = $closeC->format('g:i A');
+
+            $preDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $preAllText);
+            $preMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $preAllText);
+            $preType = ($preDent && ! $preMed) ? 'Dentist' : 'Physician';
+
+            if ($pm >= $lStartM && $pm < $lEndM) {
+                return response()->json([
+                    'reply' => "Online appointments are unavailable during our clinic's **lunch break ({$lStartLabel} – {$lEndLabel})** at **{$activeCampusName}**—even if the **{$preType}**'s shift spans those hours, the clinic only accommodates **urgent cases at the counter** during lunch. Please choose an available time before **{$lStartLabel}** or from **{$lEndLabel}** onward within the **{$preType}** shift!",
+                ]);
+            }
+            if ($pm < $openM || $pm >= $closeM) {
+                return response()->json([
+                    'reply' => "That time is outside our **{$activeCampusName}** clinic hours (**{$openLabel} – {$closeLabel}**). Please choose a time within clinic hours and the **{$preType}** schedule!",
+                ]);
+            }
+            if ($rday !== '') {
+                $schedLines = collect(explode("\n", $activeCampusContext))
+                    ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $preType) && ! str_contains($line, 'Shift ended'));
+                foreach ($schedLines as $sLine) {
+                    if (str_contains(strtolower($sLine), $rday) && preg_match('/\(Duty:[[:space:]]*([0-9:]+[[:space:]]*[AP]M)[[:space:]]*-[[:space:]]*([0-9:]+[[:space:]]*[AP]M)\)/i', $sLine, $dm)) {
+                        $sc = \Carbon\Carbon::parse($dm[1]);
+                        $ec = \Carbon\Carbon::parse($dm[2]);
+                        $sm = ((int) $sc->format('H')) * 60 + ((int) $sc->format('i'));
+                        $em = ((int) $ec->format('H')) * 60 + ((int) $ec->format('i'));
+                        if ($pm < $sm || $pm >= $em) {
+                            return response()->json([
+                                'reply' => "That time is outside our **{$preType}** duty schedule on that day (**{$dm[1]} – {$dm[2]}**; clinic hours: **{$openLabel} – {$closeLabel}**). Which time within **{$dm[1]} – {$dm[2]}** works best for you?",
+                            ]);
+                        }
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable) {}
+    }
+
     $aiReply = $gemini->ask($transcript, $instruction);
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
