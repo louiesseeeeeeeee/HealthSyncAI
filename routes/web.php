@@ -794,6 +794,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $pickUnique(["Got your phone and email, {$firstName}! What is your current **Home Address**?", "Thanks, {$firstName}! Could you share your complete **Home Address** next?"]);
         } elseif (! (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency)(?![A-Za-z])/i', $allUserText) && preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText) >= 2)) {
             $aiReply = $pickUnique(["Last required detail, {$firstName}! Who is your **Emergency Contact** (**Full Name, Relationship**, and **Mobile Number**)?", "One final required item, {$firstName}—please share your **Emergency Contact's Name, Relationship, and Mobile Number**."]);
+        } elseif (preg_match('/(?<![A-Za-z])(change|update|resched|reschedule|edit|different)[[:space:]]+(the[[:space:]]+|my[[:space:]]+)?(time|date|sched|schedule|day|slot)(?![A-Za-z])/i', $latestMsg)) {
+            $aiReply = $cleanSchedules !== ''
+                ? "Sure thing, {$firstName}! Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich new **date and time** would you like to switch to?"
+                : "Sure thing, {$firstName}! What new **date and time** would you like to switch to?";
         } else {
             $aiReply = $pickUnique(["Thank you, {$firstName}! All your required details are captured. Click **Finish & Fill Form** below—you'll only need to review your pre-filled info, fill out the optional medical history questions, and submit!", "You're all set, {$firstName}! Tap **Finish & Fill Form** below to review your pre-filled required boxes, answer the optional medical questions, and submit."]);
         }
