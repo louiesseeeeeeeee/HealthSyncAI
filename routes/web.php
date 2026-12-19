@@ -791,6 +791,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $pickUnique(["Thank you, {$firstName}! All your required details are captured. Click **Finish & Fill Form** below—you'll only need to review your pre-filled info, fill out the optional medical history questions, and submit!", "You're all set, {$firstName}! Tap **Finish & Fill Form** below to review your pre-filled required boxes, answer the optional medical questions, and submit."]);
         }
     }
+        if (trim((string) $aiReply) === '') {
+            $aiReply = "Got it! Please share your remaining required details (Date of Birth, Gender, Civil Status, Course/Strand, Mobile Number, Email Address, Home Address, or Emergency Contact) so we can pre-fill your check-in form.";
+        }
     return response()->json([
             'reply' => $aiReply,
             'qc_hours' => $qcHoursText,
