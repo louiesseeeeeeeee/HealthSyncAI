@@ -742,12 +742,33 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
             $aiReply = $cleanSchedules !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich **date and time** works best for you?" : "{$spiel}There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer?";
             }
-        } elseif (! preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $allUserText) || ! preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText) || ! preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText)) {
-            $aiReply = $pickUnique(["Noted on your schedule, {$firstName}! Next, could you share your **Date of Birth**, **Gender** (Male/Female), and **Civil Status** (Single/Married)?", "Got your preferred date and time, {$firstName}! What is your **Birthdate**, **Gender**, and **Civil Status**?"]);
+        } elseif (
+            ! ($hasDob = (bool) preg_match('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/i', $allUserText))
+            || ! ($hasGen = (bool) preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText))
+            || ! ($hasCiv = (bool) preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText))
+        ) {
+            $missingBio = [];
+            if (! $hasDob) $missingBio[] = '**Date of Birth**';
+            if (! $hasGen) $missingBio[] = '**Gender** (Male/Female)';
+            if (! $hasCiv) $missingBio[] = '**Civil Status** (Single/Married)';
+            $bioList = count($missingBio) > 1
+                ? implode(', ', array_slice($missingBio, 0, -1)) . ' and ' . end($missingBio)
+                : $missingBio[0];
+            $prefixBio = ($hasDob || $hasGen || $hasCiv) ? "Got that, {$firstName}! Could you also share your " : "Noted on your schedule, {$firstName}! Next, could you share your ";
+            $aiReply = "{$prefixBio}{$bioList}?";
         } elseif (! preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $allUserText)) {
             $aiReply = $pickUnique(["Thank you, {$firstName}! What is your **Course or Strand** (e.g., BSIT, BSN, STEM, ABM)?", "Got it, {$firstName}. Which **Program, Course, or Strand** are you enrolled in?"]);
-        } elseif (! preg_match('/(09\d{9}|\+639\d{9})/', $allUserText) || ! preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText)) {
-            $aiReply = $pickUnique(["Thanks, {$firstName}! Could you share your **Mobile Number** (`09XXXXXXXXX`) and **Email Address** so we can send your confirmation?", "Almost done with contact info, {$firstName}—what is your **Mobile Number** and **Email Address**?"]);
+        } elseif (
+            ! ($hasMob = (bool) preg_match('/(09[0-9]{9}|\+639[0-9]{9})/', $allUserText))
+            || ! ($hasEm = (bool) preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText))
+        ) {
+            if (! $hasMob && ! $hasEm) {
+                $aiReply = "Thanks, {$firstName}! Could you share your **Mobile Number** (`09XXXXXXXXX`) and **Email Address** so we can send your confirmation?";
+            } elseif (! $hasMob) {
+                $aiReply = "Got your email, {$firstName}! What is your **Mobile Number** (`09XXXXXXXXX`)?";
+            } else {
+                $aiReply = "Got your mobile number, {$firstName}! What is your **Email Address** so we can send your confirmation?";
+            }
         } elseif (! preg_match('/(?<![A-Za-z])(street|st\.|brgy|barangay|city|quezon|antipolo|manila|pasig|marikina|cainta|taytay|subd|village|ave|road)(?![A-Za-z])/i', $allUserText)) {
             $aiReply = $pickUnique(["Got your phone and email, {$firstName}! What is your current **Home Address**?", "Thanks, {$firstName}! Could you share your complete **Home Address** next?"]);
         } elseif (! (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle|emergency)(?![A-Za-z])/i', $allUserText) && preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText) >= 2)) {
