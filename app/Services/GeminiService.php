@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class GeminiService
 {
@@ -13,6 +14,11 @@ class GeminiService
         if ($apiKey === '') {
             return '';
         }
+
+        $isVertexExpress = str_starts_with($apiKey, 'AQ.');
+        $host = $isVertexExpress ? ('aiplatform.' . 'googleapis.com') : ('generativelanguage.' . 'googleapis.com');
+        $prefix = $isVertexExpress ? '/v1/publishers/google/models' : '/v1beta/models';
+        $models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
         $payload = [
             'contents' => [
@@ -25,15 +31,11 @@ class GeminiService
         ];
 
         if ($systemInstruction !== '') {
-            $payload['systemInstruction'] = [
+            $sysKey = $isVertexExpress ? 'system_instruction' : 'systemInstruction';
+            $payload[$sysKey] = [
                 'parts' => [['text' => $systemInstruction]],
             ];
         }
-
-        $isVertexExpress = str_starts_with($apiKey, 'AQ.');
-        $host = $isVertexExpress ? 'aiplatform.' . 'googleapis.com' : 'generativelanguage.' . 'googleapis.com';
-        $prefix = $isVertexExpress ? '/v1/publishers/google/models' : '/v1beta/models';
-        $models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
         foreach ($models as $model) {
             $url = "https://{$host}{$prefix}/{$model}:generateContent?key=" . urlencode($apiKey);
@@ -44,8 +46,15 @@ class GeminiService
                     if ($text !== '') {
                         return $text;
                     }
+                } else {
+                    Log::warning('GeminiService non-200 response', [
+                        'model' => $model,
+                        'status' => $response->status(),
+                        'body' => substr($response->body(), 0, 300),
+                    ]);
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                Log::warning('GeminiService exception', ['error' => $e->getMessage()]);
                 continue;
             }
         }
