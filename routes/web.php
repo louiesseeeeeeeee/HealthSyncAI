@@ -399,7 +399,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     if (! $hasValidWccId && $hasAnyNumberLikeId) {
         $latestRawId = end($rawIdMatches[1]);
         return response()->json([
-            'reply' => "The Student ID you entered ({$latestRawId}) does not match the valid WCC Student ID format. Please enter your valid WCC Student ID using 20-QC00000 for Quezon City Campus or 20-AC00000 for Antipolo Campus.",
+            'reply' => "It looks like {$latestRawId} is not in the official WCC Student ID format. Could you please re-enter your Student ID using 20-QC00000 (for Quezon City Campus) or 20-AC00000 (for Antipolo Campus)?",
         ]);
     }
 
@@ -511,7 +511,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         } elseif (str_contains($latestMsg, 'book') || str_contains($latestMsg, 'appointment') || str_contains($latestMsg, 'sched')) {
             $aiReply = "I'd be happy to help you schedule a visit at **{$activeCampusName}**! Do you need a **Physician** (medical concern) or a **Dentist** (dental concern)?";
         } else {
-            $aiReply = "Thank you for sharing that ({$latestRaw})! Could you share your WCC Student ID (e.g., 20-QC00000 or 20-AC00000) or what brings you in today next?";
+            $aiReply = "Got it, thank you! What is your WCC Student ID (format: 20-QC00000 or 20-AC00000), or what brings you to the clinic today?";
         }
     }
 
