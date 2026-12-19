@@ -478,7 +478,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             }
 
             return response()->json([
-                'reply' => "You do not have an existing appointment matching that Full Name and Student ID. If you would like to schedule a new appointment or check in today, please share your symptoms or preferred date and time.",
+                'reply' => "For your privacy and security, we cannot confirm or display whether a record matches in our database. If you have an existing appointment under that Full Name and Student ID, details are sent directly to your registered email address—or we can set up a new appointment right here!",
             ]);
         }
     }
@@ -709,7 +709,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             }
             return $variants[0];
         };
-        if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
+        if (preg_match('/(?<![A-Za-z])(where|location|located|address|floor|room|saan|nasaan)(?![A-Za-z])/i', $latestMsg)) {
+            $locDetail = $activeCampusKey === 'antipolo'
+                ? "at the **Campus Health Services Clinic, World Citi Colleges Antipolo**"
+                : "at the **Main Clinic (960 Aurora Blvd., Quezon City), World Citi Colleges Quezon City**";
+            $aiReply = "Our **{$activeCampusName}** clinic is located {$locDetail}. Walk-in urgent cases are accommodated directly at the clinic counter, or I can help you book a scheduled visit here!";
+        } elseif (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
             $aiReply = $pickUnique(["At {$activeCampusName}, our clinic operates **{$activeHours}**. Would you like to schedule a consultation with a Physician or Dentist?", "Our **{$activeCampusName}** clinic hours are **{$activeHours}**. Are you looking to book a medical or dental visit?"]);
         } elseif (! $hasId) {
             $ack = $detectedName !== '' ? "Nice to meet you, {$firstName}! " : "I'd be happy to help you set up your appointment! ";
