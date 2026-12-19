@@ -101,15 +101,27 @@ function healthSyncGuidedIntake() {
             this.$nextTick(() => this.$refs.chatInput?.focus());
             try {
                 const activeCampus = this.pendingTransferCampus?.targetCampus || window.__healthsyncActiveCampus || document.querySelector('#patient-check-in-form input[name="campus"]')?.value || 'QC';
-                const res = await fetch('{{ route('patient-check-in.ai-intake') }}', {
+                let csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+                const postIntake = async (token) => fetch('{{ route('patient-check-in.ai-intake') }}', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'X-CSRF-TOKEN': token,
                         'Accept': 'application/json',
                     },
-                    body: JSON.stringify({ action: 'chat', messages: this.messages, campus: activeCampus, live_providers: window.__healthsyncLiveProviders || [] }),
+                    body: JSON.stringify({ action: 'chat', messages: this.messages, campus: activeCampus, live_providers: window.__healthsyncLiveProviders || [] })
                 });
+                let res = await postIntake(csrfToken);
+                if (res.status === 419) {
+                    const freshHtml = await fetch('/patient-check-in', { credentials: 'same-origin' }).then(r => r.text());
+                    const m = freshHtml.match(/name="csrf-token"\s+content="([^"]+)"/i);
+                    if (m && m[1]) {
+                        csrfToken = m[1];
+                        const meta = document.querySelector('meta[name="csrf-token"]');
+                        if (meta) meta.setAttribute('content', csrfToken);
+                        res = await postIntake(csrfToken);
+                    }
+                }
                 const data = await res.json();
                 if (data.qc_hours) this.campusHours.qc = data.qc_hours;
                 if (data.antipolo_hours) this.campusHours.antipolo = data.antipolo_hours;
