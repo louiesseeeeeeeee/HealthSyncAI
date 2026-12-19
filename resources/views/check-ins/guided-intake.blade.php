@@ -351,6 +351,33 @@ function healthSyncGuidedIntake() {
                 const field = form.elements.namedItem('reason_for_visit');
                 field.value = field.value.replace(/\n*\[HealthSyncAI Intake Summary\][\s\S]*$/, '').trim();
             }
+        },
+        handleCampusSwitch(newCampus) {
+            const norm = String(newCampus || '').toLowerCase().includes('anti') ? 'Antipolo' : 'QC';
+            window.__healthsyncActiveCampus = norm;
+            this.pendingTransferCampus = null;
+            this.campusMismatch = null;
+            const campusInput = document.querySelector('#patient-check-in-form input[name="campus"]');
+            if (campusInput && campusInput.value !== norm) {
+                campusInput.value = norm;
+                campusInput.dispatchEvent(new Event('input', { bubbles: true }));
+                campusInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const label = norm === 'Antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
+            const hrs = norm === 'Antipolo' ? (this.campusHours?.antipolo || '8:00 AM – 5:00 PM') : (this.campusHours?.qc || '8:00 AM – 5:00 PM');
+            this.started = true;
+            this.addMessage('assistant', `Campus Switched: You are now viewing and booking under ${label} (Clinic Hours: ${hrs}). Any guided intake or form you submit below will be submitted directly to ${label}.`);
+        },
+        handlePresenceChange(detail) {
+            if (!detail || !detail.name) return;
+            const label = String(detail.campus || '').toLowerCase().includes('anti') ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
+            const roleText = String(detail.role || '').toLowerCase().includes('dentist') ? 'Dentist' : 'Physician';
+            this.started = true;
+            if (detail.in_clinic) {
+                this.addMessage('assistant', `Live Clinic Update: ${detail.name} (${roleText}) just arrived and is now inside the clinic at ${label}.`);
+            } else {
+                this.addMessage('assistant', `Live Clinic Update: ${detail.name} (${roleText}) just stepped out of the clinic (currently Out / on break) at ${label}.`);
+            }
         }
     };
 }
