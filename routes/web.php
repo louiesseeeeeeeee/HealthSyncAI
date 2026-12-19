@@ -252,7 +252,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $latestPatientMsg = (string) ($patientMsgs->last() ?? '');
         $patientMsgText = $latestPatientMsg !== '' ? ($latestPatientMsg . ' ' . $patientMsgs->implode(' ')) : '';
         $extractedSid = null;
-        if (preg_match('/\b\d{2}\s*-?\s*(?:QC|AC|ANT)\s*-?\s*\d{4,6}\b/i', $patientMsgText, $sidMatch)) {
+        if (preg_match('/\b\d{2}[[:space:]]*-?[[:space:]]*(?:QC|AC|ANT)[[:space:]]*-?[[:space:]]*\d{4,6}\b/i', $patientMsgText, $sidMatch)) {
             $extractedSid = strtoupper(preg_replace('/\s+/', '', $sidMatch[0]));
         } elseif (preg_match('/\b20\d{2}-\d{4,6}\b/', $patientMsgText, $sidMatch)) {
             $extractedSid = $sidMatch[0];
@@ -403,7 +403,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         ]);
     }
 
-    $isCheckingAppt = (bool) preg_match('/\b(check|verify|look\s*up|find|status|resend|notif|did\s+not\s+receive|my\s+appointment|existing\s+appointment)\b/i', $transcriptLower)
+    $isCheckingAppt = (bool) preg_match('/\b(check|verify|look[[:space:]]*up|find|status|resend|notif|did\s+not\s+receive|my\s+appointment|existing\s+appointment)\b/i', $transcriptLower)
         && ! preg_match('/\b(book|new\s+appointment|schedule\s+an\s+appointment|make\s+an\s+appointment)\b/i', $transcriptLower);
 
     if ($isCheckingAppt) {
@@ -496,21 +496,21 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $idPattern = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
         $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
         $validCode = $hasId ? strtoupper($idFound[0]) : '';
-        $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tooth\s*ache|cavity|gum|ngipin|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|injury|wound|bp|med\s*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
+        $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tooth[[:space:]]*ache|cavity|gum|ngipin|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|injury|wound|bp|med[[:space:]]*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
         $latestDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $latestRaw);
-        $latestMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $latestRaw);
+        $latestMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $latestRaw);
         $mentionsDental = $latestDental || (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
-        $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $allUserText);
+        $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
         $targetType = ($latestDental && ! $latestMedical) || ($mentionsDental && ! $mentionsMedical) ? 'Dentist' : 'Physician';
-        $hasTimePicked = (bool) preg_match('/(?<![0-9])(\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))(?![A-Za-z])/i', $allUserText);
+        $hasTimePicked = (bool) preg_match('/(?<![0-9])(\d{1,2}:\d{2}|\d{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
         $mentionedDays = [];
         if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
             $mentionedDays = array_map('strtolower', $dayMatches[1]);
         }
         $cleanSchedules = collect(explode("\n", $activeCampusContext))
             ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-            ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
+            ->map(fn ($line) => trim((string) preg_replace('/[[:space:]]*\|[[:space:]]*(Open times|Slot counts).*$/i', '', $line)))
             ->implode("\n");
         $latestDayInvalid = false;
         if (preg_match('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $latestRaw, $latDayM)) {
@@ -523,12 +523,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
         $latestTimeInvalidMsg = '';
         $timeToCheck = '';
-        if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?\s*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
-        elseif (preg_match_all('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?\s*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
+        if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
+        elseif (preg_match_all('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
         if ($timeToCheck !== '') {
             try {
-                $normTime = preg_replace('/^([0-9]{1,2})\s*(am|pm)$/i', '$1:00 $2', trim($timeToCheck));
-                $normTime = preg_replace('/^([0-9]{1,2}:[0-9]{2})\s*(am|pm)$/i', '$1 $2', $normTime);
+                $normTime = preg_replace('/^([0-9]{1,2})[[:space:]]*(am|pm)$/i', '$1:00 $2', trim($timeToCheck));
+                $normTime = preg_replace('/^([0-9]{1,2}:[0-9]{2})[[:space:]]*(am|pm)$/i', '$1 $2', $normTime);
                 $pc = \Carbon\Carbon::parse($normTime);
                 $pm = ((int) $pc->format('H')) * 60 + ((int) $pc->format('i'));
 
@@ -572,7 +572,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     $adw = end($mentionedDays);
                     $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l')) : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
                     foreach (explode("\n", $cleanSchedules) as $sl) {
-                        if (str_contains(strtolower($sl), $rday) && preg_match('/\(Duty:\s*([0-9:]+\s*[AP]M)\s*-\s*([0-9:]+\s*[AP]M)\)/i', $sl, $dm)) {
+                        if (str_contains(strtolower($sl), $rday) && preg_match('/\(Duty:[[:space:]]*([0-9:]+[[:space:]]*[AP]M)[[:space:]]*-[[:space:]]*([0-9:]+[[:space:]]*[AP]M)\)/i', $sl, $dm)) {
                             $sc = \Carbon\Carbon::parse($dm[1]); $ec = \Carbon\Carbon::parse($dm[2]);
                             $sm = ((int) $sc->format('H')) * 60 + ((int) $sc->format('i'));
                             $em = ((int) $ec->format('H')) * 60 + ((int) $ec->format('i'));
@@ -683,7 +683,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         . "should_book_online (boolean true whenever the visitor agreed to or requested an appointment date or time, false only for immediate walk-in without scheduling).\n\n"
         . $transcript;
     try {
-            $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim((string) $gemini->ask($transcript, $jsonPrompt)));
+            $raw = preg_replace('/^```(?:json)?[[:space:]]*|[[:space:]]*```$/m', '', trim((string) $gemini->ask($transcript, $jsonPrompt)));
         } catch (\Throwable) {
             $raw = '{}';
         }
@@ -705,7 +705,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 }
             }
             $isD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $pAll);
-            $isM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $pAll);
+            $isM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $pAll);
             if ($isD || $isM) { $dec['provider_type'] = $isD && ! $isM ? 'dentist' : 'physician'; $dec['should_book_online'] = true; }
             if (preg_match_all('/(09\d{9}|\+639\d{9})/', $pAll, $ap)) { $dec['phone'] = $ap[1][0] ?? null; if (count($ap[1]) > 1) $dec['emergency_contact_number'] = end($ap[1]); }
             if (preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $pAll, $mE)) $dec['email'] = $mE[0];
@@ -753,7 +753,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 }
             }
             $isDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $patientAll);
-            $isMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $patientAll);
+            $isMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $patientAll);
             if ($isDent || $isMed) {
                 $dec['provider_type'] = $isDent && ! $isMed ? 'dentist' : 'physician';
                 $dec['should_book_online'] = true;
@@ -2044,7 +2044,7 @@ Return a single valid JSON object with two keys:
    - If the user is just asking a factual question (e.g. "how many students we have"), return "links": [].
 SYS;
         $rawAi = trim($gemini->ask($prompt, $system));
-        $cleanedJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', $rawAi);
+        $cleanedJson = preg_replace('/^```(?:json)?[[:space:]]*|[[:space:]]*```$/m', '', $rawAi);
         $parsed = json_decode(trim((string) $cleanedJson), true);
 
         $reply = is_array($parsed) && !empty($parsed['reply']) ? trim((string) $parsed['reply']) : '';
@@ -2111,9 +2111,9 @@ SYS;
 
         $schoolId = null;
         $namePart = $raw;
-        if (preg_match('/\(([^)]+)\)\s*$/', $raw, $m)) {
+        if (preg_match('/\(([^)]+)\)[[:space:]]*$/', $raw, $m)) {
             $schoolId = trim($m[1]);
-            $namePart = trim(preg_replace('/\(([^)]+)\)\s*$/', '', $raw));
+            $namePart = trim(preg_replace('/\(([^)]+)\)[[:space:]]*$/', '', $raw));
         }
 
         $patient = \App\Models\Patient::query()
