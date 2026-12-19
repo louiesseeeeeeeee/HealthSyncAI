@@ -266,7 +266,7 @@ class CheckIns extends Component
             'full_name' => trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name]))),
             'submitted_student_id' => $sid !== '' ? $sid : 'Not provided',
             'campus' => $scampus,
-            'course' => (string) ($card['strand_course'] ?? ($idRec?->program ?? 'Not specified')),
+            'course' => (string) ($card['strand_course'] ?? ($sidRec?->program ?? 'Not specified')),
             'date_of_birth' => filled($checkIn->date_of_birth) ? \Carbon\Carbon::parse($checkIn->date_of_birth)->format('M d, Y') : 'Not provided',
             'gender' => ucfirst((string) ($checkIn->gender ?? 'Not specified')),
             'phone' => (string) ($checkIn->phone ?? 'Not provided'),
@@ -279,13 +279,13 @@ class CheckIns extends Component
             'reason_for_visit' => trim((string) ($checkIn->reason_for_visit ?? '')),
             'symptom_concern' => is_array($checkIn->symptom_concern) ? $checkIn->symptom_concern : [],
             'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
-            'identity_found' => $idRec !== null,
-            'sid_matches' => $idRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
-            'name_matches' => $idRec !== null && mb_strtolower(trim((string) $sidRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $sidRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
-            'official_school_id' => $idRec?->school_id ?? 'Not found in Student Identities',
+            'identity_found' => $sidRec !== null,
+            'sid_matches' => $sidRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
+            'name_matches' => $sidRec !== null && mb_strtolower(trim((string) $sidRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $sidRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
+            'official_school_id' => $sidRec?->school_id ?? 'Not found in Student Identities',
             'official_name' => $sidRec ? trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name]))) : '—',
-            'official_program' => $idRec?->program ?? '—',
-            'official_year_level' => $idRec?->year_level ?? '—',
+            'official_program' => $sidRec?->program ?? '—',
+            'official_year_level' => $sidRec?->year_level ?? '—',
         ];
         $this->showReviewModal = true;
     }
