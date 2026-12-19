@@ -285,7 +285,22 @@ class CheckIns extends Component
             'official_school_id' => $sidRec?->school_id ?? 'Not found in Student Identities',
             'official_name' => $sidRec ? trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name]))) : '—',
             'official_program' => $sidRec?->program ?? '—',
-            'official_year_level' => $sidRec?->year_level ?? '—',
+        'official_year_level' => $sidRec?->year_level ?? '-',
+        'mismatches' => (function () use ($sidRec, $sid, $checkIn, $scard, $scampus) {
+            $issues = [];
+            if ($sidRec === null) { $issues[] = ['field' => 'School Record', 'submitted' => ($sid !== '' ? $sid : 'No ID') . ' · ' . trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->last_name]))), 'official' => 'Not found in Patient Identities']; return $issues; }
+            $offId = strtoupper(trim((string) ($sidRec->school_id ?: ($sidRec->employee_id ?? ''))));
+            if ($sid !== '' && $offId !== '' && $sid !== $offId) $issues[] = ['field' => 'Student / Employee ID', 'submitted' => $sid, 'official' => $offId];
+            $subN = trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name])));
+            $offN = trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name])));
+            if ($subN !== '' && $offN !== '' && (mb_strtolower(trim((string) $sidRec->first_name)) !== mb_strtolower(trim((string) $checkIn->first_name)) || mb_strtolower(trim((string) $sidRec->last_name)) !== mb_strtolower(trim((string) $checkIn->last_name)))) $issues[] = ['field' => 'Full Name', 'submitted' => $subN, 'official' => $offN];
+            $subC = trim((string) ($scard['strand_course'] ?? '')); $offC = trim((string) ($sidRec->program ?? ''));
+            if ($subC !== '' && $offC !== '' && strcasecmp($subC, $offC) !== 0) $issues[] = ['field' => 'Program / Course', 'submitted' => $subC, 'official' => $offC];
+            if (filled($checkIn->date_of_birth) && filled($sidRec->date_of_birth)) { $sd = \Carbon\Carbon::parse($checkIn->date_of_birth)->toDateString(); $od = \Carbon\Carbon::parse($sidRec->date_of_birth)->toDateString(); if ($sd !== $od) $issues[] = ['field' => 'Date of Birth', 'submitted' => $sd, 'official' => $od]; }
+            $offCamp = strtoupper(trim((string) ($sidRec->campus ?? '')));
+            if ($scampus !== '' && $offCamp !== '' && $scampus !== $offCamp) $issues[] = ['field' => 'Campus', 'submitted' => $scampus, 'official' => $offCamp];
+            return $issues;
+        })(),
         ];
         $this->showReviewModal = true;
     }
