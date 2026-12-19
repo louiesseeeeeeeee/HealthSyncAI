@@ -349,7 +349,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $instruction = "{$dbRecordContext}You are HealthSyncAI, a calm, empathetic clinic intake assistant for {$activeCampusName}.  {$livePresenceContext} MULTILINGUAL RULE: Automatically detect the student or visitor's language (English, Tagalog, Korean, Japanese, Chinese, Arabic, Spanish, French, Hindi, or any language) and always reply naturally in their exact language, while keeping structured form summary fields in English."
             . "CURRENT DATE & TIME: Today is {$todayStr}. Tomorrow is {$tomorrowStr}.\n"
             . "LANGUAGE RULE: Reply in English by default unless the visitor writes in Tagalog/Filipino or another language.\n"
-            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours} (LIVE LUNCH BREAK: " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_start ?: '12:00'), 0, 5))->format('g:i A')) . " - " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_end ?: '13:00'), 0, 5))->format('g:i A')) . " — strictly no appointments during lunch break or outside clinic/provider duty hours)\n\n";
+            . "ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours} (LIVE LUNCH BREAK: " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_start ?: '12:00'), 0, 5))->format('g:i A')) . " - " . (\Carbon\Carbon::createFromFormat('H:i', substr((string) (\App\Models\ClinicHoursSetting::forCampus($activeCampusKey === 'antipolo' ? 'ANTIPOLO' : 'QC')?->lunch_end ?: '13:00'), 0, 5))->format('g:i A')) . " — even if a provider's duty shift spans across the lunch break, online appointments are NEVER allowed during lunch break because the clinic only accommodates urgent walk-in patients at the counter during lunch; also strictly enforce clinic opening/closing and provider duty hours)\n\n";
         $dbProviders = \App\Models\User::withoutGlobalScopes()
             ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
             ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
@@ -523,8 +523,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
         $latestTimeInvalidMsg = '';
         $timeToCheck = '';
-        if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
-        elseif (preg_match_all('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
+        if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?\s*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
+        elseif (preg_match_all('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?\s*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
         if ($timeToCheck !== '') {
             try {
                 $normTime = preg_replace('/^([0-9]{1,2})\s*(am|pm)$/i', '$1:00 $2', trim($timeToCheck));
@@ -555,7 +555,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $closeLabel = \Carbon\Carbon::createFromFormat('H:i', $closeStr)->format('g:i A');
 
                 if ($pm >= $lStartM && $pm < $lEndM) {
-                    $latestTimeInvalidMsg = "Our clinic at **{$activeCampusName}** is on **lunch break from {$lStartLabel} to {$lEndLabel}** (clinic hours: **{$openLabel} – {$closeLabel}**), {$firstName}. Please choose a time outside **{$lStartLabel} – {$lEndLabel}** during the active **{$targetType}** shift!";
+                    $latestTimeInvalidMsg = "Online appointments are unavailable during our clinic's **lunch break ({$lStartLabel} – {$lEndLabel})** at **{$activeCampusName}**—even if the **{$targetType}**'s shift spans those hours, the clinic only accommodates **urgent cases at the counter** during lunch, {$firstName}. Please choose an available time before **{$lStartLabel}** or from **{$lEndLabel}** onward within the **{$targetType}** shift!";
                 } elseif ($pm < $openM || $pm >= $closeM) {
                     $latestTimeInvalidMsg = "That time is outside our **{$activeCampusName}** clinic hours (**{$openLabel} – {$closeLabel}**), {$firstName}. Could you pick a time within clinic hours and the **{$targetType}** schedule?";
                 } elseif ($cleanSchedules !== '' && count($mentionedDays) > 0) {
