@@ -497,22 +497,27 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
 
         $idPattern = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
         $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
-        $latestHasId = (bool) preg_match($idPattern, $latestRaw, $latestIdFound);
-        $symptomRegex = '/(?<![A-Za-z])(tooth|dentist|dental|ngipin|cavity|fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|checkup|consult|dizzy|nausea|rash|allergy|flu|sore|gums|brace|extraction)(?![A-Za-z])/i';
-        $hasSymptoms = (bool) preg_match($symptomRegex, $allUserText);
-        $latestHasSymptoms = (bool) preg_match($symptomRegex, $latestRaw);
-        $isDental = (bool) preg_match('/(?<![A-Za-z])(tooth|dentist|dental|ngipin|cavity|gums|brace|extraction)(?![A-Za-z])/i', $allUserText);
-        $isMedical = (bool) preg_match('/(?<![A-Za-z])(fever|headache|cough|cold|doctor|physician|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore)(?![A-Za-z])/i', $allUserText);
+        $validCode = $hasId ? strtoupper($idFound[0]) : '';
+
+        $actualSymptomRegex = '/(?<![A-Za-z])(toothache|tooth\s*ache|cavity|gum|ngipin|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore\s*throat|stomach|vomit|diarrhea|injury|wound|bp|blood\s*pressure|certificate|med\s*cert|clearance|extraction|cleaning)(?![A-Za-z])/i';
+        $hasActualSymptoms = (bool) preg_match($actualSymptomRegex, $allUserText);
+
+        $mentionsDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
+        $mentionsMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $allUserText);
+        $pickedOneSpecialist = ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
+        $targetType = $mentionsDental && ! $mentionsMedical ? 'Dentist' : 'Physician';
+
+        $hasPickedDateOrTime = (bool) preg_match('/(?<![A-Za-z0-9])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))(?![A-Za-z0-9])/i', $allUserText);
 
         $detectedName = '';
         foreach ($userMsgs as $um) {
             $cleanUm = trim((string) preg_replace($idPattern, '', $um));
             $cleanUm = trim($cleanUm, " ,.-");
-            if ($cleanUm !== '' && ! preg_match('/[0-9]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|doctor|physician|tooth|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i)(?![A-Za-z])/i', $cleanUm)) {
+            if ($cleanUm !== '' && ! preg_match('/[0-9]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm)(?![A-Za-z])/i', $cleanUm)) {
                 $words = preg_split('/\s+/', $cleanUm);
-                if (count($words) >= 2 && count($words) <= 5) {
-                    if (str_contains($cleanUm, ',')) {
-                        [$last, $first] = array_map('trim', explode(',', $cleanUm, 2));
+                if (in_array(count($words), [2, 3, 4, 5], true)) {
+                    if (str_contains($cleanUm, ",")) {
+                        [$last, $first] = array_map("trim", explode(",", $cleanUm, 2));
                         $detectedName = trim("{$first} {$last}");
                     } else {
                         $detectedName = $cleanUm;
@@ -520,7 +525,17 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 }
             }
         }
-        $firstName = $detectedName !== '' ? explode(' ', $detectedName)[0] : '';
+        $firstName = $detectedName !== "" ? explode(" ", $detectedName)[0] : "";
+
+        $existingProfileFound = false;
+        if ($validCode !== "") {
+            $existingProfileFound = \App\Models\PatientIdentity::withoutGlobalScopes()
+                ->whereRaw("UPPER(TRIM(school_id)) = ?", [$validCode])
+                ->exists()
+                || \App\Models\Patient::withoutGlobalScopes()
+                ->whereHas("identity", fn ($q) => $q->whereRaw("UPPER(TRIM(school_id)) = ?", [$validCode]))
+                ->exists();
+        }
 
         $pickUnique = function (array $variants) use ($turnIdx, $latestRaw, $lastBotReply): string {
             $count = count($variants);
@@ -534,93 +549,71 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             return $variants[0];
         };
 
+        $cleanSchedules = collect(explode("
+", $activeCampusContext))
+            ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
+            ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
+            ->implode("
+");
+
         if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
             $aiReply = $pickUnique([
-                "At {$activeCampusName}, our clinic operates **{$activeHours}**. Would you like to check in or schedule a visit with a Physician or Dentist?",
-                "Our **{$activeCampusName}** clinic hours are **{$activeHours}**. Are you looking to book a medical or dental consultation today?",
-            ]);
-        } elseif ($latestHasId) {
-            $validCode = strtoupper($latestIdFound[0]);
-            if ($detectedName === '') {
-                $aiReply = $pickUnique([
-                    "Thanks for sharing your WCC Student ID (**{$validCode}**)! May I also have your **Full Name** so I can match your record?",
-                    "Got your Student ID (**{$validCode}**), thank you! What is your **Full Name**?",
-                    "I've noted your WCC ID (**{$validCode}**). Could you tell me your **Full Name** as well?",
-                ]);
-            } elseif (! $hasSymptoms) {
-                $aiReply = $pickUnique([
-                    "Thank you, {$firstName}! With your ID (**{$validCode}**) noted, what brings you to the clinic today?",
-                    "Got it, {$firstName} (**{$validCode}**). Could you share the symptoms or concern you'd like checked today?",
-                ]);
-            } else {
-                $targetType = $isDental ? 'Dentist' : 'Physician';
-                $matchingLines = collect(explode("
-", $activeCampusContext))
-                    ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-                    ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
-                    ->implode("
-");
-                if ($matchingLines !== '') {
-                    $aiReply = "All set, {$firstName} (**{$validCode}**)! Here are the next open **{$targetType}** schedules at **{$activeCampusName}**:
-
-{$matchingLines}
-
-Which date and time suits you best? You can also click **Finish & Fill Form** below whenever you're ready.";
-                } else {
-                    $aiReply = "Thanks, {$firstName} (**{$validCode}**)! Since no **{$targetType}** shifts remain open for today, what upcoming date and time would work best for you—or click **Finish & Fill Form** below to submit your intake.";
-                }
-            }
-        } elseif ($detectedName !== '' && ! preg_match('/[0-9]/', $latestRaw) && ! $latestHasSymptoms && ! $hasId) {
-            $aiReply = $pickUnique([
-                "Nice to meet you, {$firstName}! Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?",
-                "Pleasure assisting you, {$firstName}. What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?",
-            ]);
-        } elseif ($isDental && $isMedical && ! $detectedName) {
-            $aiReply = $pickUnique([
-                "I'd be happy to help you schedule a visit at **{$activeCampusName}**! Would you like to see a **Physician** or a **Dentist**, and what is your **Full Name**?",
-                "Sure thing! Are you booking with a **Physician** or a **Dentist** at **{$activeCampusName}**, and may I have your **Full Name** first?",
-            ]);
-        } elseif ($latestHasSymptoms && ($isDental || $isMedical)) {
-            $targetType = $isDental ? 'Dentist' : 'Physician';
-            $matchingLines = collect(explode("
-", $activeCampusContext))
-                ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-                ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
-                ->implode("
-");
-            $nextAsk = $detectedName === ''
-                ? $pickUnique(["To begin, could you tell me your **Full Name**?", "May I ask for your **Full Name** first?", "Who am I assisting today—what is your **Full Name**?"])
-                : (! $hasId ? "Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?" : "Which date and time works best for you?");
-            if ($matchingLines !== '') {
-                $aiReply = "I'd be glad to help with that" . ($firstName !== '' ? ", {$firstName}" : "") . "! Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:
-
-{$matchingLines}
-
-{$nextAsk}";
-            } else {
-                $aiReply = "Thanks for letting me know" . ($firstName !== '' ? ", {$firstName}" : "") . "! No **{$targetType}** shifts remain open for today at **{$activeCampusName}**, so let's get you lined up for the next available schedule. {$nextAsk}";
-            }
-        } elseif ($detectedName === '') {
-            $aiReply = $pickUnique([
-                "I'd be happy to help you with that! To get started, may I have your **Full Name**?",
-                "Sure thing—let's get your visit started. Could you share your **Full Name** first?",
-                "Of course! Who am I assisting today—what is your **Full Name**?",
+                "At {$activeCampusName}, our clinic operates **{$activeHours}**. Would you like to schedule a consultation with a Physician or Dentist?",
+                "Our **{$activeCampusName}** clinic hours are **{$activeHours}**. Are you looking to book a medical or dental visit?",
             ]);
         } elseif (! $hasId) {
+            $ack = $detectedName !== '' ? "Nice to meet you, {$firstName}! " : "I'd be happy to help you set up your appointment! ";
             $aiReply = $pickUnique([
-                "Thanks, {$firstName}! What is your **WCC Student ID** (`20-QC00000` or `20-AC00000`)?",
-                "Got your name, {$firstName}. Could you share your **WCC Student ID** next (e.g., `20-QC00000` or `20-AC00000`)?",
+                "{$ack}Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`)?",
+                "{$ack}What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?",
             ]);
-        } elseif (! $hasSymptoms) {
+        } elseif ($detectedName === '') {
             $aiReply = $pickUnique([
-                "Thanks, {$firstName}! What symptoms or concern brings you to the clinic today?",
-                "Got it, {$firstName}. How are you feeling today, or what kind of consultation do you need?",
+                "Thanks for sharing your WCC Student ID (**{$validCode}**)! May I have your **Full Name** next so I can look up your record?",
+                "Got your Student ID (**{$validCode}**), thank you! What is your **Full Name**?",
+                "I've noted your WCC ID (**{$validCode}**). Could you tell me your **Full Name** as well?",
             ]);
+        } elseif (! $pickedOneSpecialist && ! $hasActualSymptoms) {
+            $profileNote = $existingProfileFound ? "I found your student profile on file, {$firstName}! " : "Thank you, {$firstName}! ";
+            $aiReply = $pickUnique([
+                "{$profileNote}Would you like to book with a **Physician** (medical) or a **Dentist** (dental), and what symptoms or reason brings you in?",
+                "{$profileNote}Are you scheduling for a **Physician** or a **Dentist**, and what concern would you like checked?",
+            ]);
+        } elseif (! $hasActualSymptoms) {
+            $aiReply = $pickUnique([
+                "Got it, {$firstName}—we'll set this up for a **{$targetType}**. What specific symptoms or reason for visit should I note for the clinic?",
+                "Understood, {$firstName} (**{$targetType}**). Could you briefly describe what symptoms or concern brings you in?",
+            ]);
+        } elseif (! $hasPickedDateOrTime) {
+            if ($cleanSchedules !== '') {
+                $aiReply = "Thanks for sharing that, {$firstName}! Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:
+
+{$cleanSchedules}
+
+Which **date and time** works best for you?";
+            } else {
+                $aiReply = "Thanks for sharing that, {$firstName}! There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer for your appointment?";
+            }
         } else {
-            $aiReply = $pickUnique([
-                "Thank you, {$firstName}! I have your details ready—click **Finish & Fill Form** below to review and complete your intake form.",
-                "You're all set on the chat side, {$firstName}! Tap **Finish & Fill Form** below to double-check and submit your details.",
-            ]);
+            if ($existingProfileFound) {
+                $aiReply = $pickUnique([
+                    "Everything is set, {$firstName}! I have your student details, **{$targetType}** preference, reason for visit, and schedule ready. Click **Finish & Fill Form** below to review your pre-filled form and submit!",
+                    "You're all set, {$firstName}! Your profile and appointment details are ready—click **Finish & Fill Form** below to double-check everything and submit.",
+                ]);
+            } else {
+                $hasExtraInfo = (bool) preg_match('/(@|09\d{9}|\+63|male|female|single|married|bs[a-z]{1,6}|stem|abm|humss|street|brgy|barangay|city|emergency|mother|father|guardian)/i', $allUserText);
+                if (! $hasExtraInfo) {
+                    $aiReply = $pickUnique([
+                        "Got your schedule, {$firstName}! To pre-fill your health card as much as possible, could you also share your **Date of Birth, Gender, Civil Status, Course/Strand, Mobile Number, Home Address, Email**, and **Emergency Contact (Name, Relationship, Number)**—or click **Finish & Fill Form** below to fill them directly?",
+                        "Noted on your preferred schedule, {$firstName}! If you'd like me to pre-fill the rest of your form before you review, share your **Birthdate, Gender, Civil Status, Course, Mobile, Address, Email**, and **Emergency Contact**—or tap **Finish & Fill Form** below anytime.",
+                    ]);
+                } else {
+                    $aiReply = $pickUnique([
+                        "Thank you, {$firstName}! I've captured your details—click **Finish & Fill Form** below to review all your pre-filled information and submit!",
+                        "All your details are noted, {$firstName}! Tap **Finish & Fill Form** below to review and submit your health examination card.",
+                    ]);
+                }
+            }
         }
     }
 
@@ -658,7 +651,59 @@ Which date and time suits you best? You can also click **Finish & Fill Form** be
         } catch (\Throwable) {
             $raw = '{}';
         }
-    $dec = json_decode(trim((string) $raw), true);
+            $dec = json_decode(trim((string) $raw), true);
+        if (! is_array($dec) || empty(array_filter($dec))) {
+            $dec = [];
+            $patientLines = collect($data['messages'])->where('speaker', 'patient')->pluck('text')->map(fn ($t) => trim((string) $t))->filter()->values();
+            $patientAll = $patientLines->implode("\n");
+            $idPat = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
+            if (preg_match($idPat, $patientAll, $mId)) {
+                $dec['student_id'] = strtoupper($mId[0]);
+            }
+            foreach ($patientLines as $pl) {
+                $cleanPl = trim((string) preg_replace($idPat, '', $pl), " ,.-");
+                if ($cleanPl !== '' && ! preg_match('/[0-9@]/', $cleanPl) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm)(?![A-Za-z])/i', $cleanPl)) {
+                    $w = preg_split('/\s+/', $cleanPl);
+                    if (count($w) >= 2 && count($w) <= 5) {
+                        if (str_contains($cleanPl, ',')) {
+                            [$ln, $fn] = array_map('trim', explode(',', $cleanPl, 2));
+                            $fnParts = preg_split('/\s+/', $fn);
+                            $dec['last_name'] = $ln;
+                            $dec['first_name'] = $fnParts[0] ?? $fn;
+                            if (count($fnParts) > 1) {
+                                $dec['middle_name'] = implode(' ', array_slice($fnParts, 1));
+                            }
+                        } else {
+                            $dec['first_name'] = $w[0];
+                            $dec['last_name'] = $w[count($w) - 1];
+                            if (count($w) > 2) {
+                                $dec['middle_name'] = implode(' ', array_slice($w, 1, -1));
+                            }
+                        }
+                    }
+                }
+            }
+            $isDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $patientAll);
+            $isMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $patientAll);
+            if ($isDent || $isMed) {
+                $dec['provider_type'] = $isDent && ! $isMed ? 'dentist' : 'physician';
+                $dec['should_book_online'] = true;
+            }
+            if (preg_match('/(09\d{9}|\+639\d{9})/', $patientAll, $mPhone)) { $dec['phone'] = $mPhone[1]; }
+            if (preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $patientAll, $mEmail)) { $dec['email'] = $mEmail[0]; }
+            if (preg_match('/\b(male|female)\b/i', $patientAll, $mGender)) { $dec['gender'] = ucfirst(strtolower($mGender[1])); }
+            if (preg_match('/\b(single|married|widowed)\b/i', $patientAll, $mCivil)) { $dec['civil_status'] = ucfirst(strtolower($mCivil[1])); }
+            if (preg_match('/\b(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL)\b/i', $patientAll, $mCourse)) { $dec['strand_course'] = strtoupper($mCourse[1]); }
+            if (preg_match('/\b(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})\b/', $patientAll, $mDob)) {
+                try { $dec['date_of_birth'] = \Carbon\Carbon::parse($mDob[1])->toDateString(); } catch (\Throwable) {}
+            }
+            if (preg_match('/\b(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)\b/i', $patientAll, $mDay)) {
+                try { $dec['date'] = \Carbon\Carbon::parse('next ' . $mDay[1], 'Asia/Manila')->toDateString(); } catch (\Throwable) {}
+            }
+            if (preg_match('/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i', $patientAll, $mTime)) {
+                try { $dec['time'] = \Carbon\Carbon::parse($mTime[0])->format('H:i'); } catch (\Throwable) {}
+            }
+        }
     $smartData = null;
     if (is_array($dec)) {
         $sid = strtoupper(trim((string) ($dec['student_id'] ?? '')));
@@ -683,13 +728,13 @@ Which date and time suits you best? You can also click **Finish & Fill Form** be
             'middle_name' => $dec['middle_name'] ?: ($em?->middle_name ?: ($linked?->middle_name ?: $idRec?->middle_name)),
             'last_name' => $dec['last_name'] ?: ($em?->last_name ?: ($linked?->last_name ?: $idRec?->last_name)),
             'student_id' => $dec['student_id'] ?: ($em?->identity_number ?: ($idRec?->school_id ?: $linked?->patient_number)),
-            'date_of_birth' => ($em?->date_of_birth ?? $linked?->date_of_birth)?->toDateString(),
-            'gender' => $em?->gender ?: $linked?->gender,
+            'date_of_birth' => ($dec['date_of_birth'] ?? null) ?: (($em?->date_of_birth ?? $linked?->date_of_birth)?->toDateString()),
+            'gender' => ($dec['gender'] ?? null) ?: ($em?->gender ?: $linked?->gender),
             'civil_status' => $card['civil_status'] ?? null,
             'strand_course' => $card['strand_course'] ?? null,
-            'phone' => $em?->phone ?: $linked?->phone,
-            'address' => $em?->address ?: $linked?->address,
-            'email' => $em?->email ?: $linked?->email,
+            'phone' => ($dec['phone'] ?? null) ?: ($em?->phone ?: $linked?->phone),
+            'address' => ($dec['address'] ?? null) ?: ($em?->address ?: $linked?->address),
+            'email' => ($dec['email'] ?? null) ?: ($em?->email ?: $linked?->email),
             'emergency_contact_name' => $em?->emergency_contact_name ?: $linked?->emergency_contact_name,
             'emergency_contact_relationship' => $em?->emergency_contact_relationship ?: $linked?->emergency_contact_relationship,
             'emergency_contact_number' => $em?->emergency_contact_number ?: $linked?->emergency_contact_phone,
