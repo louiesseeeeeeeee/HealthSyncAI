@@ -31,17 +31,12 @@ class GeminiService
         }
 
         $isVertexExpress = str_starts_with($apiKey, 'AQ.');
-        $endpoints = $isVertexExpress
-            ? [
-                'https://aiplatform.' . 'https://googleapis.com' . urlencode($apiKey),
-                'https://aiplatform.' . 'https://googleapis.com' . urlencode($apiKey),
-            ]
-            : [
-                'https://generativelanguage.' . 'https://googleapis.com' . urlencode($apiKey),
-                'https://generativelanguage.' . 'https://googleapis.com' . urlencode($apiKey),
-            ];
+        $host = $isVertexExpress ? 'https://googleapis.com' : 'https://googleapis.com';
+        $prefix = $isVertexExpress ? '/v1/publishers/google/models' : '/v1beta/models';
+        $models = ['gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
-        foreach ($endpoints as $url) {
+        foreach ($models as $model) {
+            $url = "https://{$host}{$prefix}/{$model}:generateContent?key=" . urlencode($apiKey);
             try {
                 $response = Http::timeout(20)->post($url, $payload);
                 if ($response->successful()) {
