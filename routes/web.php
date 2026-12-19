@@ -403,12 +403,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         ]);
     }
 
-    $isCheckingAppt = str_contains($transcriptLower, 'appointment')
-        || str_contains($transcriptLower, 'my sched')
-        || str_contains($transcriptLower, 'check')
-        || str_contains($transcriptLower, 'resend')
-        || str_contains($transcriptLower, 'notif')
-        || str_contains($transcriptLower, 'email');
+    $isCheckingAppt = (bool) preg_match('/\b(check|verify|look\s*up|find|status|resend|notif|did\s+not\s+receive|my\s+appointment|existing\s+appointment)\b/i', $transcriptLower)
+        && ! preg_match('/\b(book|new\s+appointment|schedule\s+an\s+appointment|make\s+an\s+appointment)\b/i', $transcriptLower);
 
     if ($isCheckingAppt) {
         if ($hasValidWccId) {
@@ -1498,7 +1494,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
             $isSpecificPatNoSearch = (bool) preg_match('/\bpat[a-z]{0,4}-\d{6,8}-[a-z0-9]{4,8}\b/i', $prompt);
 
-            // Also check historical patient numbers if searching a specific patient number that didn't match current patient_number
+            // Also check historical patient numbers if searching a specific patient number that didn\\'t match current patient_number
             if ($isSpecificPatNoSearch && $foundPatients->isEmpty() && \Illuminate\Support\Facades\Schema::hasTable('patient_number_histories')) {
                 $histPatIds = \Illuminate\Support\Facades\DB::table('patient_number_histories')
                     ->whereRaw('LOWER(patient_number) LIKE ?', ['%' . mb_strtolower($searchPhrase) . '%'])
