@@ -594,7 +594,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $idPattern = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
         $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
         $validCode = $hasId ? strtoupper($idFound[0]) : '';
-        $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tooth[[:space:]]*ache|cavity|gum|ngipin|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|injury|wound|bp|med[[:space:]]*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
+        $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tootache|toothach|tooth[[:space:]]*ache|cavity|gum|ngipin|pasta|bunot|linis|braces?|fever|fver|headache|headach|migraine|cough|caugh|cold|ubo|sipon|lagnat|sakit|pain|ache|dizzy|hilo|nausea|rash|allergy|flu|sore|stomach|stomache|vomit|diarrhea|injury|wound|sprain|swelling|chills|bp|check-?up|consult(?:ation)?|med[[:space:]]*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
         $latestDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $latestRaw);
         $latestMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $latestRaw);
         $mentionsDental = $latestDental || (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
