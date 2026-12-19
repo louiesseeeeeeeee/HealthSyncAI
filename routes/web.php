@@ -489,36 +489,33 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
 
     $aiReply = $gemini->ask($transcript, $instruction);
         if ($aiReply === '') {
-            usleep(350000);
-            $aiReply = $gemini->ask($transcript, $instruction);
-        }
+        $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
+        $latestRaw = trim((string) (collect($data['messages'])->last()['text'] ?? ''));
+        $latestMsg = strtolower($latestRaw);
+        $isDental = str_contains($latestMsg, 'tooth') || str_contains($latestMsg, 'dentist') || str_contains($latestMsg, 'dental') || str_contains($latestMsg, 'ngipin') || str_contains($latestMsg, 'cavity');
+        $isMedical = str_contains($latestMsg, 'fever') || str_contains($latestMsg, 'headache') || str_contains($latestMsg, 'cough') || str_contains($latestMsg, 'doctor') || str_contains($latestMsg, 'physician') || str_contains($latestMsg, 'lagnat') || str_contains($latestMsg, 'sakit ng ulo') || str_contains($latestMsg, 'consult');
 
-        if ($aiReply === '') {
-            $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
-            $latestMsg = strtolower(trim((string) (collect($data['messages'])->last()['text'] ?? '')));
-            $allChatLower = strtolower($transcript);
-            $isDental = str_contains($allChatLower, 'tooth') || str_contains($allChatLower, 'dentist') || str_contains($allChatLower, 'dental') || str_contains($allChatLower, 'ngipin') || str_contains($allChatLower, 'cavity');
-            $isMedical = str_contains($allChatLower, 'fever') || str_contains($allChatLower, 'headache') || str_contains($allChatLower, 'cough') || str_contains($allChatLower, 'physician') || str_contains($allChatLower, 'doctor') || str_contains($allChatLower, 'lagnat') || str_contains($allChatLower, 'sakit ng ulo') || str_contains($allChatLower, 'consult');
-
-            if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
-                $aiReply = "For {$activeCampusName}, our official clinic hours are **{$activeHours}**. Would you like to book an appointment with a Physician or Dentist?";
-            } elseif ($isDental || $isMedical) {
-                $targetType = $isDental ? 'Dentist' : 'Physician';
-                $matchingLines = collect(explode("\n", $activeCampusContext))
-                    ->filter(fn ($line) => str_starts_with(trim($line), "• {$targetType}"))
-                    ->map(fn ($line) => preg_replace('/\s*\|\s*Slot counts.*$/', '', $line))
-                    ->implode("\n");
-                if ($matchingLines !== '') {
-                    $aiReply = "Here are this week's available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\nWhat date and time would you prefer? (Please also share your Full Name and Student ID if you haven't yet.)";
-                } else {
-                    $aiReply = "I have noted your concern for **{$activeCampusName}**. Currently there are no **{$targetType}** shifts posted for the rest of this week, or you may submit a walk-in/appointment request below. Please share your preferred date and time.";
-                }
-            } elseif (str_contains($latestMsg, 'book') || str_contains($latestMsg, 'appointment') || str_contains($latestMsg, 'sched')) {
-                $aiReply = "I can help you check this week's available schedules at **{$activeCampusName}**. Do you need a **Physician** (medical concern) or a **Dentist** (dental concern)?";
+        if (str_contains($latestMsg, 'hour') || str_contains($latestMsg, 'open') || str_contains($latestMsg, 'oras')) {
+            $aiReply = "For {$activeCampusName}, our official clinic hours are **{$activeHours}**. Would you like to book an appointment with a Physician or Dentist?";
+        } elseif ($isDental || $isMedical) {
+            $targetType = $isDental ? 'Dentist' : 'Physician';
+            $matchingLines = collect(explode("\n", $activeCampusContext))
+                ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
+                ->map(fn ($line) => preg_replace('/\s*\(\d+ slot counts.*$/', '', $line))
+                ->implode("\n");
+            if ($matchingLines !== '') {
+                $aiReply = "Here are the upcoming available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$matchingLines}\n\nWhat date and time works best for you?";
+            } else {
+                $aiReply = "Thanks for letting me know! Right now there are no remaining **{$targetType}** shifts open today at **{$activeCampusName}**, so let's get your details ready for the next available schedule. Could you share your Full Name first?";
             }
+        } elseif (str_contains($latestMsg, 'book') || str_contains($latestMsg, 'appointment') || str_contains($latestMsg, 'sched')) {
+            $aiReply = "I'd be happy to help you schedule a visit at **{$activeCampusName}**! Do you need a **Physician** (medical concern) or a **Dentist** (dental concern)?";
+        } else {
+            $aiReply = "Thank you for sharing that ({$latestRaw})! Could you share your WCC Student ID (e.g., 20-QC00000 or 20-AC00000) or what brings you in today next?";
         }
+    }
 
-        return response()->json([
+    return response()->json([
             'reply' => $aiReply,
             'qc_hours' => $qcHoursText,
             'antipolo_hours' => $antipoloHoursText,
