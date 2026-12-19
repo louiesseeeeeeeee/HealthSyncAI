@@ -391,6 +391,18 @@
                                     <?php if (filled($revFieldVal)): ?>
                                         <p><strong>{{ $label }}:</strong> {{ $revFieldVal }}</p>
                                     <?php endif; ?>
+                <?php $revMismatches = is_array($reviewData['mismatches'] ?? null) ? $reviewData['mismatches'] : []; ?>
+                <?php if (count($revMismatches) !== 0): ?>
+                    <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                        <div class="font-bold text-amber-900 mb-1.5">Record Verification Notice — Unmatched Information</div>
+                        <ul class="space-y-1">
+                            <?php foreach ($revMismatches as $mm): ?>
+                                <li><strong>{{ $mm['field'] }}:</strong> Submitted <span class="underline">{{ $mm['submitted'] }}</span> vs. Record on file <span class="font-semibold">{{ $mm['official'] }}</span></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endif; ?>
+
                                 <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
