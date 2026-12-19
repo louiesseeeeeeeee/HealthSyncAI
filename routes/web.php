@@ -502,10 +502,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $actualSymptomRegex = '/(?<![A-Za-z])(toothache|tooth\s*ache|cavity|gum|ngipin|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore\s*throat|stomach|vomit|diarrhea|injury|wound|bp|blood\s*pressure|certificate|med\s*cert|clearance|extraction|cleaning)(?![A-Za-z])/i';
         $hasActualSymptoms = (bool) preg_match($actualSymptomRegex, $allUserText);
 
-        $mentionsDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
-        $mentionsMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $allUserText);
-        $pickedOneSpecialist = ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
-        $targetType = $mentionsDental && ! $mentionsMedical ? 'Dentist' : 'Physician';
+        $latestDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $latestRaw);
+        $latestMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $latestRaw);
+        $mentionsDental = $latestDental || (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
+        $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $allUserText);
+        $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
+        $targetType = ($latestDental && ! $latestMedical) || ($mentionsDental && ! $mentionsMedical) ? 'Dentist' : 'Physician';
 
         $hasPickedDateOrTime = (bool) preg_match('/(?<![A-Za-z0-9])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))(?![A-Za-z0-9])/i', $allUserText);
 
