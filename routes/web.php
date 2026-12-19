@@ -521,7 +521,36 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $latestDayInvalid = true;
             }
         }
-        $hasPickedDateOrTime = ! $latestDayInvalid && count($mentionedDays) > 0 && $hasTimePicked;
+        $latestTimeInvalidMsg = '';
+        $timeToCheck = '';
+        if (preg_match('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
+        elseif (preg_match_all('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
+        if ($timeToCheck !== '') {
+            try {
+                $pc = \Carbon\Carbon::parse($timeToCheck);
+                $pm = ((int) $pc->format('H')) * 60 + ((int) $pc->format('i'));
+                if ($pm >= 720 && $pm < 780) {
+                    $latestTimeInvalidMsg = "Our clinic at **{$activeCampusName}** is on **lunch break from 12:00 PM to 1:00 PM** (clinic hours: **{$activeHours}**), {$firstName}. Please choose a time outside 12:00 PM – 1:00 PM during the active **{$targetType}** shift!";
+                } elseif ($pm < 480 || $pm >= 1020) {
+                    $latestTimeInvalidMsg = "That time is outside our **{$activeCampusName}** clinic hours (**{$activeHours}**), {$firstName}. Could you pick a time within clinic hours and the **{$targetType}** schedule?";
+                } elseif ($cleanSchedules !== '' && count($mentionedDays) > 0) {
+                    $adw = end($mentionedDays);
+                    $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l')) : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
+                    foreach (explode("\n", $cleanSchedules) as $sl) {
+                        if (str_contains(strtolower($sl), $rday) && preg_match('/\(Duty:\s*([0-9:]+\s*[AP]M)\s*-\s*([0-9:]+\s*[AP]M)\)/i', $sl, $dm)) {
+                            $sc = \Carbon\Carbon::parse($dm[1]); $ec = \Carbon\Carbon::parse($dm[2]);
+                            $sm = ((int) $sc->format('H')) * 60 + ((int) $sc->format('i'));
+                            $em = ((int) $ec->format('H')) * 60 + ((int) $ec->format('i'));
+                            if ($pm < $sm || $pm >= $em) {
+                                $latestTimeInvalidMsg = "That time is outside our **{$targetType}** duty schedule on that day (**{$dm[1]} – {$dm[2]}**; clinic hours: **{$activeHours}**), {$firstName}. Which time within **{$dm[1]} – {$dm[2]}** works best for you?";
+                            }
+                            break;
+                        }
+                    }
+                }
+            } catch (\Throwable) {}
+        }
+        $hasPickedDateOrTime = ! $latestDayInvalid && $latestTimeInvalidMsg === '' && count($mentionedDays) > 0 && $hasTimePicked;
         $detectedName = '';
         foreach ($userMsgs as $um) {
             $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
@@ -559,7 +588,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         } elseif (! $hasActualSymptoms) {
             $aiReply = $pickUnique(["Got it, {$firstName}—we'll set this up for a **{$targetType}**. What specific symptoms or reason for visit should I note?", "Understood, {$firstName} (**{$targetType}**). Could you briefly describe what symptoms or concern brings you in?"]);
         } elseif (! $hasPickedDateOrTime) {
-            if ($latestDayInvalid) {
+            if ($latestTimeInvalidMsg !== '') {
+                $aiReply = $latestTimeInvalidMsg;
+            } elseif ($latestDayInvalid) {
                 $aiReply = $cleanSchedules !== ''
                     ? "We don't have a **{$targetType}** on duty on that day, {$firstName}. Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich of those **dates and times** works best for you?"
                     : "There are no **{$targetType}** shifts scheduled on that day at **{$activeCampusName}**. Could you pick another **date and time**?";
