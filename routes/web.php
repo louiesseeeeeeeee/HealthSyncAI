@@ -503,7 +503,21 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med\s*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
         $targetType = ($latestDental && ! $latestMedical) || ($mentionsDental && ! $mentionsMedical) ? 'Dentist' : 'Physician';
-        $hasPickedDateOrTime = (bool) preg_match('/(?<![A-Za-z0-9])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))(?![A-Za-z0-9])/i', $allUserText);
+        $hasTimePicked = (bool) preg_match('/(?<![0-9])(\d{1,2}:\d{2}|\d{1,2}\s*(am|pm))(?![A-Za-z])/i', $allUserText);
+        $mentionedDays = [];
+        if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
+            $mentionedDays = array_map('strtolower', $dayMatches[1]);
+        }
+        $latestDayInvalid = false;
+        if (preg_match('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $latestRaw, $latDayM)) {
+            $latDayWord = strtolower($latDayM[1]);
+            $resolvedDayName = $latDayWord === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l'))
+                : ($latDayWord === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $latDayWord);
+            if ($cleanSchedules !== '' && ! str_contains(strtolower($cleanSchedules), $resolvedDayName)) {
+                $latestDayInvalid = true;
+            }
+        }
+        $hasPickedDateOrTime = ! $latestDayInvalid && count($mentionedDays) > 0 && $hasTimePicked;
         $detectedName = '';
         foreach ($userMsgs as $um) {
             $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
@@ -545,12 +559,20 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         } elseif (! $hasActualSymptoms) {
             $aiReply = $pickUnique(["Got it, {$firstName}—we'll set this up for a **{$targetType}**. What specific symptoms or reason for visit should I note?", "Understood, {$firstName} (**{$targetType}**). Could you briefly describe what symptoms or concern brings you in?"]);
         } elseif (! $hasPickedDateOrTime) {
+            if ($latestDayInvalid) {
+                $aiReply = $cleanSchedules !== ''
+                    ? "We don't have a **{$targetType}** on duty on that day, {$firstName}. Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich of those **dates and times** works best for you?"
+                    : "There are no **{$targetType}** shifts scheduled on that day at **{$activeCampusName}**. Could you pick another **date and time**?";
+            } elseif (count($mentionedDays) > 0 && ! $hasTimePicked) {
+                $aiReply = "Got that day, {$firstName}! What **time** during the shift works best for you (for example, `1:00 PM` or `10:00 AM`)?";
+            } else {
             $priorMed = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $allUserText) && ! $latestMedical;
             $priorDent = (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $allUserText) && ! $latestDental;
             $spiel = "Thanks for sharing that, {$firstName}! ";
             if ($targetType === 'Dentist' && $priorMed) $spiel = "Since your concern is dental-related, a **Dentist** is the right specialist to treat that rather than a Physician—so I've switched your booking to our Dental clinic, {$firstName}! ";
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
             $aiReply = $cleanSchedules !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich **date and time** works best for you?" : "{$spiel}There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer?";
+            }
         } elseif (! preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $allUserText) || ! preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText) || ! preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText)) {
             $aiReply = $pickUnique(["Noted on your schedule, {$firstName}! Next, could you share your **Date of Birth**, **Gender** (Male/Female), and **Civil Status** (Single/Married)?", "Got your preferred date and time, {$firstName}! What is your **Birthdate**, **Gender**, and **Civil Status**?"]);
         } elseif (! preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $allUserText)) {
