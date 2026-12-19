@@ -383,17 +383,17 @@
                             <p class="mt-2 text-sm text-slate-800 whitespace-pre-line">{{ $revTypedReason }}</p>
                         @endif
 
-                        @if ($hasRevConcern)
+                        <?php if ($hasRevConcern): ?>
                             <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs leading-relaxed text-slate-700">
                                 <span class="block font-bold text-slate-900 mb-1">Patient-reported concern</span>
-                                @foreach ($revConcernFields as $label => $field)
-                                    @php $revFieldVal = data_get($revConcern, $field); @endphp
-                                    @if (filled($revFieldVal))
+                                <?php foreach ($revConcernFields as $label => $field): ?>
+                                    <?php $revFieldVal = data_get($revConcern, $field); ?>
+                                    <?php if (filled($revFieldVal)): ?>
                                         <p><strong>{{ $label }}:</strong> {{ $revFieldVal }}</p>
-                                    @endif
-                                @endforeach
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
                             </div>
-                        @endif
+                        <?php endif; ?>
                     </div>
 </div>
 <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
@@ -403,6 +403,7 @@
 </div>
 </div>
 </div>
+@endif
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
