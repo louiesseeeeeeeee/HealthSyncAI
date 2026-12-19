@@ -523,8 +523,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
         $latestTimeInvalidMsg = '';
         $timeToCheck = '';
-        if (preg_match('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
-        elseif (preg_match_all('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
+        if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $latestRaw, $ltm)) { $timeToCheck = $ltm[0]; }
+        elseif (preg_match_all('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $allUserText, $atm)) { $timeToCheck = end($atm[0]); }
         if ($timeToCheck !== '') {
             try {
                 $normTime = preg_replace('/^([0-9]{1,2})\s*(am|pm)$/i', '$1:00 $2', trim($timeToCheck));
@@ -704,7 +704,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             if (preg_match('/(?<![A-Za-z])(BS[A-Z]{1,8}|STEM|ABM|HUMSS|GAS|TVL|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $pAll, $mCr)) $dec['strand_course'] = strtoupper($mCr[1]);
             if (preg_match('/(?<![0-9])(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})(?![0-9])|((?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4})/i', $pAll, $mDob)) { try { $dec['date_of_birth'] = \Carbon\Carbon::parse($mDob[0])->toDateString(); } catch (\Throwable) {} }
             if (preg_match('/(?<![A-Za-z])(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)(?![A-Za-z])/i', $pAll, $mDay)) { try { $dec['date'] = \Carbon\Carbon::parse('next ' . $mDay[1], 'Asia/Manila')->toDateString(); } catch (\Throwable) {} }
-            if (preg_match('/(?<![0-9])(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?![A-Za-z])/i', $pAll, $mTm)) { try { $dec['time'] = \Carbon\Carbon::parse($mTm[0])->format('H:i'); } catch (\Throwable) {} }
+            if (preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $pAll, $mTm)) { try { $dec['time'] = \Carbon\Carbon::parse($mTm[0])->format('H:i'); } catch (\Throwable) {} }
             if (preg_match('/(?<![A-Za-z])(mother|father|guardian|sister|brother|spouse|aunt|uncle)(?![A-Za-z])/i', $pAll, $mRel)) $dec['emergency_contact_relationship'] = ucfirst(strtolower($mRel[1]));
             foreach ($pLines as $pl) {
                 if (preg_match('/(?<![A-Za-z])(street|st\.|brgy|barangay|city|quezon|antipolo|manila|pasig|marikina|cainta|taytay|subd|village|ave|road)(?![A-Za-z])/i', $pl)) $dec['address'] = $pl;
@@ -759,7 +759,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             if (preg_match('/\b(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday)\b/i', $patientAll, $mDay)) {
                 try { $dec['date'] = \Carbon\Carbon::parse('next ' . $mDay[1], 'Asia/Manila')->toDateString(); } catch (\Throwable) {}
             }
-            if (preg_match('/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i', $patientAll, $mTime)) {
+            if (preg_match('/\b([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)\b/i', $patientAll, $mTime)) {
                 try { $dec['time'] = \Carbon\Carbon::parse($mTime[0])->format('H:i'); } catch (\Throwable) {}
             }
         }
