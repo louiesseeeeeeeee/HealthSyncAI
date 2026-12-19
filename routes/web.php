@@ -394,7 +394,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
 
         $transcriptLower = strtolower($transcript);
     $hasValidWccId = preg_match_all('/\b(\d{2}-(QC|AC)\d{5})\b/i', $transcript, $validIdMatches);
-    $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{6,12})\b/', $transcript, $rawIdMatches);
+    $hasAnyNumberLikeId = preg_match_all('/\b(\d{2,4}-[A-Za-z0-9]{2,12}|\d{5,12})\b/', $transcript, $rawIdMatches);
 
     if (! $hasValidWccId && $hasAnyNumberLikeId) {
         $latestRawId = end($rawIdMatches[1]);

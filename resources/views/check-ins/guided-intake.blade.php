@@ -113,7 +113,7 @@ function healthSyncGuidedIntake() {
                 const data = await res.json();
                 if (data.qc_hours) this.campusHours.qc = data.qc_hours;
                 if (data.antipolo_hours) this.campusHours.antipolo = data.antipolo_hours;
-                let replyText = data.reply || 'Could you tell me your full name, Student ID, and when this started or what date you prefer?';
+                let replyText = data.reply || 'Thanks for sharing that! Could you share your valid WCC Student ID (e.g., 20-QC00000 or 20-AC00000) or let me know what brings you in today?';
 
                 if (this.campusMismatch && this.campusMismatch.immediate) {
                     const lowerResp = response.toLowerCase();
