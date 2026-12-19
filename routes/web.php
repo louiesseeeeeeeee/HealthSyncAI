@@ -557,7 +557,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $matchingLines = collect(explode("
 ", $activeCampusContext))
                     ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-                    ->map(fn ($line) => preg_replace('/\s*\(\d+ slot counts.*$/', '', $line))
+                    ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
                     ->implode("
 ");
                 if ($matchingLines !== '') {
@@ -575,12 +575,17 @@ Which date and time suits you best? You can also click **Finish & Fill Form** be
                 "Nice to meet you, {$firstName}! Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`) next?",
                 "Pleasure assisting you, {$firstName}. What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?",
             ]);
+        } elseif ($isDental && $isMedical && ! $detectedName) {
+            $aiReply = $pickUnique([
+                "I'd be happy to help you schedule a visit at **{$activeCampusName}**! Would you like to see a **Physician** or a **Dentist**, and what is your **Full Name**?",
+                "Sure thing! Are you booking with a **Physician** or a **Dentist** at **{$activeCampusName}**, and may I have your **Full Name** first?",
+            ]);
         } elseif ($latestHasSymptoms && ($isDental || $isMedical)) {
             $targetType = $isDental ? 'Dentist' : 'Physician';
             $matchingLines = collect(explode("
 ", $activeCampusContext))
                 ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
-                ->map(fn ($line) => preg_replace('/\s*\(\d+ slot counts.*$/', '', $line))
+                ->map(fn ($line) => trim((string) preg_replace('/\s*\|\s*(Open times|Slot counts).*$/i', '', $line)))
                 ->implode("
 ");
             $nextAsk = $detectedName === ''
