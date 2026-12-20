@@ -307,11 +307,9 @@ function healthSyncGuidedIntake() {
                 const fillInput = (selector, val) => {
                     if (!val) return;
                     document.querySelectorAll(selector).forEach(el => {
-                        if (!el.value) {
-                            el.value = val;
-                            el.dispatchEvent(new Event('input', { bubbles: true }));
-                            el.dispatchEvent(new Event('change', { bubbles: true }));
-                        }
+                        el.value = String(val).trim();
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
                     });
                 };
                 fillInput('input[name="identity_number"]', sa.student_id);

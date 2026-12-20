@@ -863,6 +863,52 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         if (! is_array($dec)) {
             $dec = [];
         }
+        // Strictly prioritize exact values stated by the user in the conversation over any DB defaults
+        $convMsgs = collect($data['messages'] ?? [])
+            ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
+            ->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))
+            ->filter()
+            ->values();
+        $convAll = $convMsgs->implode("\n");
+
+        // Parse "Last, First Middle" (e.g., "Aguilar, Andrea Angela") or "First Last"
+        foreach ($convMsgs as $cm) {
+            if (preg_match('/^([A-Za-z][A-Za-z\s\'-]+),\s*([A-Za-z][A-Za-z\s\'-]+)$/', $cm, $commaName)
+                && ! preg_match('/(?<![A-Za-z])(january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|quezon|antipolo|street|brgy|barangay|city|mother|father|guardian)(?![A-Za-z])/i', $cm)) {
+                $dec['last_name'] = trim($commaName[1]);
+                $firstParts = preg_split('/\s+/', trim($commaName[2]));
+                $dec['first_name'] = $firstParts[0] ?? trim($commaName[2]);
+                if (count($firstParts) > 1) {
+                    $dec['middle_name'] = implode(' ', array_slice($firstParts, 1));
+                }
+                break;
+            }
+        }
+        if (preg_match('/\b(2\d-[A-Za-z]{2}\d{4,6})\b/i', $convAll, $cId)) {
+            $dec['student_id'] = strtoupper($cId[1]);
+        }
+        if (preg_match('/(09\d{9}|\+639\d{9})/', $convAll, $cMob)) {
+            $dec['phone'] = $cMob[1];
+        }
+        if (preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $convAll, $cEm)) {
+            $dec['email'] = $cEm[0];
+        }
+        if (preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $convAll, $cGen)) {
+            $dec['gender'] = ucfirst(strtolower($cGen[1]));
+        }
+        if (preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $convAll, $cCiv)) {
+            $dec['civil_status'] = ucfirst(strtolower($cCiv[1]));
+        }
+        if (preg_match('/(?<![A-Za-z])(BS[A-Z]{1,6}|AB[A-Z]{1,5}|BSED|BEED|STEM|ABM|HUMSS|GAS|TVL|ICT)(?![A-Za-z])/i', $convAll, $cCr)) {
+            $dec['strand_course'] = strtoupper($cCr[1]);
+        }
+        if (preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $convAll, $cDob)) {
+            try {
+                $dobC = \Carbon\Carbon::parse($cDob[0]);
+                $dec['date_of_birth'] = $dobC->toDateString();
+                $dec['age'] = (string) $dobC->age;
+            } catch (\Throwable) {}
+        }
         if (true) {
             $pLines = collect($data['messages'])->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
             $pAll = $pLines->implode("\n");
