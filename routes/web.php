@@ -637,7 +637,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $mentionedDays = array_map('strtolower', $dayMatches[1]);
         }
         $cleanSchedules = collect(explode("\n", $activeCampusContext))
-            ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $targetType) && ! str_contains($line, 'Shift ended'))
+            ->filter(fn ($line) => str_starts_with(strtolower(trim($line)), '• ' . strtolower($targetType)) && ! str_contains($line, 'Shift ended'))
             ->map(fn ($line) => trim((string) preg_replace('/[[:space:]]*\|[[:space:]]*(Open times|Slot counts).*$/i', '', $line)))
             ->implode("\n");
         $latestDayInvalid = false;
