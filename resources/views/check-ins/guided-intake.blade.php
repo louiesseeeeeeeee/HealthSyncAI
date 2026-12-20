@@ -305,13 +305,13 @@ function healthSyncGuidedIntake() {
                     this.addMessage('assistant', 'Your required details have been pre-filled in the form below. Please complete the remaining optional sections (such as Middle Name, Medical History, or Allergies/Medications) and click Submit to notify Clinic Staff.');
                 }
                 const fillInput = (selector, val) => {
-                    if (!val) return;
-                    document.querySelectorAll(selector).forEach(el => {
-                        el.value = String(val).trim();
+                if (val === undefined || val === null || String(val).trim() === '') return;
+                document.querySelectorAll(selector).forEach(el => {
+                    el.value = String(val).trim();
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                     el.dispatchEvent(new Event('change', { bubbles: true }));
-                    });
-                };
+                });
+            };
                 fillInput('input[name="identity_number"]', sa.student_id);
                 fillInput('input[name="first_name"]', sa.first_name);
                 fillInput('input[name="middle_name"]', sa.middle_name);
