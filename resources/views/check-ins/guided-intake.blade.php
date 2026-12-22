@@ -8,6 +8,7 @@ function healthSyncGuidedIntake() {
         answerError: '',
         summary: '',
         messages: [],
+            showFieldPicker: false,
         campusMismatch: null,
         pendingSummaryData: null,
         pendingTransferCampus: null,
@@ -80,6 +81,7 @@ function healthSyncGuidedIntake() {
         },
         addMessage(speaker, text) {
             this.messages.push({ speaker, text });
+                if (speaker === 'assistant') { this.showFieldPicker = text.includes('Are all of these details correct') || text.includes('Please share the corrected detail'); }
         },
         start() {
             this.started = true;
