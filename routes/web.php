@@ -1891,6 +1891,21 @@ Route::get('/medical-records', MedicalRecords::class)
             $regRoute('Student Identities', 'patient-identities', 'Student school IDs and rosters');
             $regRoute('Medical Supplies', 'medical-supplies', 'Supply stock levels and reorder alerts');
         }
+        if (preg_match('/\\b(how\\s+(do\\s+i|to|can\\s+i|should\\s+i)|steps\\s+to|guide\\s+(for|to))\\b/i', $prompt) && ! $hasStudentIdDigits) {
+            if (preg_match('/\\b(student\\s*identit|roster|csv|upload\\s*student|search\\s*student)\\b/i', $prompt) && ($isAdmin || $isClinicStaff)) {
+                $rUrl = \Illuminate\Support\Facades\Route::has('patient-identities') ? route('patient-identities') . '?ai_focus=main-section' : url('/patient-identities');
+                return response()->json([
+                    'reply' => "To search or manage **Student Identities** on **{$campusLabel}**:\n\n1. Open **Student Identities & Roster** using the button below.\n2. Type the student's **WCC Student ID** (e.g., `24-QC00000`) or **Full Name** in the search bar at the top of the roster.\n3. You can also import updated student lists via CSV or edit individual student records directly on that page.",
+                    'patient_links' => [['id' => 'dir-roster', 'name' => 'Open Student Identities & Roster', 'url' => $rUrl]],
+                ]);
+            }
+            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+            $dirLinks = collect($allowedRoutes)->map(fn ($r, $idx) => ['id' => 'dir-' . $idx, 'name' => 'Open ' . $r['label'], 'url' => $r['url']])->values()->all();
+            return response()->json([
+                'reply' => $dirLines !== '' ? "Here are the modules available for your **{$roleLabel}** role on **{$campusLabel}** where you can perform that task:\n\n{$dirLines}" : "Please use your workspace sidebar to navigate your permitted modules.",
+                'patient_links' => $dirLinks,
+            ]);
+        }
         if ($isSuperAdmin && ($isSummaryOrLookup || $hasStudentIdDigits)) {
             return response()->json([
                 'reply' => 'As **Super Admin**, your workspace scope is restricted to account approvals, staff/provider profiles, security logs, and system monitoring. Student and patient medical summaries are restricted to authorized **Clinic Admin**, **Clinic Staff**, and assigned **Physicians / Dentists**.',
