@@ -330,6 +330,26 @@ function healthSyncGuidedIntake() {
                 fillInput('input[name="emergency_contact_name"]', sa.emergency_contact_name);
                 fillInput('input[name="emergency_contact_relationship"]', sa.emergency_contact_relationship);
                 fillInput('input[name="emergency_contact_number"]', sa.emergency_contact_number);
+
+                const applyAllFields = () => {
+                    fillInput('input[name="identity_number"]', sa.student_id);
+                    fillInput('input[name="first_name"]', sa.first_name);
+                    fillInput('input[name="middle_name"]', sa.middle_name);
+                    fillInput('input[name="last_name"]', sa.last_name);
+                    fillInput('input[name="date_of_birth"]', sa.date_of_birth);
+                    fillInput('input[name="age"]', sa.age);
+                    fillInput('select[name="gender"]', sa.gender);
+                    fillInput('input[name="phone"]', sa.phone);
+                    fillInput('input[name="address"]', sa.address);
+                    fillInput('input[name="email"]', sa.email);
+                    fillInput('select[name="civil_status"]', sa.civil_status);
+                    fillInput('input[name="strand_course"]', sa.strand_course);
+                    fillInput('input[name="emergency_contact_name"]', sa.emergency_contact_name);
+                    fillInput('input[name="emergency_contact_relationship"]', sa.emergency_contact_relationship);
+                    fillInput('input[name="emergency_contact_number"]', sa.emergency_contact_number);
+                };
+                setTimeout(applyAllFields, 300);
+                setTimeout(applyAllFields, 750);
             }
 
             setTimeout(() => {

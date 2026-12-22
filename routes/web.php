@@ -872,7 +872,8 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
     try {
             $summary = $gemini->ask($transcript, $summaryInstruction);
         } catch (\Throwable) {
-            $summary = "• Main Concern & Symptoms: Visitor symptom intake recorded.\n• Clinic Visit Recommendation: Recommended to visit the clinic for evaluation.\n• Suggested Provider: Physician or Dentist.\n• Clinic Safety Reminder: Please wear a face mask whenever entering the clinic or attending your clinic appointment.";
+            $patientLines = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->implode(" | ");
+            $summary = "• Main Concern & Intake Details: " . ($patientLines !== "" ? $patientLines : "Visitor symptom intake recorded.") . "\n• Main Concern & Symptoms: Visitor symptom intake recorded.\n• Clinic Visit Recommendation: Recommended to visit the clinic for evaluation.\n• Suggested Provider: Physician or Dentist.\n• Clinic Safety Reminder: Please wear a face mask whenever entering the clinic or attending your clinic appointment.";
         }
     $todayIso = \App\Support\ClinicTime::today()->toDateString();
     $todayDayName = \App\Support\ClinicTime::today()->format('l');
