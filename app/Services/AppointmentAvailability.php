@@ -64,12 +64,8 @@ class AppointmentAvailability
     {
         $now = ClinicTime::now();
         if ($slotStart->toDateString() <= $now->toDateString()) return false;
-        $openStr = $slotStart->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
         if ((int) $slotStart->format('G') !== (int) explode(':', $openStr)[0]) return false;
-        $todayOpen = ! $now->isSunday() && ($now->isSaturday() ? (bool) ($hours?->saturday_open ?? false) : (bool) ($hours?->weekday_open ?? true));
         if (! $todayOpen) return true;
-        $tStart = $now->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
-        $tEnd = $now->isSaturday() ? ($hours?->saturday_end ?? '12:00') : ($hours?->weekday_end ?? '17:00');
         $openAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tStart);
         $closeAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tEnd);
         return $now->lt($openAt) || $now->gte($closeAt->copy()->subHour());
@@ -108,7 +104,6 @@ class AppointmentAvailability
             : null;
 
         if ($hours !== null) {
-            if ($day->isSaturday() && ! $hours->saturday_open) {
                 return [];
             }
             if (! $day->isSaturday() && ! $hours->weekday_open) {
@@ -353,7 +348,6 @@ class AppointmentAvailability
             $hours = ClinicHoursSetting::forCampus($resolvedCampus);
 
             if ($scheduledAt->isSaturday()) {
-                return $hours->saturday_open;
             }
 
             return $hours->weekday_open;

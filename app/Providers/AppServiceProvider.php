@@ -107,23 +107,14 @@ class AppServiceProvider extends ServiceProvider
                         $table->boolean('weekday_open')->default(true);
                         $table->string('weekday_start', 5)->default('08:00');
                         $table->string('weekday_end', 5)->default('17:00');
-                        $table->boolean('saturday_open')->default(true);
-                        $table->string('saturday_start', 5)->default('08:00');
-                        $table->string('saturday_end', 5)->default('12:00');
                         $table->string('lunch_start', 5)->nullable()->default('12:00');
                         $table->string('lunch_end', 5)->nullable()->default('13:00');
                         $table->timestamps();
                     });
                 } else {
                     Schema::table('clinic_hours_settings', function (Blueprint $table) {
-                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_open')) {
-                            $table->boolean('saturday_open')->default(true);
                         }
-                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_start')) {
-                            $table->string('saturday_start', 5)->default('08:00');
                         }
-                        if (! Schema::hasColumn('clinic_hours_settings', 'saturday_end')) {
-                            $table->string('saturday_end', 5)->default('12:00');
                         }
                     });
                 }

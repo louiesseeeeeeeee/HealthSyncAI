@@ -18,8 +18,6 @@ Artisan::command('inspire', function () {
         if ($now->isSunday()) {
             continue;
         }
-        $isOpen = $isSat ? $hours->saturday_open : $hours->weekday_open;
-        $endStr = $isSat ? $hours->saturday_end : $hours->weekday_end;
         if (! $isOpen || ! $endStr) {
             continue;
         }

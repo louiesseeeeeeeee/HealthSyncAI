@@ -69,7 +69,6 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     $fmtHours = function (string $cKey): string {
         $h = \App\Models\ClinicHoursSetting::forCampus($cKey);
         $wd = $h->weekday_open ? date('g:i A', strtotime($h->weekday_start)) . ' - ' . date('g:i A', strtotime($h->weekday_end)) : 'Closed';
-        $sat = $h->saturday_open ? date('g:i A', strtotime($h->saturday_start)) . ' - ' . date('g:i A', strtotime($h->saturday_end)) : 'Closed';
         $ln = date('g:i A', strtotime($h->lunch_start)) . ' - ' . date('g:i A', strtotime($h->lunch_end));
         return 'Mon-Fri ' . $wd . ', Sat ' . $sat . ' (Lunch break: ' . $ln . '; Sunday: Closed)';
     };
@@ -155,8 +154,6 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
                 $clinicHrs = \App\Models\ClinicHoursSetting::forCampus($cKey);
                 $isSat = \Carbon\Carbon::parse($date)->isSaturday();
-                $cStart = substr((string) ($isSat ? ($clinicHrs->saturday_start ?: '08:00') : ($clinicHrs->weekday_start ?: '08:00')), 0, 5);
-                $cEnd = substr((string) ($isSat ? ($clinicHrs->saturday_end ?: '17:00') : ($clinicHrs->weekday_end ?: '17:00')), 0, 5);
                     $provMinStart = $provDaySchedules->map(fn ($ps) => substr((string) $ps->start_time, 0, 5))->min();
                     $provMaxEnd = $provDaySchedules->map(fn ($ps) => substr((string) $ps->end_time, 0, 5))->max();
                     if ($provMinStart && $provMinStart < $cStart) { $cStart = $provMinStart; }
@@ -540,8 +537,6 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 return \Carbon\Carbon::parse($fallback);
             };
 
-            $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), '08:00');
-            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), '17:00');
             $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
             $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 
@@ -681,8 +676,6 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     return \Carbon\Carbon::parse($fallback);
                 };
 
-                $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), '08:00');
-                $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), '17:00');
                 $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
                 $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 

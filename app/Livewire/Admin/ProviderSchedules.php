@@ -20,9 +20,6 @@ class ProviderSchedules extends Component
     public bool $weekday_open = true;
     public string $weekday_start = '08:00';
     public string $weekday_end = '17:00';
-    public bool $saturday_open = true;
-    public string $saturday_start = '08:00';
-    public string $saturday_end = '12:00';
     public string $lunch_start = '12:00';
     public string $lunch_end = '13:00';
 
@@ -76,9 +73,6 @@ class ProviderSchedules extends Component
         $this->weekday_open = $hours->weekday_open;
         $this->weekday_start = $hours->weekday_start;
         $this->weekday_end = $hours->weekday_end;
-        $this->saturday_open = $hours->saturday_open;
-        $this->saturday_start = $hours->saturday_start;
-        $this->saturday_end = $hours->saturday_end;
         $this->lunch_start = $hours->lunch_start ?? '12:00';
         $this->lunch_end = $hours->lunch_end ?? '13:00';
 
@@ -96,9 +90,6 @@ class ProviderSchedules extends Component
             'weekday_open' => ['boolean'],
             'weekday_start' => ['required', 'date_format:H:i'],
             'weekday_end' => ['required', 'date_format:H:i', 'after:weekday_start'],
-            'saturday_open' => ['boolean'],
-            'saturday_start' => ['required', 'date_format:H:i'],
-            'saturday_end' => ['required', 'date_format:H:i', 'after:saturday_start'],
             'lunch_start' => ['nullable', 'date_format:H:i'],
             'lunch_end' => ['nullable', 'date_format:H:i'],
         ]);
@@ -109,9 +100,6 @@ class ProviderSchedules extends Component
         $isUnchanged = (bool) $existing->weekday_open === (bool) $validated['weekday_open']
             && substr((string) $existing->weekday_start, 0, 5) === $validated['weekday_start']
             && substr((string) $existing->weekday_end, 0, 5) === $validated['weekday_end']
-            && (bool) $existing->saturday_open === (bool) $validated['saturday_open']
-            && substr((string) $existing->saturday_start, 0, 5) === $validated['saturday_start']
-            && substr((string) $existing->saturday_end, 0, 5) === $validated['saturday_end']
             && (($existing->lunch_start ? substr((string) $existing->lunch_start, 0, 5) : null) === ($validated['lunch_start'] ?: null))
             && (($existing->lunch_end ? substr((string) $existing->lunch_end, 0, 5) : null) === ($validated['lunch_end'] ?: null));
 
