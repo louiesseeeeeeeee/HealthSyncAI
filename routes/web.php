@@ -622,7 +622,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsDental = $latestDental || (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
-        $targetType = ($latestDental && ! $latestMedical) || (function () use ($userMsgs) {
+        $targetType = (function () use ($userMsgs) {
                 foreach ($userMsgs->reverse() as $um) {
                     $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
                     $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
