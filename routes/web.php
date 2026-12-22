@@ -60,7 +60,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
     $transcript = collect($data['messages'])
         ->map(fn (array $m): string => ($m['speaker'] === 'patient' ? 'Visitor: ' : 'Assistant: ') . $m['text'])
-        ->implode("\n");
+        ->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
     $rawCampus = strtolower(trim((string) ($data['campus'] ?? 'qc')));
     $activeCampusKey = str_contains($rawCampus, 'anti') ? 'antipolo' : 'qc';
@@ -114,7 +114,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
                     return "- {$u->name} ({$roleLabel}): " . ($inClinic ? 'IN CLINIC (ON DUTY NOW)' : 'NOT SCHEDULED TODAY');
                 })
-                ->implode("\n");
+                ->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
         if ($presence === '') {
             $presence = "- No physicians or dentists currently marked In Clinic.";
         }
@@ -207,7 +207,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
         $schedText = $scheduleLines->isEmpty()
             ? "No physician or dentist schedules are currently posted for this week."
-            : $scheduleLines->implode("\n");
+            : $scheduleLines->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
         return "Live Provider On-Duty Status:\n{$presence}\n\nTHIS WEEK'S Schedules & Available Hours (Current Week Only):\n{$schedText}";
     };
@@ -335,12 +335,12 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 $sid = $p->identity?->school_id ?: 'N/A';
                 $camp = strtoupper((string) ($p->campus ?? 'QC'));
                 return "- {$p->full_name} (Student ID: {$sid}, Patient #: {$p->patient_number}, Campus: {$camp})";
-            })->implode("\n");
+            })->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $dbRecordContext = "";
         } elseif ($matchedIdentities->isNotEmpty()) {
             $lines = $matchedIdentities->map(function ($si) {
                 return "- {$si->first_name} {$si->last_name} (Student ID: {$si->school_id}, Program: " . ($si->strand_or_course ?: 'N/A') . ")";
-            })->implode("\n");
+            })->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $dbRecordContext = "";
         } else {
             $dbRecordContext = "";
@@ -505,7 +505,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     $preAllMsgs = collect($data['messages'] ?? []);
     $preUserMsgs = $preAllMsgs->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
     $preLatestRaw = (string) ($preUserMsgs->last() ?? '');
-    $preAllText = $preUserMsgs->implode("\n");
+    $preAllText = $preUserMsgs->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
     if ($preLatestRaw !== '' && preg_match('/(?<![0-9])([0-9]{1,2})(?::([0-9]{2}))?[[:space:]]*(am|pm)(?![A-Za-z])/i', $preLatestRaw, $preTimeM)) {
         try {
             $normT = preg_replace('/^([0-9]{1,2})[[:space:]]*(am|pm)$/i', '$1:00 $2', trim($preTimeM[0]));
@@ -612,7 +612,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $turnIdx = $userMsgs->count();
         $latestRaw = (string) ($userMsgs->last() ?? '');
         $latestMsg = strtolower($latestRaw);
-        $allUserText = $userMsgs->implode("\n");
+        $allUserText = $userMsgs->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
         $idPattern = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
         $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
         $validCode = $hasId ? strtoupper($idFound[0]) : '';
@@ -640,7 +640,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             ->map(fn ($line) => trim($line))
             ->filter(fn ($line) => str_starts_with(strtolower($line), '• ' . strtolower($targetType)) && ! str_contains(strtolower($line), 'shift ended'))
             ->values()
-            ->implode("\n");
+            ->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
         $latestDayInvalid = false;
         if (preg_match('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $latestRaw, $latDayM)) {
             $latDayWord = strtolower($latDayM[1]);
@@ -770,7 +770,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     ? "Got that time, {$firstName}! Which of these available **days** works best for you?\n\n{$cleanSchedules}"
                     : "Got that time, {$firstName}! Which **date** would you prefer for your visit?";
             } else {
-            $priorMsgsText = $userMsgs->slice(0, -1)->implode("\n");
+            $priorMsgsText = $userMsgs->slice(0, -1)->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $priorMed = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText);
             $priorDent = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText);
             $spiel = "Thanks for sharing that, {$firstName}! ";
@@ -896,7 +896,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             ->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))
             ->filter()
             ->values();
-        $convAll = $convMsgs->implode("\n");
+        $convAll = $convMsgs->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
         // Parse "Last, First Middle" (e.g., "Aguilar, Andrea Angela") or "First Last"
         foreach ($convMsgs as $cm) {
@@ -938,7 +938,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         }
         if (true) {
             $pLines = collect($data['messages'])->where('speaker', 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
-            $pAll = $pLines->implode("\n");
+            $pAll = $pLines->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $idPat = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
             if (preg_match($idPat, $pAll, $mId)) $dec['student_id'] = $dec['student_id'] ?? strtoupper($mId[0]);
             foreach ($pLines as $pl) {
@@ -977,7 +977,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             ->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))
             ->filter()
             ->values();
-        $convAll = $convMsgs->implode("\n");
+        $convAll = $convMsgs->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
         // Parse "Last, First Middle" (e.g., "Aguilar, Andrea Angela")
         foreach ($convMsgs as $cm) {
@@ -1019,7 +1019,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         }
         if (true) {
             $patientLines = collect($data['messages'])->where('speaker', 'patient')->pluck('text')->map(fn ($t) => trim((string) $t))->filter()->values();
-            $patientAll = $patientLines->implode("\n");
+            $patientAll = $patientLines->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $idPat = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
             if (preg_match($idPat, $patientAll, $mId)) {
                 $dec['student_id'] = strtoupper($mId[0]);
@@ -1690,7 +1690,7 @@ Route::get('/medical-records', MedicalRecords::class)
                         $pNo = $a->patient?->patient_number ?? '';
                         $when = $a->scheduled_at?->format('D, M d · h:i A') ?? '';
                         return "• **{$pName}**" . ($pNo !== '' ? " ({$pNo})" : '') . " — {$a->appointment_type} ({$when})";
-                    })->implode("\n");
+                    })->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 $links = [
                     ['id' => 'phys-pat', 'name' => 'Open Patient Health Records', 'url' => route('patients') . '?ai_focus=main-section'],
@@ -1718,7 +1718,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
                 $shiftLines = $pMyShifts->isEmpty()
                     ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
-                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
@@ -1740,7 +1740,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
                 $queueLines = $pTodayList->isEmpty()
                     ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
-                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
@@ -1803,7 +1803,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
                 $shiftLines = $pMyShifts->isEmpty()
                     ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
-                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: " . substr((string)$s->start_time, 0, 5) . " – " . substr((string)$s->end_time, 0, 5) . " (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
@@ -1825,7 +1825,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
                 $queueLines = $pTodayList->isEmpty()
                     ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
-                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
@@ -1901,7 +1901,7 @@ Route::get('/medical-records', MedicalRecords::class)
                     'patient_links' => [['id' => 'dir-roster', 'name' => 'Open Student Identities & Roster', 'url' => $rUrl]],
                 ]);
             }
-            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $dirLinks = collect($allowedRoutes)->map(fn ($r, $idx) => ['id' => 'dir-' . $idx, 'name' => 'Open ' . $r['label'], 'url' => $r['url']])->values()->all();
             return response()->json([
                 'reply' => $dirLines !== '' ? "Here are the modules available for your **{$roleLabel}** role on **{$campusLabel}** where you can perform that task:\n\n{$dirLines}" : "Please use your workspace sidebar to navigate your permitted modules.",
@@ -1916,7 +1916,7 @@ Route::get('/medical-records', MedicalRecords::class)
                     'patient_links' => [['id' => 'dir-roster', 'name' => 'Open Student Identities & Roster', 'url' => $rUrl]],
                 ]);
             }
-            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $dirLinks = collect($allowedRoutes)->map(fn ($r, $idx) => ['id' => 'dir-' . $idx, 'name' => 'Open ' . $r['label'], 'url' => $r['url']])->values()->all();
             return response()->json([
                 'reply' => $dirLines !== '' ? "Here are the modules available for your **{$roleLabel}** role on **{$campusLabel}** where you can perform that task:\n\n{$dirLines}" : "Please use your workspace sidebar to navigate your permitted modules.",
@@ -1929,8 +1929,8 @@ Route::get('/medical-records', MedicalRecords::class)
                 'patient_links' => [],
             ]);
         }
-        if (preg_match('/\b(where\s+(is|are|do\s+i|should\s+i|can\s+i)|directory|directories|navigate|which\s+page|go\s+to)\b/i', $prompt) && ! $isSummaryOrLookup && ! $hasStudentIdDigits) {
-            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+        if (preg_match('/\b(where\s+(is|are|do\s+i|should\s+i|can\s+i)|directory|directories|navigate|which\s+page|go\s+to)\b/i', $prompt) && ! $hasStudentIdDigits) {
+            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $dirLinks = collect($allowedRoutes)->map(fn ($r, $idx) => ['id' => 'dir-' . $idx, 'name' => 'Open ' . $r['label'], 'url' => $r['url']])->values()->all();
             if (($isAdmin || $isClinicStaff) && \Illuminate\Support\Facades\Route::has('dashboard')) {
                 array_unshift($dirLinks, ['id' => 'dir-time', 'name' => 'Open Time In & Out Management', 'url' => route('dashboard') . '#clinic-counter-log-section']);
@@ -2330,7 +2330,7 @@ Route::get('/medical-records', MedicalRecords::class)
             if (preg_match('/\b(duty|schedule|schedules|shift|shifts)\b/i', $prompt)) {
                 $shiftLines = $pMyShifts->isEmpty()
                     ? "No duty shifts have been assigned to your account on **{$campusLabel}** for the next 14 days yet."
-                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: {$s->start_time} – {$s->end_time} (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->implode("\n");
+                    : $pMyShifts->map(fn ($s) => "• **{$s->scheduled_date?->format('D, M d, Y')}**: {$s->start_time} – {$s->end_time} (" . ucfirst((string) ($s->availability_status ?: 'Available')) . ")")->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Your Admin-Set Duty Schedule ({$campusLabel})**\n{$shiftLines}",
@@ -2343,7 +2343,7 @@ Route::get('/medical-records', MedicalRecords::class)
             if (preg_match('/\b(assigned|consultation|consultations|queue|today)\b/i', $prompt) && ! $isSummaryOrLookup) {
                 $queueLines = $pTodayList->isEmpty()
                     ? "You currently have **0 active consultations** assigned in your **{$campusLabel}** queue."
-                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->implode("\n");
+                    : $pTodayList->map(fn ($a) => "• **" . ($a->patient?->full_name ?? 'Student') . "** ({$a->appointment_type}) — " . ($a->scheduled_at?->format('D, M d · h:i A') ?? ''))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
                 return response()->json([
                     'reply' => "**Active Assigned Consultations ({$campusLabel})**\n{$queueLines}",
