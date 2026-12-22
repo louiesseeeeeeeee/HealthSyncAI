@@ -746,7 +746,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             }
             return $variants[0];
         };
-        if (preg_match('/(?<![A-Za-z])(where|location|located|address|floor|room|saan|nasaan)(?![A-Za-z])/i', $latestMsg)) {
+        if (str_contains((string) $lastBotReply, 'Are all of these details correct') && preg_match('/^(yes|yep|yeah|correct|all\\s*good|looks\\s*good|confirm|confirmed|ok|okay|done|proceed|tama|oo|none|nothing|no(\\s+changes?)?|wala)\\b/i', trim($latestMsg))) {
+            $aiReply = "Thank you, {$firstName}! All your confirmed details are locked in. Click **Finish & Fill Form** below to populate your form, complete the optional medical history, and submit!";
+        } elseif (preg_match('/(?<![A-Za-z])(where|location|located|address|floor|room|saan|nasaan)(?![A-Za-z])/i', $latestMsg)) {
             $locDetail = $activeCampusKey === 'antipolo'
                 ? "at the **Campus Health Services Clinic, World Citi Colleges Antipolo**"
                 : "at the **Main Clinic (960 Aurora Blvd., Quezon City), World Citi Colleges Quezon City**";
