@@ -788,7 +788,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     if (! $cp) continue;
                     $cpCamp = strtolower((string) ($cp->campus ?? 'qc'));
                     $cpSpec = strtolower(trim(implode(' ', array_filter([$cp->specialty ?? '', $cp->provider_type ?? '', $cp->role ?? '', $cp->name ?? '']))));
-                    if ($cpCamp !== $activeCampusKey || ! str_contains($cpSpec, strtolower($targetType))) continue;
+                    $cpNorm = str_contains($cpCamp, "antipolo") || $cpCamp === "ac" ? "ac" : "qc";
+                    if ($cpNorm !== $activeCampusKey || ! str_contains($cpSpec, strtolower($targetType))) continue;
                     $doc = $cp->name ?: ('Clinic ' . $targetType);
                     $dayLabel = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->format('l, M d, Y') : 'Scheduled Day';
                     $st = $s->start_time ? \Carbon\Carbon::parse($s->start_time)->format('g:i A') : '';
