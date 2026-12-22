@@ -82,7 +82,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             $todayPostedSchedules = \App\Models\ProviderSchedule::withoutGlobalScopes()
                 ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
                 ->whereDate('scheduled_date', $todayDateStr)
-                ->where('availability_status', 'available')
+                ->whereNotIn('availability_status', ['unavailable', 'off', 'cancelled'])
                 ->get();
 
             $presence = \App\Models\User::withoutGlobalScopes()
@@ -128,7 +128,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $schedules = \App\Models\ProviderSchedule::withoutGlobalScopes()
             ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
             ->whereBetween('scheduled_date', [$today->toDateString(), $endOfWeek->toDateString()])
-            ->where('availability_status', 'available')
+            ->whereNotIn('availability_status', ['unavailable', 'off', 'cancelled'])
             ->whereHas('clinicProvider', function ($q) use ($cUpper) {
                 $q->withoutGlobalScopes()
                     ->where('is_active', true)
@@ -778,7 +778,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
             $liveSchedList = (function () use ($activeCampusKey, $targetType) {
                 $rows = \App\Models\ProviderSchedule::withoutGlobalScopes()
-                    ->where('availability_status', 'available')
+                    ->whereNotIn('availability_status', ['unavailable', 'off', 'cancelled'])
                     ->orderBy('scheduled_date')
                     ->orderBy('start_time')
                     ->get();
@@ -787,7 +787,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     $cp = \App\Models\ClinicProvider::withoutGlobalScopes()->find($s->clinic_provider_id);
                     if (! $cp) continue;
                     $cpCamp = strtolower((string) ($cp->campus ?? 'qc'));
-                    $cpSpec = strtolower((string) ($cp->specialty ?? $cp->provider_type ?? $cp->role ?? 'physician'));
+                    $cpSpec = strtolower(trim(implode(' ', array_filter([$cp->specialty ?? '', $cp->provider_type ?? '', $cp->role ?? '', $cp->name ?? '']))));
                     if ($cpCamp !== $activeCampusKey || ! str_contains($cpSpec, strtolower($targetType))) continue;
                     $doc = $cp->name ?: ('Clinic ' . $targetType);
                     $dayLabel = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->format('l, M d, Y') : 'Scheduled Day';
