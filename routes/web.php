@@ -847,8 +847,27 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             $aiReply = $cleanSchedules !== ''
                 ? "Sure thing, {$firstName}! Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich new **date and time** would you like to switch to?"
                 : "Sure thing, {$firstName}! What new **date and time** would you like to switch to?";
+        } elseif (preg_match('/^(yes|yep|yeah|correct|all\s*good|looks\s*good|confirm|confirmed|ok|okay|done|proceed|tama|oo)\b/i', trim($latestMsg))) {
+            $aiReply = $pickUnique(["Thank you, {$firstName}! All your confirmed details are locked in. Tap **Finish & Fill Form** below—you'll only need to review your pre-filled boxes, answer the optional medical questions, and submit!", "You're all set, {$firstName}! Click **Finish & Fill Form** below to populate your form, complete the optional medical history, and submit."]);
         } else {
-            $aiReply = $pickUnique(["Thank you, {$firstName}! All your required details are captured. Click **Finish & Fill Form** below—you'll only need to review your pre-filled info, fill out the optional medical history questions, and submit!", "You're all set, {$firstName}! Tap **Finish & Fill Form** below to review your pre-filled required boxes, answer the optional medical questions, and submit."]);
+            $revId = preg_match('/\b(2\d-[A-Za-z]{2}\d{4,6})\b/i', $allUserText, $rmId) ? strtoupper($rmId[1]) : 'Provided';
+            $revDob = preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $allUserText, $rmDob) ? $rmDob[0] : 'Provided';
+            $revGen = preg_match('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allUserText, $rmGen) ? ucfirst(strtolower($rmGen[1])) : 'Provided';
+            $revCiv = preg_match('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allUserText, $rmCiv) ? ucfirst(strtolower($rmCiv[1])) : 'Provided';
+            $revCr = preg_match('/(?<![A-Za-z])(BS[A-Z]{1,6}|AB[A-Z]{1,5}|BSED|BEED|STEM|ABM|HUMSS|GAS|TVL|ICT|Nursing|Accountancy|IT|Computer Science|Tourism|Hospitality|Education)(?![A-Za-z])/i', $allUserText, $rmCr) ? strtoupper($rmCr[1]) : 'Provided';
+            preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText, $rmMobs);
+            $revMob = $rmMobs[1][0] ?? 'Provided';
+            $revEm = preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText, $rmEm) ? $rmEm[0] : 'Provided';
+            $isUpdateTurn = (bool) preg_match('/\b(change|update|edit|fix|correct|wrong|instead)\b/i', $latestMsg);
+            $hdr = $isUpdateTurn ? "Got it, {$firstName}—I've noted your update! Here is your updated summary:" : "Before we wrap up, {$firstName}, please review the details we've gathered:";
+            $aiReply = "{$hdr}\n\n"
+                . "• **Name:** {$detectedName}\n"
+                . "• **WCC Student ID:** {$revId}\n"
+                . "• **Campus & Specialist:** {$activeCampusName} — **{$targetType}**\n"
+                . "• **Date of Birth / Gender / Civil Status:** {$revDob} | {$revGen} | {$revCiv}\n"
+                . "• **Strand / Course:** {$revCr}\n"
+                . "• **Mobile & Email:** {$revMob} | {$revEm}\n\n"
+                . "Are all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
         }
     }
         if (trim((string) $aiReply) === '') {
