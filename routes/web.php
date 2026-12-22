@@ -778,20 +778,24 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
             $liveSchedList = (function () use ($activeCampusKey, $targetType) {
                 $rows = \App\Models\ProviderSchedule::withoutGlobalScopes()
-                    ->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $activeCampusKey])
-                    ->whereRaw('LOWER(COALESCE(provider_type, ?)) = ?', ['physician', strtolower($targetType)])
-                    ->where('is_active', true)
+                    ->where('availability_status', 'available')
                     ->orderBy('scheduled_date')
                     ->orderBy('start_time')
                     ->get();
-                return $rows->map(function ($s) {
-                    $doc = $s->provider_name ?: 'Clinic Provider';
-                    $dayLabel = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->format('l, M d, Y') : ($s->day_of_week ?: 'Scheduled Day');
+                $out = [];
+                foreach ($rows as $s) {
+                    $cp = \App\Models\ClinicProvider::withoutGlobalScopes()->find($s->clinic_provider_id);
+                    if (! $cp) continue;
+                    $cpCamp = strtolower((string) ($cp->campus ?? 'qc'));
+                    $cpSpec = strtolower((string) ($cp->specialty ?? $cp->provider_type ?? $cp->role ?? 'physician'));
+                    if ($cpCamp !== $activeCampusKey || ! str_contains($cpSpec, strtolower($targetType))) continue;
+                    $doc = $cp->name ?: ('Clinic ' . $targetType);
+                    $dayLabel = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->format('l, M d, Y') : 'Scheduled Day';
                     $st = $s->start_time ? \Carbon\Carbon::parse($s->start_time)->format('g:i A') : '';
                     $et = $s->end_time ? \Carbon\Carbon::parse($s->end_time)->format('g:i A') : '';
-                    return "• **{$doc}** — {$dayLabel} ({$st} - {$et})";
-                })->implode("
-");
+                    $out[] = "• **{$doc}** — {$dayLabel} ({$st} - {$et})";
+                }
+                return implode("\n", $out);
             })();
             $schedToUse = $cleanSchedules !== '' ? $cleanSchedules : $liveSchedList;
             $aiReply = $schedToUse !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:
@@ -1911,7 +1915,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
         // Extract candidate name words by stripping common filler words
         $stopWords = [
-            'can', 'you', 'give', 'me', 'the', 'a', 'an', 'of', 'for', 'about', 'summary', 'summmary', 'sumary', 'smmary', 'summarize',
+            'can', 'you', 'give', 'me', 'the', 'a', 'an', 'of', 'for', 'about', 'do', 'does', 'did', 'should', 'would', 'could', 'to', 'page', 'section', 'summary', 'summmary', 'sumary', 'smmary', 'summarize',
             'student', 'students', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'patient', 'patients', 'record', 'records', 'profile', 'info',
             'information', 'details', 'history', 'find', 'search', 'lookup', 'look', 'up', 'check',
             'who', 'is', 'in', 'our', 'clinic', 'system', 'please', 'tell', 'show', 'with', 'id', 'number'
