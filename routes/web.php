@@ -776,7 +776,29 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $spiel = "Thanks for sharing that, {$firstName}! ";
             if ($targetType === 'Dentist' && $priorMed) $spiel = "Since your concern is dental-related, a **Dentist** is the right specialist to treat that rather than a Physician—so I've switched your booking to our Dental clinic, {$firstName}! ";
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
-            $aiReply = $cleanSchedules !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich **date and time** works best for you?" : "{$spiel}There are no remaining **{$targetType}** shifts open for today at **{$activeCampusName}**. What **upcoming date and time** would you prefer?";
+            $liveSchedList = (function () use ($activeCampusKey, $targetType) {
+                $rows = \App\Models\ProviderSchedule::withoutGlobalScopes()
+                    ->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $activeCampusKey])
+                    ->whereRaw('LOWER(COALESCE(provider_type, ?)) = ?', ['physician', strtolower($targetType)])
+                    ->where('is_active', true)
+                    ->orderBy('scheduled_date')
+                    ->orderBy('start_time')
+                    ->get();
+                return $rows->map(function ($s) {
+                    $doc = $s->provider_name ?: 'Clinic Provider';
+                    $dayLabel = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->format('l, M d, Y') : ($s->day_of_week ?: 'Scheduled Day');
+                    $st = $s->start_time ? \Carbon\Carbon::parse($s->start_time)->format('g:i A') : '';
+                    $et = $s->end_time ? \Carbon\Carbon::parse($s->end_time)->format('g:i A') : '';
+                    return "• **{$doc}** — {$dayLabel} ({$st} - {$et})";
+                })->implode("
+");
+            })();
+            $schedToUse = $cleanSchedules !== '' ? $cleanSchedules : $liveSchedList;
+            $aiReply = $schedToUse !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:
+
+{$schedToUse}
+
+Which **date and time** works best for you?" : "{$spiel}There are currently no active **{$targetType}** shifts scheduled at **{$activeCampusName}**. Would you like to switch campus or check the other specialist?";
             }
         } elseif (
             (($hasDob = (bool) preg_match('/(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|(?<![0-9])[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/i', $allUserText)) | true)
