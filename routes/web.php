@@ -873,7 +873,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 . "• **Date of Birth / Gender / Civil Status:** {$revDob} | {$revGen} | {$revCiv}\n"
                 . "• **Strand / Course:** {$revCr}\n"
                 . "• **Mobile & Email:** {$revMob} | {$revEm}\n\n"
-                . "**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\n**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\nAre all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
+                . "**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\nAre all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
         }
     }
         if (trim((string) $aiReply) === '') {
@@ -1110,7 +1110,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $card = is_array($linked?->health_examination_card) ? $linked->health_examination_card : [];
         $hasCard = !$qrOpen && $linked !== null && !empty(array_filter($card, fn ($k) => !str_starts_with((string) $k, '_'), ARRAY_FILTER_USE_KEY));
         $smartData = array_merge($dec, [
-            'has_existing_record' => $qrOpen ? false : ($idRec !== null || $linked !== null),
+            'has_existing_record' => $qrOpen ? false : $hasHealthCard,
             'has_health_card' => $hasCard,
             'is_emergency_qr_completion' => $qrOpen,
             'first_name' => $dec['first_name'] ?: ($em?->first_name ?: ($linked?->first_name ?: $idRec?->first_name)),
