@@ -932,7 +932,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     }
-});
+})->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
     $providers = \App\Models\User::withoutGlobalScopes()
