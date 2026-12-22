@@ -848,6 +848,8 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 ? "Sure thing, {$firstName}! Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich new **date and time** would you like to switch to?"
                 : "Sure thing, {$firstName}! What new **date and time** would you like to switch to?";
         } elseif (preg_match('/^(yes|yep|yeah|correct|all\s*good|looks\s*good|confirm|confirmed|ok|okay|done|proceed|tama|oo)\b/i', trim($latestMsg))) {
+        } elseif (preg_match('/\\b(bring|face\\s*mask|mask|wear|need\\s+to\\s+bring|requirements?)\\b/i', $latestMsg)) {
+            $aiReply = "Before entering the clinic, please **always bring and wear a face mask** and bring your **WCC Student ID**, {$firstName}. Whenever you're ready, tap **Finish & Fill Form** below to populate your form and submit!";
             $aiReply = $pickUnique(["Thank you, {$firstName}! All your confirmed details are locked in. Tap **Finish & Fill Form** below—you'll only need to review your pre-filled boxes, answer the optional medical questions, and submit!", "You're all set, {$firstName}! Click **Finish & Fill Form** below to populate your form, complete the optional medical history, and submit."]);
         } else {
             $revId = preg_match('/\b(2\d-[A-Za-z]{2}\d{4,6})\b/i', $allUserText, $rmId) ? strtoupper($rmId[1]) : 'Provided';
@@ -867,7 +869,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 . "• **Date of Birth / Gender / Civil Status:** {$revDob} | {$revGen} | {$revCiv}\n"
                 . "• **Strand / Course:** {$revCr}\n"
                 . "• **Mobile & Email:** {$revMob} | {$revEm}\n\n"
-                . "Are all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
+                . "**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\nAre all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
         }
     }
         if (trim((string) $aiReply) === '') {
@@ -909,9 +911,6 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             $raw = '{}';
         }
             $dec = json_decode(trim((string) $raw), true);
-        if (! is_array($dec)) {
-            $dec = [];
-        }
         // Strictly prioritize exact values stated by the user in the conversation over any DB defaults
         $convMsgs = collect($data['messages'] ?? [])
             ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
