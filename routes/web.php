@@ -1890,7 +1890,7 @@ Route::get('/medical-records', MedicalRecords::class)
         // Extract candidate name words by stripping common filler words
         $stopWords = [
             'can', 'you', 'give', 'me', 'the', 'a', 'an', 'of', 'for', 'about', 'summary', 'summmary', 'sumary', 'smmary', 'summarize',
-            'student', 'students', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'patient', 'patients', 'record', 'records', 'profile', 'info',
+            'student', 'students', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'how', 'search', 'identities', 'identity', 'find', 'directory', 'where', 'patient', 'patients', 'record', 'records', 'profile', 'info',
             'information', 'details', 'history', 'find', 'search', 'lookup', 'look', 'up', 'check',
             'who', 'is', 'in', 'our', 'clinic', 'system', 'please', 'tell', 'show', 'with', 'id', 'number'
         ];
