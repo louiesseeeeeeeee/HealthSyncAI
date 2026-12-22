@@ -561,7 +561,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 foreach ($preUserMsgs->reverse() as $um) {
                     $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
                     $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
-                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasD) return 'Dentist';
                     if ($hasM && ! $hasD) return 'Physician';
                 }
                 return 'Physician';
@@ -626,7 +626,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 foreach ($userMsgs->reverse() as $um) {
                     $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
                     $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
-                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasD) return 'Dentist';
                     if ($hasM && ! $hasD) return 'Physician';
                 }
                 return 'Physician';
@@ -1637,6 +1637,8 @@ Route::get('/medical-records', MedicalRecords::class)
                     ],
                 ],
             ]);
+        $timeMgmtUrl = \Illuminate\Support\Facades\Route::has('dashboard') ? route('dashboard') . '#clinic-counter-log-section' : url('/dashboard#clinic-counter-log-section');
+        array_unshift($patientLinks, ['id' => 'emerg-time-mgmt', 'name' => 'Open Time In & Out Management', 'url' => $timeMgmtUrl]);
         }
 
         $totalPatients = \App\Models\Patient::query()->count();
@@ -2411,8 +2413,6 @@ SYS;
                 : "Right now on **{$campusLabel}**, there are **{$totalPatients} registered students/patients** in records, **{$activeInsideCount} inside the clinic**, and **{$todayApptsCount} appointments** scheduled today. Let me know which section you'd like to open!";
         }
 
-        $timeMgmtUrl = \Illuminate\Support\Facades\Route::has('dashboard') ? route('dashboard') . '#clinic-counter-log-section' : url('/dashboard#clinic-counter-log-section');
-        array_unshift($patientLinks, ['id' => 'emerg-time-mgmt', 'name' => 'Open Time In & Out Management', 'url' => $timeMgmtUrl]);
         return response()->json([
             'reply' => $reply,
             'patient_links' => $patientLinks,
