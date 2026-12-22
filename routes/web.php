@@ -563,6 +563,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
                     if ($hasD && ! $hasM) return 'Dentist';
                     if ($hasM && ! $hasD) return 'Physician';
+                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasM && ! $hasD) return 'Physician';
                     if ($hasD) return 'Dentist';
                 }
                 return 'Physician';
@@ -627,6 +629,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 foreach ($userMsgs->reverse() as $um) {
                     $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
                     $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
+                    if ($hasD && ! $hasM) return 'Dentist';
+                    if ($hasM && ! $hasD) return 'Physician';
                     if ($hasD && ! $hasM) return 'Dentist';
                     if ($hasM && ! $hasD) return 'Physician';
                     if ($hasD) return 'Dentist';
@@ -869,7 +873,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 . "• **Date of Birth / Gender / Civil Status:** {$revDob} | {$revGen} | {$revCiv}\n"
                 . "• **Strand / Course:** {$revCr}\n"
                 . "• **Mobile & Email:** {$revMob} | {$revEm}\n\n"
-                . "**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\nAre all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
+                . "**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\n**Clinic Reminder:** Always bring and wear a **face mask** before entering the clinic, and bring your **WCC Student ID**.\n\nAre all of these details correct, or would you like to **update anything** right here before clicking **Finish & Fill Form**?";
         }
     }
         if (trim((string) $aiReply) === '') {
