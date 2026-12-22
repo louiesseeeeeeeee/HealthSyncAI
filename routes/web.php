@@ -626,7 +626,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
         $targetType = (function () use ($userMsgs) {
-                $joined = implode(" ", $userMsgs);
+                $joined = $userMsgs->implode(" ");
                 $allM = (bool) preg_match('/(?<![A-Za-z])(fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med|certificate|clearance)(?![A-Za-z])/i', $joined);
                 $allD = (bool) preg_match('/(?<![A-Za-z])(tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $joined);
                 if ($allM && ! $allD) return 'Physician';
