@@ -1574,7 +1574,7 @@ Route::get('/medical-records', MedicalRecords::class)
             }
 
 
-            if ($isPhysician || $isAdmin || $isSuperAdmin) {
+            if (! $isAdmin && ! $isClinicStaff) {
                 return response()->json([
                     "reply" => "Emergency patient time-in is restricted to **Clinic Staff / Nurses** at the front desk.",
                     "patient_links" => [],
@@ -1864,6 +1864,24 @@ Route::get('/medical-records', MedicalRecords::class)
             $regRoute('Student Identities', 'patient-identities', 'Student school IDs and rosters');
             $regRoute('Medical Supplies', 'medical-supplies', 'Supply stock levels and reorder alerts');
         }
+        if ($isSuperAdmin && ($isSummaryOrLookup || $hasStudentIdDigits)) {
+            return response()->json([
+                'reply' => 'As **Super Admin**, your workspace scope is restricted to account approvals, staff/provider profiles, security logs, and system monitoring. Student and patient medical summaries are restricted to authorized **Clinic Admin**, **Clinic Staff**, and assigned **Physicians / Dentists**.',
+                'patient_links' => [],
+            ]);
+        }
+        if (preg_match('/\b(where\s+(is|are|do\s+i|should\s+i|can\s+i)|directory|directories|navigate|which\s+page|go\s+to)\b/i', $prompt) && ! $isSummaryOrLookup && ! $hasStudentIdDigits) {
+            $dirLines = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+            $dirLinks = collect($allowedRoutes)->map(fn ($r, $idx) => ['id' => 'dir-' . $idx, 'name' => 'Open ' . $r['label'], 'url' => $r['url']])->values()->all();
+            if (($isAdmin || $isClinicStaff) && \Illuminate\Support\Facades\Route::has('dashboard')) {
+                array_unshift($dirLinks, ['id' => 'dir-time', 'name' => 'Open Time In & Out Management', 'url' => route('dashboard') . '#clinic-counter-log-section']);
+                $dirLines = "• **Time In & Out Management** — Record and manage student/patient time-in, emergency walk-ins, and time-out logs\n" . $dirLines;
+            }
+            return response()->json([
+                'reply' => $dirLines !== '' ? "Here are the directories available for your **{$roleLabel}** role on **{$campusLabel}**:\n\n{$dirLines}" : "Please use your workspace sidebar to navigate your permitted modules.",
+                'patient_links' => $dirLinks,
+            ]);
+        }
         $matchedPatients = [];
         $studentSummaryText = '';
         $isSummaryOrLookup = preg_match('/\b(sum+ary|summarize|profile|info|information|details|history|about|find|search|lookup|look up|check|who is|patient|student)\b/i', $prompt);
@@ -2072,7 +2090,7 @@ Route::get('/medical-records', MedicalRecords::class)
                     : null;
 
                 $targetUrl = ($isClinicStaff || $isPhysician)
-                    ? route('patients.show', $pat)
+                    ? (! empty($pat->id) ? route('patients.show', $pat) : route('patient-identities') . '?ai_focus=main-section')
                     : route('patient-identities') . '?ai_focus=main-section';
 
                 $idDisplay = $schoolNo !== '' && $schoolNo !== $sid ? "{$sid} · {$schoolNo}" : $sid;
@@ -2336,6 +2354,8 @@ SYS;
                 : "Right now on **{$campusLabel}**, there are **{$totalPatients} registered students/patients** in records, **{$activeInsideCount} inside the clinic**, and **{$todayApptsCount} appointments** scheduled today. Let me know which section you'd like to open!";
         }
 
+        $timeMgmtUrl = \Illuminate\Support\Facades\Route::has('dashboard') ? route('dashboard') . '#clinic-counter-log-section' : url('/dashboard#clinic-counter-log-section');
+        array_unshift($patientLinks, ['id' => 'emerg-time-mgmt', 'name' => 'Open Time In & Out Management', 'url' => $timeMgmtUrl]);
         return response()->json([
             'reply' => $reply,
             'patient_links' => $patientLinks,
