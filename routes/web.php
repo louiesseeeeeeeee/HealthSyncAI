@@ -626,15 +626,12 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $mentionsMedical = $latestMedical || (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $allUserText);
         $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
         $targetType = (function () use ($userMsgs) {
-                foreach ($userMsgs->reverse() as $um) {
-                    $hasD = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|tootache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $um);
-                    $hasM = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $um);
-                    if ($hasD && ! $hasM) return 'Dentist';
-                    if ($hasM && ! $hasD) return 'Physician';
-                    if ($hasD && ! $hasM) return 'Dentist';
-                    if ($hasM && ! $hasD) return 'Physician';
-                    if ($hasD) return 'Dentist';
-                }
+                $joined = implode(" ", $userMsgs);
+                $allM = (bool) preg_match('/(?<![A-Za-z])(fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med|certificate|clearance)(?![A-Za-z])/i', $joined);
+                $allD = (bool) preg_match('/(?<![A-Za-z])(tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $joined);
+                if ($allM && ! $allD) return 'Physician';
+                if ($allD && ! $allM) return 'Dentist';
+                if (preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $joined)) return 'Dentist';
                 return 'Physician';
             })();
         $hasTimePicked = (bool) preg_match('/(?<![0-9])([0-9]{1,2}:[0-9]{2}|[0-9]{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
