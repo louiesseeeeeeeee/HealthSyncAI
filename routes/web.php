@@ -869,7 +869,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText, $rmMobs);
             $revMob = $rmMobs[1][0] ?? 'Provided';
             $revEm = preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText, $rmEm) ? $rmEm[0] : 'Provided';
-            if (preg_match('/\\b(correction|change|update|edit|fix)\\b/i', $latestMsg) && str_word_count(trim($latestMsg)) <= 7 && ! preg_match('/(@|09\\d{9}|2\\d-|\\bto\\b)/i', $latestMsg)) {
+            if (preg_match('/\\b(corrections?|changes?|updates?|edit|fix)\\b/i', $latestMsg) && str_word_count(trim($latestMsg)) <= 7 && ! preg_match('/(@|09\\d{9}|2\\d-|\\bto\\b)/i', $latestMsg)) {
                 $aiReply = "Sure, {$firstName}! Please share the corrected detail (for example, your updated **Full Name**, **Course/Strand**, **Mobile Number**, or **Email**), and I'll update your summary right away.";
             } else {
             $isUpdateTurn = (bool) preg_match('/\b(change|update|edit|fix|correct|wrong|instead)\b/i', $latestMsg);
