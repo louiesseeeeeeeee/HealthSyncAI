@@ -876,14 +876,20 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $hasMed = (bool) preg_match('/(?<![A-Za-z])(fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med|certificate|clearance)(?![A-Za-z])/i', $allTxt);
         $hasDen = (bool) preg_match('/(?<![A-Za-z])(tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $allTxt);
         $dec['provider_type'] = ($hasDen && ! $hasMed) ? 'dentist' : 'physician';
-        if (preg_match('/(?<![0-9])([0-9]|[0-9]{1,2}:[0-9]{2})\s*(am|pm)(?![A-Za-z])/i', $allTxt, $mTm)) { try { $dec['time'] = \Carbon\Carbon::parse(trim($mTm[0]))->format('H:i'); } catch (\Throwable) {} }
+        if (preg_match_all('/(?<![0-9])([0-9]{1,2}(?::[0-9]{2})?)\s*(am|pm)(?![A-Za-z])/i', $allTxt, $mTmAll)) { try { $dec['time'] = \Carbon\Carbon::parse(trim(end($mTmAll[0])))->format('H:i'); } catch (\Throwable) {} }
         if (preg_match('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allTxt, $mDy)) {
             $dw = strtolower($mDy[1]); $nowMnl = \Carbon\Carbon::now('Asia/Manila');
             $dec['date'] = $dw === 'today' ? $nowMnl->toDateString() : ($dw === 'tomorrow' ? $nowMnl->copy()->addDay()->toDateString() : $nowMnl->copy()->next($dw)->toDateString());
         }
         $specLabel = $dec['provider_type'] === 'dentist' ? 'Dentist' : 'Physician';
         $fullSummaryName = trim(implode(' ', array_filter([$dec['first_name'], $dec['middle_name'], $dec['last_name']]))) ?: 'Visitor';
-        $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern & Intake Answers: " . ($pMsgs->implode(" | ") ?: 'Visitor symptom intake recorded.') . "\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($dec['time'] !== '' ? " at {$dec['time']}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
+        $concernTerms = [];
+        if (preg_match_all('/(?<![A-Za-z])(toothache|cavity|gum\s+pain|broken\s+tooth|dental\s+cleaning|extraction|fever|headache|migraine|cough|cold|flu|sore\s+throat|stomach\s*ache|nausea|vomiting|diarrhea|dizziness|rash|allergy|body\s+pain|chest\s+pain|sprain|injury|wound|check-?up|medical\s+certificate|clearance)(?![A-Za-z])/i', $allTxt, $cMatches)) {
+            $concernTerms = array_values(array_unique(array_map(fn ($w) => ucfirst(strtolower(trim($w))), $cMatches[1])));
+        }
+        $chiefConcernText = $concernTerms !== [] ? implode(', ', $concernTerms) : ($specLabel === 'Dentist' ? 'Dental consultation' : 'General medical consultation');
+        $formattedTime = $dec['time'] !== '' ? \Carbon\Carbon::parse($dec['time'])->format('g:i A') : '';
+        $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern: {$chiefConcernText}\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($formattedTime !== '' ? " at {$formattedTime}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
