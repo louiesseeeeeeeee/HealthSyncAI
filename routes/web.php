@@ -523,6 +523,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     } catch (\Throwable) {
         $aiReply = '';
     }
+        $aiReply = trim($aiReply);
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $allMsgs = collect($data['messages']);
@@ -799,7 +800,10 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             }
         }
     }
-        if (($data['action'] ?? '') === 'summarize') {
+        return response()->json(['reply' => $aiReply ?: 'How can I help you with your clinic visit today?']);
+    }
+
+    if (($data['action'] ?? '') === 'summarize') {
         $pMsgs = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))->filter()->values();
         $allTxt = $pMsgs->implode("\n");
         $dec = ['first_name'=>'','middle_name'=>'','last_name'=>'','student_id'=>'','date_of_birth'=>'','age'=>'','gender'=>'','civil_status'=>'','strand_course'=>'','phone'=>'','email'=>'','address'=>'','emergency_contact_name'=>'','emergency_contact_relationship'=>'','emergency_contact_number'=>'','provider_type'=>'physician','date'=>'','time'=>'','should_book_online'=>true];
@@ -845,8 +849,8 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern & Intake Answers: " . ($pMsgs->implode(" | ") ?: 'Visitor symptom intake recorded.') . "\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($dec['time'] !== '' ? " at {$dec['time']}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
-    }
     } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
+    return response()->json(['reply' => $aiReply ?? 'How can I help you with your clinic visit today?']);
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
