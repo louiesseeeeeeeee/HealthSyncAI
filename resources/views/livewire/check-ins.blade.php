@@ -403,7 +403,6 @@
                     </div>
                 <?php endif; ?>
 
-                                <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
                     </div>
