@@ -458,6 +458,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 return \Carbon\Carbon::parse($fallback);
             };
 
+            $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
+            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
             $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
             $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 
@@ -617,7 +619,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     return \Carbon\Carbon::parse($fallback);
                 };
 
-                $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
+                $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
+            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
+            $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
                 $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 
                 $openM = ((int) $openC->format('H')) * 60 + ((int) $openC->format('i'));
