@@ -71,6 +71,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $wd = $h->weekday_open ? date('g:i A', strtotime($h->weekday_start)) . ' - ' . date('g:i A', strtotime($h->weekday_end)) : 'Closed';
         $sat = $h->saturday_open ? date('g:i A', strtotime($h->saturday_start)) . ' - ' . date('g:i A', strtotime($h->saturday_end)) : 'Closed';
         $ln = date('g:i A', strtotime($h->lunch_start)) . ' - ' . date('g:i A', strtotime($h->lunch_end));
+        $sat = $h->saturday_open ? date('g:i A', strtotime($h->saturday_start)) . ' - ' . date('g:i A', strtotime($h->saturday_end)) : 'Closed';
         return 'Mon-Fri ' . $wd . ', Sat ' . $sat . ' (Lunch break: ' . $ln . '; Sunday: Closed)';
     };
 
