@@ -846,6 +846,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern & Intake Answers: " . ($pMsgs->implode(" | ") ?: 'Visitor symptom intake recorded.') . "\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($dec['time'] !== '' ? " at {$dec['time']}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
+    return response()->json(['reply' => $aiReply ?? 'How can I help you with your clinic visit today?']);
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
