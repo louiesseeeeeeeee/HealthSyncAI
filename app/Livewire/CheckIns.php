@@ -234,7 +234,7 @@ class CheckIns extends Component
 
     public function openReviewModal(int $checkInId): void
     {
-        $checkIn = PatientCheckIn::with(['patient.identity', 'appointment'])->findOrFail($checkInId);
+        $checkIn = \App\Models\Checkin::withoutGlobalScopes()->with(['patient', 'appointment'])->findOrFail($checkInId);
         $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
         $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($scard['student_id'] ?? ''))));
         $scampus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
