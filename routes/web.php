@@ -773,6 +773,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $priorMsgsText = $userMsgs->slice(0, -1)->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
             $priorMed = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText);
             $priorDent = $priorMsgsText !== '' && (bool) preg_match('/(?<![A-Za-z])(dentist|dental)(?![A-Za-z])/i', $priorMsgsText) && ! (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical)(?![A-Za-z])/i', $priorMsgsText);
+            if (preg_match('/^(having|feeling|experiencing|suffering|getting|not|im|iam|and|the|for|with|cavity|toothache|headache|fever|cough|cold|flu|pain|acting)$/i', trim((string) $firstName))) { $firstName = 'there'; }
             $spiel = "Thanks for sharing that, {$firstName}! ";
             if ($targetType === 'Dentist' && $priorMed) $spiel = "Since your concern is dental-related, a **Dentist** is the right specialist to treat that rather than a Physician—so I've switched your booking to our Dental clinic, {$firstName}! ";
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
