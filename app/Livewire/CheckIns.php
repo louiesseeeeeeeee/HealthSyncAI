@@ -238,6 +238,7 @@ class CheckIns extends Component
         $checkIn = PatientCheckin::withoutGlobalScopes()->with(['patient.identity', 'appointment'])->findOrFail($checkInId);
         $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
         $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($card['student_id'] ?? ''))));
+        if ($sid === '' && preg_match('/\\b\\d{2}-(?:QC|AC)\\d{5}\\b/i', (string) ($checkIn->symptom_summary ?? '') . ' ' . (string) ($checkIn->reason_for_visit ?? ''), $sidM)) { $sid = strtoupper($sidM[0]); }
         $scampus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
         $sidRec = null;
         try {
