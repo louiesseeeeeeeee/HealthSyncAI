@@ -50,6 +50,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
  Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini, \App\Services\AppointmentAvailability $availability) {
+    try {
     $data = $request->validate([
         'action' => ['required', 'in:chat,summarize'],
         'messages' => ['required', 'array', 'min:1'],
@@ -845,6 +846,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     }
+    } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
