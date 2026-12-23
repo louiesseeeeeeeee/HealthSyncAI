@@ -192,7 +192,8 @@ class CheckIns extends Component
                     ),
                     idempotencyKey: "queue-turn-called-{$checkIn->id}-{$checkIn->called_at->timestamp}",
                 ));
-            } catch (ResendDeliveryException) {
+            } catch (\Throwable $mailEx) {
+                \Illuminate\Support\Facades\Log::warning('Appointment confirmation email failed', ['error' => $mailEx->getMessage()]);
                 $emailDeliveryFailed = true;
             }
         }
@@ -573,7 +574,7 @@ class CheckIns extends Component
             return;
         }
 
-        $confirmedCheckIn = $appointment->checkIn;
+        $confirmedCheckIn = $appointment->checkIn ?? $checkIn;
         $statusUrl = URL::temporarySignedRoute(
             'patient-visits.status',
             now()->addDays(30),
@@ -591,10 +592,11 @@ class CheckIns extends Component
                         appointmentDate: ClinicTime::formatAppointment($appointment->scheduled_at, 'l, F j, Y'),
                         appointmentTime: ClinicTime::formatAppointment($appointment->scheduled_at, 'g:i A'),
                         statusUrl: $statusUrl,
-                        idempotencyKey: "appointment-schedule-confirmed-{$appointment->id}-{$appointment->scheduled_at->timestamp}",
+                        idempotencyKey: "appointment-schedule-confirmed-{$appointment->id}-{\Carbon\Carbon::parse($appointment->scheduled_at)->timestamp}",
                     ),
                 );
-            } catch (ResendDeliveryException) {
+            } catch (\Throwable $mailEx) {
+                \Illuminate\Support\Facades\Log::warning('Appointment confirmation email failed', ['error' => $mailEx->getMessage()]);
                 $emailDeliveryFailed = true;
             }
         }

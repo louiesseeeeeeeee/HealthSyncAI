@@ -19,8 +19,7 @@ class PatientVisitStatus extends Component
     {
         $checkTmp = Checkin::withoutGlobalScopes()->with(['patient.identity'])->find($this->checkInId);
         $cardTmp = is_array($checkTmp?->health_examination_card) ? $checkTmp->health_examination_card : [];
-        $idVerifiedByEmail = $checkTmp?->email ? \App\Models\PatientIdentity::withoutGlobalScopes()->whereRaw('LOWER(TRIM(email)) = ?', [strtolower(trim((string) $checkTmp->email))])->whereNotNull('identity_verified_at')->exists() : false;
-        $verified = ! empty($cardTmp['email_verified_at']) || ($checkTmp?->patient?->identity?->identity_verified_at !== null) || $idVerifiedByEmail || app(PatientAppointmentAccess::class)->isVerified('check_in', $this->checkInId);
+        $verified = ! empty($cardTmp['email_verified_at']) || ($checkTmp?->patient?->identity?->identity_verified_at !== null) || app(PatientAppointmentAccess::class)->isVerified('check_in', $this->checkInId);
         $checkIn = $verified ? CheckIn::withoutGlobalScopes()->with(['appointment' => fn ($q) => $q->withoutGlobalScopes(), 'patient' => fn ($q) => $q->withoutGlobalScopes()])->findOrFail($this->checkInId) : null;
         $liveQueue = null;
         if ($checkIn !== null) {
