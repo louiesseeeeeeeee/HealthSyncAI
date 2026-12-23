@@ -81,7 +81,7 @@ class ProviderSchedules extends Component
         $this->selected_dates = [];
         $this->filterDateFrom = $today;
 
-        try { $this->syncCampusProviderAccounts(); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); }
+        try { try { $this->syncCampusProviderAccounts(); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); } } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); }
     }
 
     public function saveClinicHours(): void
