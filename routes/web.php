@@ -188,6 +188,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                         ];
                     });
 
+                $rawSlots = $rawSlots->filter()->values();
+                if ($rawSlots->isEmpty()) return null;
                 $timesOnly = $rawSlots->pluck('label')->implode(', ');
                 $timesWithCounts = $rawSlots->map(function ($slot) {
                     $lbl = $slot['label'] ?? '';
