@@ -548,6 +548,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $aiReply = trim($aiReply);
                 // Explicit name lock: only accept real human names, never symptoms or filler words
         $userMsgs = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')->pluck('text');
+        $detectedName = '';
         $lockedName = '';
         foreach ($userMsgs as $mLine) {
             if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i[\'’]?m|im)\s+([a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,}){0,3})/i', $mLine, $mExplicit)) {
