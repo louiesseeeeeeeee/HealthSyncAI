@@ -50,7 +50,6 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
  Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini, \App\Services\AppointmentAvailability $availability) {
-    try {
     $data = $request->validate([
         'action' => ['required', 'in:chat,summarize'],
         'messages' => ['required', 'array', 'min:1'],
@@ -157,6 +156,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
                 $clinicHrs = \App\Models\ClinicHoursSetting::forCampus($cKey);
                 $isSat = \Carbon\Carbon::parse($date)->isSaturday();
+                $cStart = substr((string) ($isSat ? ($clinicHrs->saturday_start ?? '08:00') : ($clinicHrs->weekday_start ?? '08:00')), 0, 5);
+                $cEnd = substr((string) ($isSat ? ($clinicHrs->saturday_end ?? '17:00') : ($clinicHrs->weekday_end ?? '17:00')), 0, 5);
                     $provMinStart = $provDaySchedules->map(fn ($ps) => substr((string) $ps->start_time, 0, 5))->min();
                     $provMaxEnd = $provDaySchedules->map(fn ($ps) => substr((string) $ps->end_time, 0, 5))->max();
                     if ($provMinStart && $provMinStart < $cStart) { $cStart = $provMinStart; }
@@ -843,9 +844,6 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern & Intake Answers: " . ($pMsgs->implode(" | ") ?: 'Visitor symptom intake recorded.') . "\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($dec['time'] !== '' ? " at {$dec['time']}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
-    }
-    } catch (\Throwable $e) {
-        return response()->json(["reply" => "ERR: " . $e->getMessage() . " @ " . basename($e->getFile()) . ":" . $e->getLine()]);
     }
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
