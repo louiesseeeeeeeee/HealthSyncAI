@@ -252,8 +252,8 @@ class CheckIns extends Component
             if ($sidRec === null && filled($checkIn->first_name) && filled($checkIn->last_name)) {
                 $sidRec = \App\Models\PatientIdentity::withoutGlobalScopes()
                     ->where('campus', $scampus)
-                    ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim((string) $checkIn->first_name))])
-                    ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim((string) $checkIn->last_name))])
+                    ->whereRaw('LOWER(TRIM(first_name)) = ?', [strtolower(trim((string) $checkIn->first_name))])
+                    ->whereRaw('LOWER(TRIM(last_name)) = ?', [strtolower(trim((string) $checkIn->last_name))])
                     ->first();
             }
         } catch (\Throwable) {
@@ -281,7 +281,7 @@ class CheckIns extends Component
             'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
             'identity_found' => $sidRec !== null,
             'sid_matches' => $sidRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
-            'name_matches' => $sidRec !== null && mb_strtolower(trim((string) $sidRec->first_name)) === mb_strtolower(trim((string) $checkIn->first_name)) && mb_strtolower(trim((string) $sidRec->last_name)) === mb_strtolower(trim((string) $checkIn->last_name)),
+            'name_matches' => $sidRec !== null && strtolower(trim((string) $sidRec->first_name)) === strtolower(trim((string) $checkIn->first_name)) && strtolower(trim((string) $sidRec->last_name)) === strtolower(trim((string) $checkIn->last_name)),
             'official_school_id' => $sidRec?->school_id ?? 'Not found in Student Identities',
             'official_name' => $sidRec ? trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name]))) : '—',
             'official_program' => $sidRec?->program ?? '—',
@@ -293,7 +293,7 @@ class CheckIns extends Component
             if ($sid !== '' && $offId !== '' && $sid !== $offId) $issues[] = ['field' => 'Student / Employee ID', 'submitted' => $sid, 'official' => $offId];
             $subN = trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name])));
             $offN = trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name])));
-            if ($subN !== '' && $offN !== '' && (mb_strtolower(trim((string) $sidRec->first_name)) !== mb_strtolower(trim((string) $checkIn->first_name)) || mb_strtolower(trim((string) $sidRec->last_name)) !== mb_strtolower(trim((string) $checkIn->last_name)))) $issues[] = ['field' => 'Full Name', 'submitted' => $subN, 'official' => $offN];
+            if ($subN !== '' && $offN !== '' && (strtolower(trim((string) $sidRec->first_name)) !== strtolower(trim((string) $checkIn->first_name)) || strtolower(trim((string) $sidRec->last_name)) !== strtolower(trim((string) $checkIn->last_name)))) $issues[] = ['field' => 'Full Name', 'submitted' => $subN, 'official' => $offN];
             $subC = trim((string) ($scard['strand_course'] ?? '')); $offC = trim((string) ($sidRec->program ?? ''));
             if ($subC !== '' && $offC !== '' && strcasecmp($subC, $offC) !== 0) $issues[] = ['field' => 'Program / Course', 'submitted' => $subC, 'official' => $offC];
             if (filled($checkIn->date_of_birth) && filled($sidRec->date_of_birth)) { $sd = \Carbon\Carbon::parse($checkIn->date_of_birth)->toDateString(); $od = \Carbon\Carbon::parse($sidRec->date_of_birth)->toDateString(); if ($sd !== $od) $issues[] = ['field' => 'Date of Birth', 'submitted' => $sd, 'official' => $od]; }
@@ -717,8 +717,8 @@ class CheckIns extends Component
             return $checkIn->possibleMatchPatient;
         }
 
-        $firstName = mb_strtolower(trim((string) $checkIn->first_name));
-        $lastName = mb_strtolower(trim((string) $checkIn->last_name));
+        $firstName = strtolower(trim((string) $checkIn->first_name));
+        $lastName = strtolower(trim((string) $checkIn->last_name));
         $identityNumber = strtoupper(trim((string) ($checkIn->identity_number ?? '')));
 
         // 1. Match against imported Student / Employee Identity Directory

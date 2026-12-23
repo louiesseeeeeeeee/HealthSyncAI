@@ -42,6 +42,10 @@
 @endif
 <p class="mt-5 text-xs leading-5 text-slate-500">Appointment times are shown in Manila local time. For urgent medical needs, contact clinic staff directly.</p>
 <a href="{{ route('patient-check-in') }}" class="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#192f52] px-6 py-3 text-sm font-semibold text-white hover:bg-[#19456e] sm:w-auto">Return to check-in</a>
+                @if(!empty($liveQueueUrl))
+                    <a href="{{ $liveQueueUrl }}" class="inline-flex items-center justify-center rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-slate-900 shadow-sm hover:bg-amber-300 transition">View Live Queue →</a>
+                @endif
+                <a style="display:none"></a>
 </section>
 @endif
 </div>

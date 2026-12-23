@@ -17,7 +17,9 @@ class PatientVisitStatus extends Component
 
     public function render(): View
     {
-        $verified = true;
+        $checkTmp = Checkin::withoutGlobalScopes()->with(['patient.identity'])->find($this->checkInId);
+        $cardTmp = is_array($checkTmp?->health_examination_card) ? $checkTmp->health_examination_card : [];
+        $verified = ! empty($cardTmp['email_verified_at']) || ($checkTmp?->patient?->identity?->identity_verified_at !== null) || app(PatientAppointmentAccess::class)->isVerified('check_in', $this->checkInId);
         $checkIn = $verified ? CheckIn::withoutGlobalScopes()->with(['appointment' => fn ($q) => $q->withoutGlobalScopes(), 'patient' => fn ($q) => $q->withoutGlobalScopes()])->findOrFail($this->checkInId) : null;
         $liveQueue = null;
         if ($checkIn !== null) {
@@ -52,6 +54,7 @@ class PatientVisitStatus extends Component
         }
         return view('livewire.patient-visit-status', [
             'verified' => $verified, 'checkIn' => $checkIn, 'liveQueue' => $liveQueue,
+            'liveQueueUrl' => $verified ? app(PatientAppointmentAccess::class)->verifiedRoute('check_in', $this->checkInId) : null,
             'statusMessage' => $checkIn === null ? null : match ($checkIn->status) {
                 'pending' => 'Your request is being reviewed by clinic staff.',
                 'rejected' => 'Your request was not accepted. Please contact the clinic if you need help.',
