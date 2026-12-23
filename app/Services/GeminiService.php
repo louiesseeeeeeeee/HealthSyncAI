@@ -9,7 +9,7 @@ class GeminiService
 {
     public function ask(string $prompt, string $systemInstruction = ''): string
     {
-        $apiKey = trim((string) config('services.gemini.key'));
+        $apiKey = trim((string) (config('services.gemini.key') ?: ($_ENV['GEMINI_API_KEY'] ?? ($_SERVER['GEMINI_API_KEY'] ?? getenv('GEMINI_API_KEY')))));
 
         if ($apiKey === '') {
             return str_contains($prompt, '__test_gemini__') ? 'ERR: GEMINI_API_KEY is empty on Railway' : '';
