@@ -784,6 +784,10 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     ->get();
                 $out = [];
                 foreach ($rows as $s) {
+                if ($s->scheduled_date && $s->scheduled_date->toDateString() === $nowLive->toDateString() && $s->end_time) {
+                    $endLiveDt = \App\Support\ClinicTime::parseAppointment($s->scheduled_date->toDateString() . ' ' . $s->end_time);
+                    if ($nowLive->greaterThanOrEqualTo($endLiveDt)) continue;
+                }
                     $cp = \App\Models\ClinicProvider::withoutGlobalScopes()->find($s->clinic_provider_id);
                     if (! $cp) continue;
                     $cpCamp = strtolower((string) ($cp->campus ?? 'qc'));
