@@ -665,6 +665,14 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         }
         $hasPickedDateOrTime = ! $latestDayInvalid && $latestTimeInvalidMsg === '' && count($mentionedDays) > 0 && $hasTimePicked;
         $detectedName = '';
+        foreach ($userMsgs as $umCheck) {
+            if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i[\x27’]?m|im)\s+([a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,}){0,3})/i', $umCheck, $explicitMatch)) {
+                $candidate = ucwords(strtolower(trim($explicitMatch[1])));
+                if (! preg_match('/\b(and|the|for|with|cavity|toothache|headache|fever|cough|sick|pain|dentist|physician|here|booking)\b/i', $candidate)) {
+                    $detectedName = $candidate;
+                }
+            }
+        }
         foreach ($userMsgs as $um) {
             if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i\x27m|im)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/i', $um, $nmPhrase)) {
                 $detectedName = trim($nmPhrase[1]);
