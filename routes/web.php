@@ -527,6 +527,14 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $r = \Illuminate\Support\Facades\Http::timeout(15)->post($u, ["contents" => [["role" => "user", "parts" => [["text" => "Say OK"]]]]]);
         return response()->json(["reply" => "STATUS: " . $r->status() . " | BODY: " . substr($r->body(), 0, 350)]);
     }
+    if (str_contains($transcript, "__test_gemini__")) {
+        $k = trim((string) config("services.gemini.key"));
+        if ($k === "") return response()->json(["reply" => "KEY IS EMPTY ON RAILWAY"]);
+        $isV = str_starts_with($k, "AQ.");
+        $u = "https://" . ($isV ? "https://googleapis.com" : "https://googleapis.com") . "/gemini-2.5-flash:generateContent?key=" . urlencode($k);
+        $r = \Illuminate\Support\Facades\Http::timeout(15)->post($u, ["contents" => [["role" => "user", "parts" => [["text" => "Say OK"]]]]]);
+        return response()->json(["reply" => "STATUS: " . $r->status() . " | BODY: " . substr($r->body(), 0, 350)]);
+    }
     $aiReply = (string) $gemini->ask($transcript, $instruction);
     } catch (\Throwable) {
         $aiReply = '';
@@ -561,7 +569,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             })();
         $hasTimePicked = (bool) preg_match('/(?<![0-9])([0-9]{1,2}:[0-9]{2}|[0-9]{1,2}[[:space:]]*(am|pm))(?![A-Za-z])/i', $allUserText);
         $mentionedDays = [];
-        if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $allUserText, $dayMatches)) {
+        $schedUserText = preg_replace('/.*\b(clinic\s*hours|open|oras)\b.*/i', '', $allUserText);
+        if (preg_match_all('/(?<![A-Za-z])(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)(?![A-Za-z])/i', $schedUserText, $dayMatches)) {
             $mentionedDays = array_map('strtolower', $dayMatches[1]);
         }
         $cleanSchedules = collect(explode("\n", $activeCampusContext))
@@ -691,6 +700,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $aiReply = $cleanSchedules !== ''
                     ? "We don't have a **{$targetType}** on duty on that day, {$firstName}. Here are the available **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich of those **dates and times** works best for you?"
                     : "There are no **{$targetType}** shifts scheduled on that day at **{$activeCampusName}**. Could you pick another **date and time**?";
+            } elseif (preg_match('/\b(sched|schedule|schedules|available|availability|options|list|slots)\b/i', $latestMsg) && $cleanSchedules !== '') {
+                $aiReply = "Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:\n\n{$cleanSchedules}\n\nWhich **date and time** works best for you?";
             } elseif (count($mentionedDays) > 0 && ! $hasTimePicked) {
                 $aiReply = "Got that day, {$firstName}! What **time** during the shift works best for you?";
             } elseif ($hasTimePicked && count($mentionedDays) === 0) {
