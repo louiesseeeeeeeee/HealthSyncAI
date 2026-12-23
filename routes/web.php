@@ -50,7 +50,6 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
  Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini, \App\Services\AppointmentAvailability $availability) {
-    try {
     $data = $request->validate([
         'action' => ['required', 'in:chat,summarize'],
         'messages' => ['required', 'array', 'min:1'],
@@ -70,6 +69,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     $fmtHours = function (string $cKey): string {
         $h = \App\Models\ClinicHoursSetting::forCampus($cKey);
         $wd = $h->weekday_open ? date('g:i A', strtotime($h->weekday_start)) . ' - ' . date('g:i A', strtotime($h->weekday_end)) : 'Closed';
+        $sat = $h->saturday_open ? date('g:i A', strtotime($h->saturday_start)) . ' - ' . date('g:i A', strtotime($h->saturday_end)) : 'Closed';
         $ln = date('g:i A', strtotime($h->lunch_start)) . ' - ' . date('g:i A', strtotime($h->lunch_end));
         return 'Mon-Fri ' . $wd . ', Sat ' . $sat . ' (Lunch break: ' . $ln . '; Sunday: Closed)';
     };
@@ -844,9 +844,6 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
     }
     }
     return response()->json(['reply' => $aiReply]);
-    } catch (\Throwable $e) {
-        return response()->json(["reply" => "DEBUG: " . $e->getMessage() . " (" . basename($e->getFile()) . ":" . $e->getLine() . ")"]);
-    }
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
