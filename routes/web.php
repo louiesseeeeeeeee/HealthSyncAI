@@ -553,7 +553,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         foreach ($userMsgs as $mLine) {
             if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i[\'’]?m|im)\s+([a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,}){0,3})/i', $mLine, $mExplicit)) {
                 $cand = ucwords(strtolower(trim($mExplicit[1])));
-                if (! preg_match('/\b(and|the|for|with|im|iam|cavity|toothache|headache|fever|cough|cold|flu|pain|acting|up|sick|dentist|physician|doctor|nurse|clinic|schedule|appointment|here|booking)\b/i', $cand)) {
+                if (! preg_match('/\b(and|the|for|with|im|iam|having|feeling|experiencing|suffering|getting|not|cavity|toothache|headache|fever|cough|cold|flu|pain|acting|up|sick|dentist|physician|doctor|nurse|clinic|schedule|appointment|here|booking)\b/i', $cand)) {
                     $lockedName = $cand;
                 }
             }
@@ -561,7 +561,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         if ($lockedName !== '') {
             $detectedName = $lockedName;
         }
-        if (preg_match('/\b(im|iam|cavity|toothache|headache|fever|cough|cold|flu|pain|acting|and|the|for|with|dentist|physician|hello|hi|yes|no|ok|okay|friday|monday|tuesday|wednesday|thursday|saturday|sunday|today|tomorrow)\b/i', (string) ($detectedName ?? ''))) {
+        if (preg_match('/\b(im|iam|having|feeling|experiencing|suffering|getting|not|cavity|toothache|headache|fever|cough|cold|flu|pain|acting|and|the|for|with|dentist|physician|hello|hi|yes|no|ok|okay|friday|monday|tuesday|wednesday|thursday|saturday|sunday|today|tomorrow)\b/i', (string) ($detectedName ?? ''))) {
             $detectedName = $lockedName;
         }
         $firstName = $detectedName !== '' ? explode(' ', trim($detectedName))[0] : 'there';
@@ -687,7 +687,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         foreach ($userMsgs as $umCheck) {
             if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i[\x27’]?m|im)\s+([a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,}){0,3})/i', $umCheck, $explicitMatch)) {
                 $candidate = ucwords(strtolower(trim($explicitMatch[1])));
-                if (! preg_match('/\b(and|the|for|with|im|iam|cavity|toothache|headache|fever|cough|sick|pain|dentist|physician|here|booking)\b/i', $candidate)) {
+                if (! preg_match('/\b(and|the|for|with|im|iam|having|feeling|experiencing|suffering|getting|not|cavity|toothache|headache|fever|cough|sick|pain|dentist|physician|here|booking)\b/i', $candidate)) {
                     $detectedName = $candidate;
                 }
             }
