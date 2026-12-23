@@ -12,7 +12,7 @@ class GeminiService
         $apiKey = trim((string) config('services.gemini.key'));
 
         if ($apiKey === '') {
-            return '';
+            return str_contains($prompt, '__test_gemini__') ? 'ERR: GEMINI_API_KEY is empty on Railway' : '';
         }
 
         $isVertexExpress = str_starts_with($apiKey, 'AQ.');
@@ -59,6 +59,6 @@ class GeminiService
             }
         }
 
-        return '';
+        return str_contains($prompt, '__test_gemini__') ? ('ERR: All models failed. Last status: ' . (isset($response) ? $response->status() . ' | ' . substr($response->body(), 0, 250) : 'Request Exception')) : '';
     }
 }
