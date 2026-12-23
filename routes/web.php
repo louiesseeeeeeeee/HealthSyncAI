@@ -462,6 +462,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
             $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
             $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
+            $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
+            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
             $lStartC = $safeTime($liveHrs?->lunch_start ?? $liveHrs?->lunch_break_start ?? null, '12:00');
             $lEndC = $safeTime($liveHrs?->lunch_end ?? $liveHrs?->lunch_break_end ?? null, '13:00');
 
@@ -622,6 +624,8 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 };
 
                 $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
+            $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
+            $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
             $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
             $openC = $safeTime($isSat ? ($liveHrs?->saturday_start ?? null) : ($liveHrs?->weekday_start ?? null), $isSat ? '09:00' : '08:00');
             $closeC = $safeTime($isSat ? ($liveHrs?->saturday_end ?? null) : ($liveHrs?->weekday_end ?? null), $isSat ? '18:00' : '19:00');
@@ -817,7 +821,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             preg_match_all('/(09\d{9}|\+639\d{9})/', $allUserText, $rmMobs);
             $revMob = $rmMobs[1][0] ?? 'Provided';
             $revEm = preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText, $rmEm) ? $rmEm[0] : 'Provided';
-            if (preg_match('/\\b(corrections?|changes?|updates?|edit|fix)\\b/i', $latestMsg) && str_word_count(trim($latestMsg)) <= 7 && ! preg_match('/(@|09\\d{9}|2\\d-|\\bto\\b)/i', $latestMsg)) {
+            if (preg_match('/\\b(change|corrections?|changes?|updates?|edit|fix)\\b/i', $latestMsg) && str_word_count(trim($latestMsg)) <= 8 && ! preg_match('/(@|09\\d{9}|2\\d-|\\bto\\b)/i', $latestMsg)) {
                 $aiReply = "Sure, {$firstName}! Please share the corrected detail (for example, your updated **Full Name**, **Course/Strand**, **Mobile Number**, or **Email**), and I'll update your summary right away.";
             } else {
             $isUpdateTurn = (bool) preg_match('/\b(change|update|edit|fix|correct|wrong|instead)\b/i', $latestMsg);
