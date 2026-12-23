@@ -655,6 +655,7 @@ class CheckIns extends Component
         $patient->appendCheckInSymptomSummary($checkIn);
 
         $patient->loadMissing('identity');
+        $patient->loadMissing('identity');
         return $patient;
     }
 
