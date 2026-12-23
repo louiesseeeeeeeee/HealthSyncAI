@@ -779,9 +779,18 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $liveSchedList = (function () use ($activeCampusKey, $targetType) {
                 $rows = \App\Models\ProviderSchedule::withoutGlobalScopes()
                     ->whereNotIn('availability_status', ['unavailable', 'off', 'cancelled'])
-                    ->orderBy('scheduled_date')
+                    ->whereDate('scheduled_date', '>=', \App\Support\ClinicTime::now()->toDateString())->orderBy('scheduled_date')
                     ->orderBy('start_time')
-                    ->get();
+                    ->get()->filter(function ($s) {
+                $nowC = \App\Support\ClinicTime::now();
+                $dStr = $s->scheduled_date ? \Carbon\Carbon::parse($s->scheduled_date)->toDateString() : '';
+                if ($dStr === '' || $dStr < $nowC->toDateString()) return false;
+                if ($dStr === $nowC->toDateString() && $s->end_time) {
+                    $endDt = \App\Support\ClinicTime::parseAppointment($dStr . ' ' . $s->end_time);
+                    if ($nowC->greaterThanOrEqualTo($endDt)) return false;
+                }
+                return true;
+            });
                 $out = [];
                 foreach ($rows as $s) {
                 if ($s->scheduled_date && $s->scheduled_date->toDateString() === \App\Support\ClinicTime::now()->toDateString() && $s->end_time) {
