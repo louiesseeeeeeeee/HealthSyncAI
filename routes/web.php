@@ -668,7 +668,6 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         foreach ($userMsgs as $um) {
             if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i\x27m|im)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/i', $um, $nmPhrase)) {
                 $detectedName = trim($nmPhrase[1]);
-                break;
             }
             $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
             if ($cleanUm !== '' && ! preg_match('/[0-9@]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student|in|at|on|from|where|qc|antipolo|campus|clinic|switch|whats|what|available|options|list|free|open)(?![A-Za-z])/i', $cleanUm)) {
