@@ -654,6 +654,7 @@ class CheckIns extends Component
         $checkIn->forceFill(['patient_id' => $patient->id])->save();
         $patient->appendCheckInSymptomSummary($checkIn);
 
+        $patient->loadMissing('identity');
         return $patient;
     }
 
