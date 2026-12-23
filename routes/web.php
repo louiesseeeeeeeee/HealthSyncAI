@@ -750,7 +750,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $pickUnique(["{$ack}Could you share your **WCC Student ID** (`20-QC00000` or `20-AC00000`)?", "{$ack}What is your **WCC Student ID** (format: `20-QC00000` or `20-AC00000`)?"]);
         } elseif ($detectedName === '') {
             $aiReply = $pickUnique(["Thanks for sharing your WCC Student ID (**{$validCode}**)! May I have your **Full Name** next?", "Got your Student ID (**{$validCode}**), thank you! What is your **Full Name**?"]);
-        } elseif (! $pickedOneSpecialist && ! $hasActualSymptoms) {
+        } elseif (! $hasActualSymptoms) {
             $aiReply = $pickUnique(["Thank you, {$firstName}! Would you like to book with a **Physician** (medical) or a **Dentist** (dental), and what symptoms bring you in?", "Got it, {$firstName}! Are you scheduling for a **Physician** or a **Dentist**, and what concern would you like checked?"]);
         } elseif (! $hasActualSymptoms) {
             $aiReply = $pickUnique(["Got it, {$firstName}—we'll set this up for a **{$targetType}**. What specific symptoms or reason for visit should I note?", "Understood, {$firstName} (**{$targetType}**). Could you briefly describe what symptoms or concern brings you in?"]);
