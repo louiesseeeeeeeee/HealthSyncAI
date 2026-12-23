@@ -614,6 +614,22 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $idPattern = '/(?<![A-Za-z0-9])[0-9]{2}-(QC|AC)[0-9]{5}(?![A-Za-z0-9])/i';
         $hasId = (bool) preg_match($idPattern, $allUserText, $idFound);
         $validCode = $hasId ? strtoupper($idFound[0]) : '';
+        $detectedName = '';
+        foreach ($userMsgs as $um) {
+            $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
+            if ($cleanUm !== '' && ! preg_match('/[0-9@]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student|in|at|on|from|where|qc|antipolo|campus|clinic|switch|whats|what|available|options|list|free|open)(?![A-Za-z])/i', $cleanUm)) {
+                $words = preg_split('/\s+/', $cleanUm);
+                if (in_array(count($words), [2, 3, 4, 5], true)) {
+                    if (str_contains($cleanUm, ',')) {
+                        [$last, $first] = array_map('trim', explode(',', $cleanUm, 2));
+                        $detectedName = trim("{$first} {$last}");
+                    } else {
+                        $detectedName = $cleanUm;
+                    }
+                }
+            }
+        }
+        $firstName = $detectedName !== '' ? explode(' ', $detectedName)[0] : 'there';
         $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tootache|toothach|tooth[[:space:]]*ache|cavity|gum|ngipin|pasta|bunot|linis|braces?|fever|fver|headache|headach|migraine|cough|caugh|cold|ubo|sipon|lagnat|sakit|pain|ache|dizzy|hilo|nausea|rash|allergy|flu|sore|stomach|stomache|vomit|diarrhea|injury|wound|sprain|swelling|chills|bp|check-?up|consult(?:ation)?|med[[:space:]]*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
         $latestDental = (bool) preg_match('/(?<![A-Za-z])(dentist|dental|tooth|toothache|cavity|ngipin|gum|extraction|cleaning)(?![A-Za-z])/i', $latestRaw);
         $latestMedical = (bool) preg_match('/(?<![A-Za-z])(physician|doctor|medical|fever|headache|cough|cold|lagnat|sakit|pain|ache|dizzy|nausea|rash|allergy|flu|sore|stomach|vomit|diarrhea|med[[:space:]]*cert|clearance)(?![A-Za-z])/i', $latestRaw);
@@ -711,22 +727,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             } catch (\Throwable) {}
         }
         $hasPickedDateOrTime = ! $latestDayInvalid && $latestTimeInvalidMsg === '' && count($mentionedDays) > 0 && $hasTimePicked;
-        $detectedName = '';
-        foreach ($userMsgs as $um) {
-            $cleanUm = trim((string) preg_replace($idPattern, '', $um), " ,.-");
-            if ($cleanUm !== '' && ! preg_match('/[0-9@]/', $cleanUm) && ! preg_match('/(?<![A-Za-z])(book|appointment|check|sched|hour|open|dentist|dental|doctor|physician|medical|tooth|toothache|fever|headache|cough|pain|hello|hi|help|yes|no|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|want|need|with|or|an|a|the|to|for|my|i|am|pm|male|female|single|married|street|brgy|barangay|city|mother|father|guardian|urgent|patient|emergency|student|in|at|on|from|where|qc|antipolo|campus|clinic|switch|whats|what|available|options|list|free|open)(?![A-Za-z])/i', $cleanUm)) {
-                $words = preg_split('/\s+/', $cleanUm);
-                if (in_array(count($words), [2, 3, 4, 5], true)) {
-                    if (str_contains($cleanUm, ',')) {
-                        [$last, $first] = array_map('trim', explode(',', $cleanUm, 2));
-                        $detectedName = trim("{$first} {$last}");
-                    } else {
-                        $detectedName = $cleanUm;
-                    }
-                }
-            }
-        }
-        $firstName = $detectedName !== '' ? explode(' ', $detectedName)[0] : '';
+
         $pickUnique = function (array $variants) use ($turnIdx, $latestRaw, $lastBotReply): string {
             $count = count($variants);
             $start = abs($turnIdx + crc32($latestRaw)) % $count;
@@ -925,6 +926,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     }
+    return response()->json(['reply' => $aiReply]);
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
 Route::get('/patient-check-in/live-providers', function () {
