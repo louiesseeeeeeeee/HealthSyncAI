@@ -541,24 +541,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
     }
 
     $aiReply = '';
-    try {
-        if (str_contains($transcript, "__test_gemini__")) {
-        $k = trim((string) config("services.gemini.key"));
-        if ($k === "") return response()->json(["reply" => "KEY IS EMPTY ON RAILWAY"]);
-        $isV = str_starts_with($k, "AQ.");
-        $u = "https://" . ($isV ? "https://googleapis.com" : "https://googleapis.com") . "/gemini-2.5-flash:generateContent?key=" . urlencode($k);
-        $r = \Illuminate\Support\Facades\Http::timeout(15)->post($u, ["contents" => [["role" => "user", "parts" => [["text" => "Say OK"]]]]]);
-        return response()->json(["reply" => "STATUS: " . $r->status() . " | BODY: " . substr($r->body(), 0, 350)]);
-    }
-    if (str_contains($transcript, "__test_gemini__")) {
-        $k = trim((string) config("services.gemini.key"));
-        if ($k === "") return response()->json(["reply" => "KEY IS EMPTY ON RAILWAY"]);
-        $isV = str_starts_with($k, "AQ.");
-        $u = "https://" . ($isV ? "https://googleapis.com" : "https://googleapis.com") . "/gemini-2.5-flash:generateContent?key=" . urlencode($k);
-        $r = \Illuminate\Support\Facades\Http::timeout(15)->post($u, ["contents" => [["role" => "user", "parts" => [["text" => "Say OK"]]]]]);
-        return response()->json(["reply" => "STATUS: " . $r->status() . " | BODY: " . substr($r->body(), 0, 350)]);
-    }
-    $aiReply = (string) $gemini->ask($transcript, $instruction);
+        $aiReply = '';
+        try {
+            $aiReply = (string) $gemini->ask($transcript, $instruction);
     } catch (\Throwable) {
         $aiReply = '';
     }
