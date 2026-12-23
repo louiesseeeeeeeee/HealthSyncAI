@@ -65,6 +65,7 @@ class ProviderSchedules extends Component
 
     public function mount(): void
     {
+        try {
         abort_unless(auth()->user()?->isAdmin() && auth()->user()?->hasWorkspaceAccess(), 403);
 
         $campus = strtolower(auth()->user()->campus ?: 'qc');
@@ -82,6 +83,7 @@ class ProviderSchedules extends Component
         $this->filterDateFrom = $today;
 
         try { try { $this->syncCampusProviderAccounts(); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); } } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); }
+        } catch (\Throwable $mountEx) { abort(200, 'MOUNT ERR: ' . $mountEx->getMessage() . ' @ ' . basename($mountEx->getFile()) . ':' . $mountEx->getLine()); }
     }
 
     public function saveClinicHours(): void
@@ -358,11 +360,11 @@ class ProviderSchedules extends Component
             ->orderBy('name')
             ->get(['id', 'name', 'role']);
 
-        return view('livewire.admin.provider-schedules', [
+        try { return view('livewire.admin.provider-schedules', [
             'providers' => $providers,
             'schedules' => $schedules,
             'campusDoctorAccounts' => $campusDoctorAccounts,
-        ]);
+        ]); } catch (\Throwable $renEx) { abort(200, 'RENDER ERR: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine()); }
     }
 
     public function exception(\Throwable $e, $stopPropagation): void
