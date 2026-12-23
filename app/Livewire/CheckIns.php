@@ -1002,4 +1002,11 @@ public function markTimeOut(int $checkInId): void
     }
 
 
+
+    public function exception(\Throwable $e, $stopPropagation): void
+    {
+        \Illuminate\Support\Facades\Log::error('CheckIns Livewire error', ['msg' => $e->getMessage(), 'file' => $e->getFile(), 'line' => $e->getLine()]);
+        session()->flash('status', 'Action failed: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        $stopPropagation();
+    }
 }

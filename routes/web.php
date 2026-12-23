@@ -546,6 +546,23 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         $aiReply = '';
     }
         $aiReply = trim($aiReply);
+                // Explicit name lock: only accept real human names, never symptoms or filler words
+        $lockedName = '';
+        foreach ($userMsgs as $mLine) {
+            if (preg_match('/\b(?:my\s+name\s+is|i\s+am|i[\'’]?m|im)\s+([a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,}){0,3})/i', $mLine, $mExplicit)) {
+                $cand = ucwords(strtolower(trim($mExplicit[1])));
+                if (! preg_match('/\b(and|the|for|with|cavity|toothache|headache|fever|cough|cold|flu|pain|acting|up|sick|dentist|physician|doctor|nurse|clinic|schedule|appointment|here|booking)\b/i', $cand)) {
+                    $lockedName = $cand;
+                }
+            }
+        }
+        if ($lockedName !== '') {
+            $detectedName = $lockedName;
+        }
+        if (preg_match('/\b(cavity|toothache|headache|fever|cough|cold|flu|pain|acting|and|the|for|with|dentist|physician|hello|hi|yes|no|ok|okay|friday|monday|tuesday|wednesday|thursday|saturday|sunday|today|tomorrow)\b/i', (string) ($detectedName ?? ''))) {
+            $detectedName = $lockedName;
+        }
+        $firstName = $detectedName !== '' ? explode(' ', trim($detectedName))[0] : 'there';
         if ($aiReply === '') {
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
         $allMsgs = collect($data['messages']);
