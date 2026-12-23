@@ -360,11 +360,11 @@ class ProviderSchedules extends Component
             ->orderBy('name')
             ->get(['id', 'name', 'role']);
 
-        try { return view('livewire.admin.provider-schedules', [
+        try { $v = view('livewire.admin.provider-schedules', [
             'providers' => $providers,
             'schedules' => $schedules,
             'campusDoctorAccounts' => $campusDoctorAccounts,
-        ]); } catch (\Throwable $renEx) { abort(200, 'RENDER ERR: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine()); }
+        ]); $v->render(); return $v; } catch (\Throwable $renEx) { abort(200, 'RENDER ERR: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine()); }
     }
 
     public function exception(\Throwable $e, $stopPropagation): void
