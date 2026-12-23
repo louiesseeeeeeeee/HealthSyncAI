@@ -364,5 +364,11 @@ class ProviderSchedules extends Component
             'campusDoctorAccounts' => $campusDoctorAccounts,
         ]);
     }
-}
 
+    public function exception(\Throwable $e, $stopPropagation): void
+    {
+        \Illuminate\Support\Facades\Log::error("ProviderSchedules error", ["msg" => $e->getMessage(), "file" => $e->getFile(), "line" => $e->getLine()]);
+        session()->flash("status_error", "Error: " . $e->getMessage() . " (" . basename($e->getFile()) . ":" . $e->getLine() . ")");
+        $stopPropagation();
+    }
+}
