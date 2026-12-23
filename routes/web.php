@@ -754,7 +754,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $aiReply = $pickUnique(["Thank you, {$firstName}! Would you like to book with a **Physician** (medical) or a **Dentist** (dental), and what symptoms bring you in?", "Got it, {$firstName}! Are you scheduling for a **Physician** or a **Dentist**, and what concern would you like checked?"]);
         } elseif (! $hasActualSymptoms) {
             $aiReply = $pickUnique(["Got it, {$firstName}—we'll set this up for a **{$targetType}**. What specific symptoms or reason for visit should I note?", "Understood, {$firstName} (**{$targetType}**). Could you briefly describe what symptoms or concern brings you in?"]);
-        } elseif (! $hasPickedDateOrTime) {
+        } elseif ($hasActualSymptoms && ! $hasPickedDateOrTime) {
             if ($latestTimeInvalidMsg !== '') {
                 $aiReply = $latestTimeInvalidMsg;
             } elseif ($latestDayInvalid) {
@@ -2228,9 +2228,18 @@ SYS;
         }
 
         if ($reply === '') {
-            $reply = $rawAi !== '' && !str_starts_with($rawAi, '{')
-                ? $rawAi
-                : "Right now on **{$campusLabel}**, there are **{$totalPatients} registered students/patients** in records, **{$activeInsideCount} inside the clinic**, and **{$todayApptsCount} appointments** scheduled today. Let me know which section you'd like to open!";
+            if ($rawAi !== '' && ! str_starts_with($rawAi, '{')) {
+                $reply = $rawAi;
+            } elseif (preg_match('/\\b(doctor|physician|dentist|dental|schedule|shift|duty|provider)\\b/i', $prompt)) {
+                $reply = "Here are the active **{$campusLabel}** clinic schedules:\n\n" . ($scheduleSummary !== '' ? $scheduleSummary : "• No active Physician or Dentist shifts scheduled right now.") . "\n\nOpen **Schedules** below to view or manage shifts.";
+            } elseif (preg_match('/\\b(how|where|guide|steps|directory|module|navigate|find|search|upload|import|manage)\\b/i', $prompt)) {
+                $mods = collect($allowedRoutes)->map(fn ($r) => "• **{$r['label']}** — {$r['desc']}")->implode("\n");
+                $reply = $mods !== ''
+                    ? "For your **{$roleLabel}** role on **{$campusLabel}**, here are your available modules to perform that action:\n\n{$mods}"
+                    : "Please use your workspace sidebar on **{$campusLabel}** to navigate your permitted modules.";
+            } else {
+                $reply = "Here is the live **{$campusLabel}** clinic status for your **{$roleLabel}** workspace:\n\n• **Registered Students/Patients:** {$totalPatients}\n• **Currently Inside Clinic:** {$activeInsideCount}\n• **Appointments Scheduled Today:** {$todayApptsCount}\n\nAsk me to look up any student by name or ID, check Physician/Dentist schedules, log an emergency time-in, or open any workspace section!";
+            }
         }
 
         return response()->json([
