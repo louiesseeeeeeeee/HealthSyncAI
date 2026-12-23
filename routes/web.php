@@ -209,7 +209,8 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 return "• {$type} — {$name} | {$dayName} (Duty: {$shiftStr}) | Open times: {$timesOnly} | Slot counts (share ONLY if asked): {$timesWithCounts}";
             });
 
-        $schedText = $scheduleLines->isEmpty()
+        $scheduleLines = $scheduleLines->filter()->values();
+            $schedText = $scheduleLines->isEmpty()
             ? "No physician or dentist schedules are currently posted for this week."
             : $scheduleLines->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
 
