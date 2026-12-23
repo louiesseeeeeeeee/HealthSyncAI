@@ -432,6 +432,14 @@ class CheckIns extends Component
                     $this->redirect(route('appointments') . '#appointments-card');
                 }
             } catch (DailyPatientNumberLimitReached) {
+            session()->flash('status', 'This check-in remains pending because today’s patient-number limit was reached. No patient record or appointment was created. Please try again tomorrow.');
+            return;
+        } catch (\Throwable $confirmEx) {
+            \Illuminate\Support\Facades\Log::error('CheckIn confirmAppointment failed', ['error' => $confirmEx->getMessage(), 'file' => $confirmEx->getFile(), 'line' => $confirmEx->getLine()]);
+            session()->flash('status', 'Unable to confirm request: ' . $confirmEx->getMessage() . ' (' . basename($confirmEx->getFile()) . ':' . $confirmEx->getLine() . ')');
+            return;
+        }
+        if (false) {
                 session()->flash(
                     'status',
                     'This check-in remains pending because today’s patient-number limit was reached. No patient record or appointment was created. Please try again tomorrow.',
@@ -479,6 +487,14 @@ class CheckIns extends Component
             }, 5);
 
         } catch (DailyPatientNumberLimitReached) {
+            session()->flash('status', 'This check-in remains pending because today’s patient-number limit was reached. No patient record or appointment was created. Please try again tomorrow.');
+            return;
+        } catch (\Throwable $confirmEx) {
+            \Illuminate\Support\Facades\Log::error('CheckIn confirmAppointment failed', ['error' => $confirmEx->getMessage(), 'file' => $confirmEx->getFile(), 'line' => $confirmEx->getLine()]);
+            session()->flash('status', 'Unable to confirm request: ' . $confirmEx->getMessage() . ' (' . basename($confirmEx->getFile()) . ':' . $confirmEx->getLine() . ')');
+            return;
+        }
+        if (false) {
             session()->flash(
                 'status',
                 'This check-in remains pending because today’s patient-number limit was reached. No patient or queue entry was created. Please try again tomorrow.',
