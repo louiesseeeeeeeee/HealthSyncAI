@@ -776,7 +776,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $spiel = "Thanks for sharing that, {$firstName}! ";
             if ($targetType === 'Dentist' && $priorMed) $spiel = "Since your concern is dental-related, a **Dentist** is the right specialist to treat that rather than a Physician—so I've switched your booking to our Dental clinic, {$firstName}! ";
             elseif ($targetType === 'Physician' && $priorDent) $spiel = "Since your concern is medical rather than dental, a **Physician** is the right specialist to check on that—so I've switched your booking to our Medical clinic, {$firstName}! ";
-            $liveSchedList = (function () use ($activeCampusKey, $targetType) {
+            $liveSchedList = (function () use ($activeCampusKey, $targetType, $allUserText) {
                 $rows = \App\Models\ProviderSchedule::withoutGlobalScopes()
                     ->whereNotIn('availability_status', ['unavailable', 'off', 'cancelled'])
                     ->whereDate('scheduled_date', '>=', \App\Support\ClinicTime::now()->toDateString())->orderBy('scheduled_date')
@@ -809,7 +809,34 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     $et = $s->end_time ? \Carbon\Carbon::parse($s->end_time)->format('g:i A') : '';
                     $out[] = "• **{$doc}** — {$dayLabel} ({$st} - {$et})";
                 }
-                return implode("\n", $out);
+                $asksMoreWeeks = (bool) preg_match('/\\b(next\\s+week|other\\s+dates?|more\\s+sched|later|january|following\\s+week|next\\s+month)\\b/i', (string) ($allUserText ?? ''));
+            if (! $asksMoreWeeks && count($out) > 2) {
+                $nowW = \App\Support\ClinicTime::now();
+                $thisWeekEnd = $nowW->copy()->endOfWeek(\Carbon\Carbon::SUNDAY)->toDateString();
+                $thisWeekRows = array_values(array_filter($out, function ($line) use ($nowW, $thisWeekEnd) {
+                    if (preg_match('/([A-Z][a-z]+,\\s+[A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4})/', $line, $dm)) {
+                        $d = \Carbon\Carbon::parse($dm[1])->toDateString();
+                        return $d >= $nowW->toDateString() && $d <= $thisWeekEnd;
+                    }
+                    return false;
+                }));
+                if (count($thisWeekRows) > 0) {
+                    $out = $thisWeekRows;
+                } else {
+                    $nextWeekEnd = $nowW->copy()->addWeek()->endOfWeek(\Carbon\Carbon::SUNDAY)->toDateString();
+                    $nextWeekRows = array_values(array_filter($out, function ($line) use ($nowW, $nextWeekEnd) {
+                        if (preg_match('/([A-Z][a-z]+,\\s+[A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4})/', $line, $dm)) {
+                            $d = \Carbon\Carbon::parse($dm[1])->toDateString();
+                            return $d >= $nowW->toDateString() && $d <= $nextWeekEnd;
+                        }
+                        return false;
+                    }));
+                    if (count($nextWeekRows) > 0) {
+                        $out = $nextWeekRows;
+                    }
+                }
+            }
+            return implode("\n", $out);
             })();
             $schedToUse = $cleanSchedules !== '' ? $cleanSchedules : $liveSchedList;
             $aiReply = $schedToUse !== '' ? "{$spiel}Here are the upcoming **{$targetType}** schedules at **{$activeCampusName}**:
