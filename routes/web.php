@@ -510,6 +510,13 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                         'reply' => "Today's shift has already passed (it's currently " . $nowMnlCheck->format('g:i A') . "). Please choose an upcoming date and time from the available schedule!",
                     ]);
                 }
+                $nowMnlCheck = \Carbon\Carbon::now('Asia/Manila');
+                $todayNameMnl = strtolower($nowMnlCheck->format('l'));
+                if ($rday === $todayNameMnl && $pm <= (((int) $nowMnlCheck->format('H')) * 60 + ((int) $nowMnlCheck->format('i')))) {
+                    return response()->json([
+                        'reply' => "Today's shift has already passed (it's currently " . $nowMnlCheck->format('g:i A') . "). Please choose an upcoming date and time from the available schedule!",
+                    ]);
+                }
                 $schedLines = collect(explode("\n", $activeCampusContext))
                     ->filter(fn ($line) => str_starts_with(trim($line), '• ' . $preType) && ! str_contains($line, 'Shift ended'));
                 foreach ($schedLines as $sLine) {
