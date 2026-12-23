@@ -50,6 +50,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
     ->middleware('throttle:10,1')
     ->name('patient-check-in.store');
  Route::post('/patient-check-in/ai-intake', function (Request $request, GeminiService $gemini, \App\Services\AppointmentAvailability $availability) {
+    try {
     $data = $request->validate([
         'action' => ['required', 'in:chat,summarize'],
         'messages' => ['required', 'array', 'min:1'],
@@ -260,91 +261,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $matchedPatients = collect();
         $matchedIdentities = collect();
         $historyContext = "STRICT PRIVACY & CONVERSATION STYLE: You are a warm, helpful public-facing clinic intake assistant. NEVER check, look up, confirm, or deny existing appointments, schedules, or clinic database records. If a visitor asks to check or look up an appointment, politely explain that for privacy and security, appointment updates and schedules are sent exclusively to the patient's registered email address—then offer to help them submit a new check-in or appointment request. SPECIALIST MISMATCH SPIEL: If a visitor initially asks for a Physician but describes a dental symptom (like toothache or cavity), politely explain that a Dentist is the right specialist for dental concerns before showing Dentist schedules (and vice versa for medical symptoms). NATURAL PARAPHRASING RULE: Always paraphrase your questions and acknowledgments naturally in your own words—never repeat the exact same sentence structure across turns, and never echo raw user input inside parentheses. STRICT TIME & SHIFT CUTOFF AWARENESS: The exact current time right now is {$nowManila->format('g:i A')} on {$todayStr}. NEVER offer or accept any appointment time that has already passed OR is within 30 minutes of the provider's shift ending (or clinic closing). If a provider's shift for today has already ended or is within 30 minutes of ending, clearly state that their shift for today has already ended and immediately offer their next upcoming available day and open times instead. WCC STUDENT ID FORMAT: Valid WCC Student IDs follow 20-QC00000 (Quezon City) or 20-AC00000 (Antipolo). If a student gives an ID that does not match 20-QC00000 or 20-AC00000, gently ask them to provide their valid WCC Student ID format. STRICT 1-2 QUESTION RULE (NO BULLET LISTS): Ask for AT MOST 1 or 2 fields per reply in a brief, friendly sentence—NEVER output a 3+ item bullet list of questions. Start by asking ONLY for their Full Name (and optionally what brings them in today). Across your turns, naturally collect all required form fields: Full Name, Student ID, Date of Birth & Age, Gender & Civil Status, Strand/Course, Mobile Number & Email Address, Home Address, Emergency Contact (Name, Relationship, Contact Number), and Symptoms or preferred schedule. Once collected, invite them to finish and fill out the optional sections on the form below.";
-        for ($__skip = 0; $__skip < 0; $__skip++) {
-        if ($extractedSid !== null) {
-            $normSid = preg_replace('/[^A-Z0-9]/', '', $extractedSid);
-            $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
-                ->with('identity')
-                ->where(function ($q) use ($extractedSid, $normSid) {
-                    $q->where('patient_number', $extractedSid)
-                      ->orWhereHas('identity', function ($iq) use ($extractedSid, $normSid) {
-                          $iq->whereRaw("REPLACE(REPLACE(UPPER(school_id), '-', ''), ' ', '') = ?", [$normSid]);
-                      });
-                })
-                ->limit(3)
-                ->get();
-            $matchedIdentities = \App\Models\PatientIdentity::withoutGlobalScopes()
-                ->whereRaw("REPLACE(REPLACE(UPPER(school_id), '-', ''), ' ', '') = ?", [$normSid])
-                ->limit(3)
-                ->get();
-        }
-
-        if ($matchedPatients->isEmpty() && $matchedIdentities->isEmpty()) {
-            $cleanWords = collect(preg_split('/[^a-zA-Z]+/', $patientMsgText) ?: [])
-                ->map(fn ($w) => trim($w))
-                ->filter(fn ($w) => strlen($w) >= 3 && ! in_array(strtolower($w), [
-                    'hello', 'hi', 'good', 'morning', 'afternoon', 'evening', 'po', 'opo', 'sir', 'maam',
-                    'check', 'record', 'records', 'existing', 'have', 'student', 'name', 'bsit', 'bsn',
-                    'bsba', 'bsa', 'bsmt', 'bspt', 'bsrt', 'bshm', 'bstm', 'humss', 'stem', 'abm', 'gas',
-                    'clinic', 'visit', 'appointment', 'walk', 'pain', 'headache', 'fever', 'cough', 'cold',
-                    'can', 'you', 'now', 'for', 'the', 'and', 'with', 'please', 'help', 'need', 'want',
-                ], true))
-                ->values();
-
-            $latestCleanWords = collect(preg_split('/[^a-zA-Z]+/', $latestPatientMsg) ?: [])
-                ->map(fn ($w) => trim($w))
-                ->filter(fn ($w) => strlen($w) >= 3 && ! in_array(strtolower($w), [
-                    'hello', 'hi', 'good', 'morning', 'afternoon', 'evening', 'po', 'opo', 'sir', 'maam',
-                    'check', 'record', 'records', 'existing', 'have', 'student', 'name', 'bsit', 'bsn',
-                    'bsba', 'bsa', 'bsmt', 'bspt', 'bsrt', 'bshm', 'bstm', 'humss', 'stem', 'abm', 'gas',
-                    'clinic', 'visit', 'appointment', 'walk', 'pain', 'headache', 'fever', 'cough', 'cold',
-                    'can', 'you', 'now', 'for', 'the', 'and', 'with', 'please', 'help', 'need', 'want',
-                    'what', 'about', 'how', 'does', 'there', 'any', 'from', 'campus', 'quezon', 'city', 'antipolo',
-                ], true))
-                ->values();
-            $candidateWords = $latestCleanWords->count() >= 2 ? $latestCleanWords : $cleanWords;
-
-            for ($wi = 0; $wi < $candidateWords->count() - 1; $wi++) {
-                $w1 = strtolower($candidateWords[$wi]);
-                $w2 = strtolower($candidateWords[$wi + 1]);
-                $matchedPatients = \App\Models\Patient::withoutGlobalScopes()
-                    ->with('identity')
-                    ->where(function ($q) use ($w1, $w2) {
-                        $q->whereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w1}%", "%{$w2}%"])
-                          ->orWhereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w2}%", "%{$w1}%"]);
-                    })
-                    ->limit(3)
-                    ->get();
-                $matchedIdentities = \App\Models\PatientIdentity::withoutGlobalScopes()
-                    ->where(function ($q) use ($w1, $w2) {
-                        $q->whereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w1}%", "%{$w2}%"])
-                          ->orWhereRaw('LOWER(first_name) LIKE ? AND LOWER(last_name) LIKE ?', ["%{$w2}%", "%{$w1}%"]);
-                    })
-                    ->limit(3)
-                    ->get();
-                }
-        if ($matchedPatients->isNotEmpty() || $matchedIdentities->isNotEmpty()) {
-                    break;
-                }
-            }
-        }
-
-        if ($matchedPatients->isNotEmpty()) {
-            $lines = $matchedPatients->map(function ($p) {
-                $sid = $p->identity?->school_id ?: 'N/A';
-                $camp = strtoupper((string) ($p->campus ?? 'QC'));
-                return "- {$p->full_name} (Student ID: {$sid}, Patient #: {$p->patient_number}, Campus: {$camp})";
-            })->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
-            $dbRecordContext = "";
-        } elseif ($matchedIdentities->isNotEmpty()) {
-            $lines = $matchedIdentities->map(function ($si) {
-                return "- {$si->first_name} {$si->last_name} (Student ID: {$si->school_id}, Program: " . ($si->strand_or_course ?: 'N/A') . ")";
-            })->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->map(fn ($line) => preg_replace('/\s*\|\s*Open times:.*$/i', '', $line))->implode("\n");
-            $dbRecordContext = "";
-        } else {
-            $dbRecordContext = "";
-        }
-
+        $dbRecordContext = "";
         $instHrsRow = null;
     try {
         $instHrsRow = \Illuminate\Support\Facades\DB::table('clinic_hours_settings')
@@ -926,6 +843,9 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern & Intake Answers: " . ($pMsgs->implode(" | ") ?: 'Visitor symptom intake recorded.') . "\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($dec['time'] !== '' ? " at {$dec['time']}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
+    }
+    } catch (\Throwable $e) {
+        return response()->json(["reply" => "ERR: " . $e->getMessage() . " @ " . basename($e->getFile()) . ":" . $e->getLine()]);
     }
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
