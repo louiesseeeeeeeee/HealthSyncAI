@@ -639,8 +639,13 @@ html, body {
 }
 @media (max-width: 640px) {
     .public-checkin-scroll-root {
-        height: calc(100dvh - 5.75rem) !important;
-        max-height: calc(100dvh - 5.75rem) !important;
+        height: calc(100dvh - 6.75rem) !important;
+        max-height: calc(100dvh - 6.75rem) !important;
+    }
+    .ai-hero-snap {
+        min-height: calc(100dvh - 6.75rem) !important;
+        padding: 0.5rem 0 0.75rem 0 !important;
+        gap: 0.5rem !important;
     }
     .public-checkin-layout {
         padding-left: 0.75rem !important;
@@ -648,6 +653,15 @@ html, body {
     }
     .healthsync-side-float {
         width: calc(100% - 1.5rem) !important;
+        padding: 0.5rem 0.75rem !important;
+    }
+    .healthsync-side-float p {
+        margin-bottom: 0.35rem !important;
+        font-size: 0.69rem !important;
+    }
+    .healthsync-side-float button {
+        padding: 0.32rem 0.75rem !important;
+        font-size: 0.7rem !important;
     }
 }
 </style>
