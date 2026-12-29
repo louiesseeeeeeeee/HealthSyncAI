@@ -316,13 +316,36 @@
     </div>
 
 @if ($showReviewModal && ! empty($reviewData))
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
+<div class="fixed inset-0 z-[2147483000] z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
 <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
 <div class="flex items-center justify-between border-b border-slate-200 bg-[#192f52] px-6 py-4 text-white">
 <div><p class="text-xs font-semibold uppercase tracking-wider text-cyan-200">Staff Verification &amp; Intake Review</p><h3 class="text-lg font-bold">Review Student Submission Before Accepting</h3></div>
 <button type="button" wire:click="closeReviewModal" class="rounded-lg p-1.5 text-slate-200 hover:bg-white/10">✕</button>
 </div>
 <div class="space-y-4 p-6 text-sm">
+                        @if(!empty($reviewData['ai_past_suggestion']))
+                            <div class="mb-4 rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50 p-4 shadow-sm">
+                                <div class="flex items-start gap-3">
+                                    <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white font-bold text-xs shadow-sm">AI</div>
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-xs font-extrabold uppercase tracking-wider text-amber-900">HealthSyncAI Schedule Advisor</p>
+                                            <span class="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900">Past Schedule</span>
+                                        </div>
+                                        <p class="mt-1 text-sm font-bold text-slate-900">{{ $reviewData['ai_past_suggestion']['headline'] }}</p>
+                                        <p class="mt-1 text-xs leading-relaxed text-slate-700">{{ $reviewData['ai_past_suggestion']['advice'] }}</p>
+                                        @if(!empty($reviewData['ai_past_suggestion']['slots']))
+                                            <div class="mt-2.5 flex flex-wrap gap-1.5">
+                                                @foreach($reviewData['ai_past_suggestion']['slots'] as $slot)
+                                                    <span class="inline-flex items-center rounded-md border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">{{ $slot }}</span>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
 @if ($reviewData['identity_found'] && $reviewData['sid_matches'] && $reviewData['name_matches'])
 <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-900"><p class="font-bold">✓ Verified Match in Student Identities ({{ $reviewData['campus'] }})</p><p class="mt-0.5 text-xs">Student ID <strong>{{ $reviewData['official_school_id'] }}</strong> and name match the official campus roster.</p></div>
 @elseif ($reviewData['identity_found'])
@@ -411,6 +434,11 @@
 <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
 <button type="button" wire:click="closeReviewModal" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
 <button type="button" wire:click="rejectCheckIn({{ ($reviewData['id'] ?? '') }}); closeReviewModal()" class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">Decline Request</button>
+                        @if(!empty($reviewData['is_past_appointment']))
+                            <button type="button" wire:click="convertPastAppointmentToWalkIn" class="inline-flex items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700">
+                                Convert to Walk-In Today
+                            </button>
+                        @endif
 <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">✓ Confirm &amp; Accept Student</button>
 </div>
 </div>
