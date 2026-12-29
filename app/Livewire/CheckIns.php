@@ -285,7 +285,8 @@ class CheckIns extends Component
             'submitted_at' => $checkIn->created_at ? \App\Support\ClinicTime::formatAppointment($checkIn->created_at, 'M d, Y g:i A') : '—',
             'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
             'is_past_appointment' => $checkIn->visit_type === 'online_appointment' && $checkIn->requested_at && $checkIn->requested_at->lt(\App\Support\ClinicTime::now()),
-            'ai_past_suggestion' => (function () use ($checkIn, $campus) {
+            'ai_past_suggestion' => (function () use ($checkIn) {
+                $campus = strtoupper((string) ($checkIn->campus ?? "QC"));
                 if ($checkIn->visit_type !== 'online_appointment' || ! $checkIn->requested_at || ! $checkIn->requested_at->lt(\App\Support\ClinicTime::now())) {
                     return null;
                 }
