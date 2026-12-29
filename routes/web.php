@@ -993,7 +993,7 @@ Route::get('/patient-check-in/live-providers', function () {
 Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
     ->middleware('throttle:30,1')
     ->name('patient-appointments.availability');
-Route::bind('checkIn', fn ($value) => \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($value));
+Route::bind('checkIn', fn ($value) => \App\Models\PatientCheckIn::withoutGlobalScopes()->findOrFail($value));
 Route::bind('appointment', fn ($value) => \App\Models\Appointment::withoutGlobalScopes()->findOrFail($value));
 
 Route::get('/patient-visits/{checkIn}', [PatientCheckInController::class, 'status'])
@@ -1339,7 +1339,7 @@ Route::get('/medical-records', MedicalRecords::class)
         $roleItems = collect();
 
         if ($isAdminOrStaff) {
-            $roleItems = \App\Models\CheckIn::withoutGlobalScopes()
+            $roleItems = \App\Models\PatientCheckIn::withoutGlobalScopes()
                 ->where('status', 'pending')
                 ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
                 ->latest()
@@ -1447,7 +1447,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
     $combined = $id . ' ' . $url;
 
     if (preg_match('/(?:pending-checkin|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
-        $ci = \App\Models\CheckIn::withoutGlobalScopes()->find((int) $m[1]);
+        $ci = \App\Models\PatientCheckIn::withoutGlobalScopes()->find((int) $m[1]);
         if (! $ci) {
             return response()->json(['available' => false, 'title' => 'Request Unavailable', 'message' => 'This check-in request is no longer available or was already removed.']);
         }
@@ -2050,7 +2050,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
                 $latestPatRecord = $campusPatients->whereIn('id', $relatedPatientIds)->sortByDesc('id')->first() ?? $pat;
                 $latestPatNo = $latestPatRecord->patient_number ?? $sid;
 
-                $visitCount = \App\Models\CheckIn::withoutGlobalScopes()
+                $visitCount = \App\Models\PatientCheckIn::withoutGlobalScopes()
                     ->whereIn('patient_id', !empty($nonNullPatIds) ? $nonNullPatIds : [-1])
                     ->count();
 
@@ -2063,7 +2063,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
                 $apptCount = $appts->count();
                 $latestAppt = $appts->first();
 
-                $lastCheckin = \App\Models\CheckIn::withoutGlobalScopes()
+                $lastCheckin = \App\Models\PatientCheckIn::withoutGlobalScopes()
                     ->where('patient_id', $pat->id)
                     ->latest()
                     ->first();
@@ -2479,7 +2479,7 @@ SYS;
     })->name('workspace.visitor-log.time-in');
 
     Route::post('/workspace/visitor-log/{checkin}/time-out', function ($checkin) {
-        $record = \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($checkin);
+        $record = \App\Models\PatientCheckIn::withoutGlobalScopes()->findOrFail($checkin);
         $nowManila = now('Asia/Manila');
         $updates = [
             'completed_at' => $nowManila,
@@ -2524,7 +2524,7 @@ SYS;
         $submittedPatNum = trim((string) $request->input('patient_number'));
         $isTakenPat = $submittedPatNum !== '' && (
             \App\Models\Patient::withoutGlobalScopes()->withTrashed()->where('patient_number', $submittedPatNum)->where('id', '!=', $patient?->id ?? 0)->exists()
-            || \App\Models\CheckIn::withoutGlobalScopes()->where('identity_number', $submittedPatNum)->where('id', '!=', $checkin->id)->exists()
+            || \App\Models\PatientCheckIn::withoutGlobalScopes()->where('identity_number', $submittedPatNum)->where('id', '!=', $checkin->id)->exists()
         );
         if ($submittedPatNum === '' || preg_match('/^PAT-[A-Z0-9]+$/i', $submittedPatNum) || $isTakenPat) {
             $submittedPatNum = \App\Models\Patient::generatePatientNumber($campusCode, true);
