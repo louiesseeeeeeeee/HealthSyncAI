@@ -76,8 +76,10 @@ html, body {
     >
         {{-- Campus Selection Popup Modal (Shows before Guided Intake & Form) --}}
         <div
-            x-cloak
+            id="public-campus-modal"
             x-show="selectedCampus === ''"
+            x-bind:style="selectedCampus === '' ? 'display: flex;' : 'display: none;'"
+            style="{{ old('campus') || request()->filled('campus') ? 'display: none;' : 'display: flex;' }}"
             class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
