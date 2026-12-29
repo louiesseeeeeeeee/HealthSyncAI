@@ -378,6 +378,7 @@ class CheckIns extends Component
                     ];
                 }
             })(),
+            'ai_intake_summary' => trim((string) ($checkIn->symptom_summary ?? '')) ?: (trim((string) ($checkIn->reason_for_visit ?? '')) ?: 'No symptoms or visit reason provided.'),
             'identity_found' => $sidRec !== null,
             'sid_matches' => $sidRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
             'name_matches' => $sidRec !== null && strtolower(trim((string) $sidRec->first_name)) === strtolower(trim((string) $checkIn->first_name)) && strtolower(trim((string) $sidRec->last_name)) === strtolower(trim((string) $checkIn->last_name)),
