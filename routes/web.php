@@ -1301,21 +1301,37 @@ Route::get('/medical-records', MedicalRecords::class)
         $cacheSeen = (array) \Illuminate\Support\Facades\Cache::get($cacheKey, []);
         $seenIds = array_unique(array_merge($sessionSeen, $cacheSeen));
 
-        $dbItems = $user->notifications()->latest()->limit(25)->get()->map(function ($n) use ($seenIds, $user) {
+        $rawCampus = strtolower(trim((string) ($user->campus ?? 'qc')));
+    $campusUpper = match (true) {
+        $rawCampus === '' || str_contains($rawCampus, 'qc') || str_contains($rawCampus, 'quezon') => 'QC',
+        str_contains($rawCampus, 'antipolo') => 'ANTIPOLO',
+        str_contains($rawCampus, 'cal') => 'CAL',
+        default => strtoupper($rawCampus),
+    };
+    $roleStr = strtolower(trim((string) ($user->role ?? '')));
+    $isSuperAdmin = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) || $roleStr === 'super_admin';
+    $isAdmin = ! $isSuperAdmin && ((method_exists($user, 'isAdmin') && $user->isAdmin()) || $roleStr === 'admin');
+    $isClinicStaff = ! $isSuperAdmin && ! $isAdmin && ((method_exists($user, 'isClinicStaff') && $user->isClinicStaff()) || in_array($roleStr, ['clinic_staff', 'nurse', 'staff'], true));
+    $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician())
+        || (method_exists($user, 'isDentist') && $user->isDentist())
+        || in_array($roleStr, ['physician', 'dentist', 'doctor'], true);
+
+    $dbItems = $user->notifications()->latest()->limit(25)->get()->map(function ($n) use ($seenIds, $isSuperAdmin, $isClinicStaff, $isPhysician) {
         $data = (array) ($n->data ?? []);
         $type = (string) $n->type;
         $rawUrl = trim((string) ($data['url'] ?? ''));
         $targetId = $data['highlight'] ?? $data['checkin_id'] ?? $data['check_in_id'] ?? $data['appointment_id'] ?? $data['patient_id'] ?? $data['user_id'] ?? $data['schedule_id'] ?? null;
+
         if (! $targetId && preg_match('/(?:check-?in|highlightCheckIn|appt|appointment)[#=-](\d+)/i', $rawUrl . ' ' . ($data['message'] ?? ''), $tm)) {
             $targetId = (str_contains(strtolower($tm[0]), 'appt') || str_contains(strtolower($tm[0]), 'appoint') ? 'appt-' : 'check-in-') . $tm[1];
         }
 
-        if ($rawUrl === '' || $rawUrl === '#') {
+        if ($rawUrl === '' || $rawUrl === '#' || str_starts_with($rawUrl, '/admin/users')) {
             $rawUrl = match (true) {
-                str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => url('/check-ins'),
-                str_contains($type, 'StudentIdentit') => url('/patient-identities'),
-                str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) ? url('/super-admin/accounts') : url('/admin/users'),
-                str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => ($user && method_exists($user, 'isPhysician') && ($user->isPhysician() || $user->isDentist())) ? url('/physician/consultations') : url('/appointments'),
+                str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => ($isClinicStaff || $isSuperAdmin) ? url('/check-ins') : url('/dashboard'),
+                str_contains($type, 'StudentIdentit') => ($isClinicStaff || $isSuperAdmin) ? url('/patient-identities') : url('/dashboard'),
+                str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => $isSuperAdmin ? url('/super-admin/accounts') : url('/dashboard'),
+                str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => $isPhysician ? url('/physician/consultations') : ($isClinicStaff ? url('/check-ins') : url('/dashboard')),
                 default => url('/dashboard'),
             };
         }
@@ -1334,33 +1350,19 @@ Route::get('/medical-records', MedicalRecords::class)
         ];
     });
 
-    $rawCampus = strtolower(trim((string) ($user->campus ?? 'qc')));
-    $campusUpper = match (true) {
-        $rawCampus === '' || str_contains($rawCampus, 'qc') || str_contains($rawCampus, 'quezon') => 'QC',
-        str_contains($rawCampus, 'antipolo') => 'ANTIPOLO',
-        str_contains($rawCampus, 'cal') => 'CAL',
-        default => strtoupper($rawCampus),
-    };
-    $roleStr = strtolower(trim((string) ($user->role ?? '')));
-    $isSuperAdmin = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) || $roleStr === 'super_admin';
-    $isAdminOrStaff = $isSuperAdmin
-        || (method_exists($user, 'isAdmin') && $user->isAdmin())
-        || (method_exists($user, 'isClinicStaff') && $user->isClinicStaff())
-        || in_array($roleStr, ['admin', 'super_admin', 'clinic_staff', 'nurse', 'staff'], true);
-    $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician())
-        || (method_exists($user, 'isDentist') && $user->isDentist())
-        || in_array($roleStr, ['physician', 'dentist', 'doctor'], true);
-
     $roleItems = collect();
-
     try {
-        if ($isAdminOrStaff) {
+        if ($isClinicStaff) {
             $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
                 ? \App\Models\PatientCheckIn::class
                 : \App\Models\CheckIn::class;
 
-            $pendingRows = $checkInClass::query()
+            $pendingRows = $checkInClass::withoutGlobalScopes()
                 ->whereIn('status', ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'])
+                ->where(function ($q) use ($campusUpper) {
+                    $q->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                      ->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']);
+                })
                 ->latest()
                 ->limit(15)
                 ->get();
@@ -1368,21 +1370,25 @@ Route::get('/medical-records', MedicalRecords::class)
             $roleItems = $pendingRows->map(function ($ci) use ($seenIds) {
                 $notifId = 'pending-checkin-' . $ci->id;
                 $name = trim(($ci->first_name ?? '') . ' ' . ($ci->last_name ?? '')) ?: ($ci->patient?->full_name ?? 'Patient');
-                $type = ($ci->visit_type ?? '') === 'online_appointment' ? 'online appointment request' : 'walk-in check-in';
+                $type = ($ci->visit_type ?? '') === 'online_appointment' ? 'online appointment submission' : 'walk-in check-in submission';
                 return [
                     'id' => $notifId,
-                    'title' => 'New Patient Check-In (Needs Review)',
-                    'message' => "{$name} submitted a {$type}.",
-                    'url' => url('/check-ins?highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#checkin-' . $ci->id),
+                    'title' => 'Appointment / Check-In Submission',
+                    'message' => "{$name} submitted an {$type} awaiting clinic review.",
+                    'url' => url('/check-ins?highlight=check-in-' . $ci->id . '&highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#check-in-' . $ci->id),
                     'is_read' => in_array($notifId, $seenIds, true),
                     'created_at' => $ci->created_at?->diffForHumans() ?? 'Just now',
                 ];
             });
         } elseif ($isPhysician) {
-            $roleItems = \App\Models\Appointment::query()
+            $roleItems = \App\Models\Appointment::withoutGlobalScopes()
                 ->with('patient:id,first_name,middle_name,last_name,patient_number')
                 ->where('physician_user_id', $user->id)
-                ->whereNotIn('status', ['cancelled', 'completed'])
+                ->where(function ($q) use ($campusUpper) {
+                    $q->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                      ->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']);
+                })
+                ->whereNotIn('status', ['cancelled', 'completed', 'rejected', 'declined', 'no_show'])
                 ->latest()
                 ->limit(15)
                 ->get()
@@ -1401,7 +1407,7 @@ Route::get('/medical-records', MedicalRecords::class)
                 });
         }
     } catch (\Throwable $e) {
-        \Illuminate\Support\Facades\Log::warning('Notification feed roleItems fallback: ' . $e->getMessage());
+        \Illuminate\Support\Facades\Log::warning('Notification feed scoped query error: ' . $e->getMessage());
     }
 
     $seenDedupKeys = [];
@@ -1465,35 +1471,73 @@ Route::get('/medical-records', MedicalRecords::class)
     })->name('workspace.notifications.mark-seen');
 
 Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http\Request $request) {
+    $user = $request->user();
     $url = (string) $request->input('url', '');
     $id = (string) $request->input('id', '');
     $combined = $id . ' ' . $url;
 
+    if ($user && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)) {
+        $dbNotif = $user->notifications()->where('id', $id)->first();
+        if (! $dbNotif) {
+            return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This notification is no longer available for your account.']);
+        }
+        $data = (array) ($dbNotif->data ?? []);
+        $linkedCheckInId = $data['checkin_id'] ?? $data['check_in_id'] ?? null;
+        if (! $linkedCheckInId && preg_match('/(?:check-?in|highlightCheckIn)[#=-](\d+)/i', json_encode($data) . ' ' . $url, $cm)) {
+            $linkedCheckInId = (int) $cm[1];
+        }
+        if ($linkedCheckInId) {
+            $checkInClass = class_exists(\App\Models\PatientCheckIn::class) ? \App\Models\PatientCheckIn::class : \App\Models\CheckIn::class;
+            $ci = $checkInClass::withoutGlobalScopes()->find((int) $linkedCheckInId);
+            if (! $ci) {
+                return response()->json(['available' => false, 'title' => 'Submission Unavailable', 'message' => 'This appointment / check-in submission is no longer available or has been removed.']);
+            }
+            $status = strtolower((string) ($ci->status ?? ''));
+            if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
+                $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
+                return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment submission has already been {$label} by the clinic staff."]);
+            }
+        }
+        if ($dbNotif->read_at !== null || ($dbNotif->created_at && $dbNotif->created_at->lt(now()->subDays(2)))) {
+            $dbNotif->markAsRead();
+            return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This past appointment/clinic notification has expired or was already handled.']);
+        }
+    }
+
     if (preg_match('/(?:pending-checkin|check-in|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
-        $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
-            ? \App\Models\PatientCheckIn::class
-            : \App\Models\CheckIn::class;
+        $checkInClass = class_exists(\App\Models\PatientCheckIn::class) ? \App\Models\PatientCheckIn::class : \App\Models\CheckIn::class;
         $ci = $checkInClass::withoutGlobalScopes()->find((int) $m[1]);
         if (! $ci) {
-            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This check-in request is no longer available or has already been removed.']);
+            return response()->json(['available' => false, 'title' => 'Submission Unavailable', 'message' => 'This appointment / check-in submission is no longer available or has been removed.']);
         }
         $status = strtolower((string) ($ci->status ?? ''));
         if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
             $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
-            return response()->json(['available' => false, 'title' => 'Notification Already Handled', 'message' => "This check-in request has already been {$label} by the care team."]);
+            return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment submission has already been {$label} by the clinic staff."]);
         }
     }
 
     if (preg_match('/(?:assigned-appt|appt|appointment_id)[=-](\d+)/i', $combined, $m)) {
         $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $m[1]);
         if (! $appt) {
-            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This appointment is no longer available or has been removed.']);
+            return response()->json(['available' => false, 'title' => 'Appointment Unavailable', 'message' => 'This appointment is no longer available or has been removed.']);
         }
         $status = strtolower((string) ($appt->status ?? ''));
         if (in_array($status, ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
             $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
-            return response()->json(['available' => false, 'title' => 'Notification Already Handled', 'message' => "This appointment has already been {$label}."]);
+            return response()->json(['available' => false, 'title' => 'Appointment Already Handled', 'message' => "This appointment has already been {$label}."]);
         }
+    }
+
+    $parsedPath = parse_url($url, PHP_URL_PATH) ?: '';
+    if ($parsedPath === '' || str_starts_with($parsedPath, '/admin/users')) {
+        return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This past notification is no longer available or has already been processed.']);
+    }
+    try {
+        $subReq = \Illuminate\Http\Request::create($parsedPath, 'GET');
+        \Illuminate\Support\Facades\Route::getRoutes()->match($subReq);
+    } catch (\Throwable $e) {
+        return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'The destination for this notification is no longer available.']);
     }
 
     return response()->json(['available' => true]);
