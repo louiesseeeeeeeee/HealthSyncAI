@@ -573,15 +573,16 @@ html, body {
 }
 @media (max-width: 1100px) {
     .healthsync-side-float {
-        position: sticky !important;
-        top: 0.5rem !important;
-        left: 0 !important;
-        right: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        margin: 0 auto 0.75rem auto !important;
-        padding: 0.65rem 0.85rem !important;
+        position: fixed !important;
+        top: 4.35rem !important;
+        left: 0.75rem !important;
+        right: 0.75rem !important;
+        width: auto !important;
+        max-width: calc(100vw - 1.5rem) !important;
+        margin: 0 !important;
+        padding: 0.65rem 0.9rem !important;
         display: flex !important;
+        flex-direction: row !important;
         align-items: center !important;
         justify-content: space-between !important;
         gap: 0.75rem !important;
@@ -589,17 +590,25 @@ html, body {
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12) !important;
     }
     .healthsync-side-float p {
+        display: block !important;
+        width: auto !important;
+        min-width: 0 !important;
+        flex: 1 1 auto !important;
         margin: 0 !important;
         font-size: 0.72rem !important;
         line-height: 1.35 !important;
-        flex: 1 !important;
+        white-space: normal !important;
+        word-break: normal !important;
     }
     .healthsync-side-float button {
         width: auto !important;
-        shrink: 0 !important;
+        flex: 0 0 auto !important;
         white-space: nowrap !important;
         padding: 0.5rem 0.9rem !important;
         animation: none !important;
+    }
+    .public-checkin-scroll-root main {
+        padding-top: 5.5rem !important;
     }
 }
 @media (max-width: 768px) {
