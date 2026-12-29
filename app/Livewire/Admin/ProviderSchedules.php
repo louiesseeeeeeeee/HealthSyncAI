@@ -196,25 +196,46 @@ class ProviderSchedules extends Component
         $this->selected_dates = [];
     }
 
+    private function normalizeCampus(?string $campus): string
+    {
+        $val = strtolower(trim((string) $campus));
+        return match (true) {
+            $val === '' || str_contains($val, 'qc') || str_contains($val, 'quezon') => 'qc',
+            str_contains($val, 'antipolo') => 'antipolo',
+            str_contains($val, 'cal') => 'cal',
+            default => $val,
+        };
+    }
+
     private function syncCampusProviderAccounts(): void
     {
-        $campus = strtolower(auth()->user()->campus ?: 'qc');
+        $adminCampus = $this->normalizeCampus(auth()->user()?->campus);
+        $cols = array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('clinic_providers'));
 
         $staffAccounts = User::query()
             ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST, User::ROLE_CLINIC_STAFF])
-            ->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $campus])
-            ->where('is_active', true)
-            ->get();
+            ->where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
+            })
+            ->get()
+            ->filter(fn ($u) => empty($u->campus) || $this->normalizeCampus($u->campus) === $adminCampus);
 
         foreach ($staffAccounts as $account) {
-            ClinicProvider::firstOrCreate(
+            $attrs = array_intersect_key([
+                'name' => $account->name,
+                'provider_type' => match ($account->role) {
+                    User::ROLE_DENTIST => 'dentist',
+                    User::ROLE_CLINIC_STAFF => 'nurse',
+                    default => 'physician',
+                },
+                'campus' => $adminCampus,
+                'is_active' => true,
+                'created_by_user_id' => auth()->id(),
+            ], $cols);
+
+            ClinicProvider::updateOrCreate(
                 ['user_id' => $account->id],
-                [
-                    'name' => $account->name,
-                    'provider_type' => match ($account->role) { User::ROLE_DENTIST => 'dentist', User::ROLE_CLINIC_STAFF => 'nurse', default => 'physician' },
-                    'is_active' => true,
-                    'created_by_user_id' => auth()->id(),
-                ]
+                $attrs
             );
         }
     }
@@ -346,15 +367,17 @@ class ProviderSchedules extends Component
     {
         $campus = strtolower(auth()->user()->campus ?: 'qc');
 
+        $adminCampus = $this->normalizeCampus(auth()->user()?->campus);
         $providers = ClinicProvider::query()
-            ->where('is_active', true)
-            ->where(function ($q) use ($campus) {
-                $q->whereNull('user_id')
-                  ->orWhereHas('user', fn ($u) => $u->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $campus]));
+            ->where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
             })
+            ->with('user')
             ->orderBy('provider_type')
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
+            ->values();
 
         $schedules = ProviderSchedule::query()
             ->with('clinicProvider:id,name,provider_type')
