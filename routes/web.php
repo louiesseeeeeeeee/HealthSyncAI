@@ -354,7 +354,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
         ]);
     }
 
-    $isCheckingAppt = (bool) preg_match('/\b(check|verify|look[[:space:]]*up|find|status|resend|notif|did\s+not\s+receive|my\s+appointment|existing\s+appointment)\b/i', $transcriptLower)
+    $isAskingProvider = (bool) preg_match('/\\b(dr|doctor|dentist|physician|available|availability|on[[:space:]]+duty|in[[:space:]]+clinic|present|who[[:space:]]+is)\\b/i', $transcriptLower);
+    $isCheckingAppt = ! $isAskingProvider
+        && (bool) preg_match('/\\b(my[[:space:]]+appointment|existing[[:space:]]+appointment|appointment[[:space:]]+status|check[[:space:]]+(my[[:space:]]+)?(appointment|booking|record|status)|verify[[:space:]]+(my[[:space:]]+)?(appointment|booking|record)|look[[:space:]]+up[[:space:]]+(my[[:space:]]+)?(appointment|booking|record)|resend[[:space:]]+(my[[:space:]]+)?(appointment|details|email|notification)|did[[:space:]]+not[[:space:]]+receive[[:space:]]+(my[[:space:]]+)?(appointment|email|notification|code))\\b/i', $transcriptLower)
         && ! preg_match('/\b(book|new\s+appointment|schedule\s+an\s+appointment|make\s+an\s+appointment)\b/i', $transcriptLower);
 
     if ($isCheckingAppt) {
