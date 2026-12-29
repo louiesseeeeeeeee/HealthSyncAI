@@ -347,7 +347,18 @@
                                 <div class="min-w-0 flex-1">
                                     <p class="font-bold text-amber-950">{{ $reviewData['ai_past_suggestion']['headline'] ?? '' }}</p>
                                     <p class="mt-0.5 leading-snug text-amber-900">{{ $reviewData['ai_past_suggestion']['advice'] ?? '' }}</p>
-                                    @if (!empty($reviewData['matched_patient']))
+                                    <?php if (!empty($reviewData['ai_past_suggestion']['slots'])): ?>
+                                        <div class="mt-1.5 flex flex-wrap gap-1">
+                                            <?php foreach ($reviewData['ai_past_suggestion']['slots'] as $slot): ?>
+                                                <span class="rounded border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{{ $slot }}</span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+@if (!empty($reviewData['matched_patient']))
                         <div class="rounded-xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
@@ -360,24 +371,13 @@
                             </div>
                         </div>
                     @else
-                    <?php if (!empty($reviewData['ai_past_suggestion']['slots'])): ?>
-                                        <div class="mt-1.5 flex flex-wrap gap-1">
-                                            <?php foreach ($reviewData['ai_past_suggestion']['slots'] as $slot): ?>
-                                                <span class="rounded border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{{ $slot }}</span>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-@if ($reviewData['identity_found'] && $reviewData['sid_matches'] && $reviewData['name_matches'])
+                    @if ($reviewData['identity_found'] && $reviewData['sid_matches'] && $reviewData['name_matches'])
 <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-emerald-900"><p class="font-bold">✓ Verified Match in Student Identities ({{ ($reviewData['campus'] ?? '-') }})</p><p class="mt-0.5 text-xs">Student ID <strong>{{ ($reviewData['official_school_id'] ?? '-') }}</strong> and name match the official campus roster.</p></div>
 @elseif ($reviewData['identity_found'])
 <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900"><p class="font-bold">⚠ Partial Match — Verify Student ID &amp; Details Carefully</p><p class="mt-0.5 text-xs">Roster ID: <strong>{{ ($reviewData['official_school_id'] ?? '-') }}</strong> | Roster Name: <strong>{{ ($reviewData['official_name'] ?? '-') }}</strong></p></div>
 @else
 <div class="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900"><p class="font-bold">✕ Not Found in Student Identities ({{ ($reviewData['campus'] ?? '-') }})</p><p class="mt-0.5 text-xs">Student ID <strong>{{ ($reviewData['submitted_student_id'] ?? '-') }}</strong> was not found in the campus student list. Verify physical school ID before accepting.</p></div>
-
+@endif
                     @endif
                     
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
