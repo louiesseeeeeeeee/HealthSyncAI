@@ -585,7 +585,7 @@ html, body {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
-        scroll-snap-type: y mandatory !important;
+        scroll-snap-type: y proximity !important;
         scroll-behavior: smooth !important;
         scroll-padding-top: 0 !important;
     }
@@ -597,7 +597,7 @@ html, body {
         align-items: center !important;
         justify-content: flex-start !important;
         scroll-snap-align: start !important;
-        padding: 4.5rem 0 2rem 0 !important;
+        padding: 6.1rem 0 4.5rem 0 !important;
     }
     .public-checkin-layout {
         padding: 0 0.75rem !important;
@@ -641,8 +641,9 @@ html, body {
     }
     .form-section-snap {
         scroll-snap-align: start !important;
-        min-height: 100dvh !important;
-        padding-top: 5.5rem !important;
+        scroll-margin-top: 5.75rem !important;
+        min-height: calc(100dvh - 5.75rem) !important;
+        padding-top: 1.25rem !important;
     }
 }
 </style>
