@@ -587,16 +587,16 @@ html, body {
         scroll-behavior: smooth !important;
     }
     .ai-hero-snap {
-        min-height: calc(100dvh - 4.25rem) !important;
-        height: calc(100dvh - 4.25rem) !important;
+        min-height: calc(100dvh - 5.75rem) !important;
+        height: auto !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
-        justify-content: center !important;
-        gap: 0.75rem !important;
+        justify-content: flex-start !important;
+        gap: 0.65rem !important;
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        padding: 0.75rem 0 2.5rem 0 !important;
+        padding: 0.75rem 0 2rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
@@ -604,7 +604,7 @@ html, body {
         width: calc(100% - 2.5rem) !important;
         max-width: 48rem !important;
         margin: 0 auto !important;
-        padding: 0.65rem 0.85rem !important;
+        padding: 0.6rem 0.85rem !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
@@ -613,7 +613,7 @@ html, body {
     .healthsync-side-float p {
         display: block !important;
         width: 100% !important;
-        margin: 0 0 0.5rem 0 !important;
+        margin: 0 0 0.45rem 0 !important;
         font-size: 0.72rem !important;
         line-height: 1.35 !important;
     }
@@ -626,15 +626,28 @@ html, body {
     .healthsync-side-float button {
         display: inline-flex !important;
         width: 100% !important;
-        padding: 0.42rem 0.85rem !important;
+        padding: 0.4rem 0.85rem !important;
         font-size: 0.74rem !important;
         animation: none !important;
     }
     .form-section-snap {
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        min-height: calc(100dvh - 4.25rem) !important;
+        min-height: calc(100dvh - 5.75rem) !important;
         padding-top: 1.25rem !important;
+    }
+}
+@media (max-width: 640px) {
+    .public-checkin-scroll-root {
+        height: calc(100dvh - 5.75rem) !important;
+        max-height: calc(100dvh - 5.75rem) !important;
+    }
+    .public-checkin-layout {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+    }
+    .healthsync-side-float {
+        width: calc(100% - 1.5rem) !important;
     }
 }
 </style>
