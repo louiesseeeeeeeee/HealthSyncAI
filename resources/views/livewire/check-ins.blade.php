@@ -96,6 +96,9 @@
                                 <td data-label="Patient" class="break-words">
                                     <strong>{{ $checkIn->full_name }}</strong>
                                     <small class="block">{{ $checkIn->date_of_birth?->format('M d, Y') ?: 'Birth date not provided' }}</small>
+                                    @if ($checkIn->gender)
+                                        <small class="block">Gender: {{ ucfirst($checkIn->gender) }}</small>
+                                    @endif
                                     @if ($checkIn->identity_type || $checkIn->identity_number)
                                         <small class="block">Identity: {{ $checkIn->identity_type ? str($checkIn->identity_type)->title() : 'Not specified' }}{{ $checkIn->identity_number ? ' · '.$checkIn->identity_number : '' }}</small>
                                     @endif
@@ -156,7 +159,7 @@
                                     @endif
                                     @if ($checkIn->gender || $checkIn->height_cm || $checkIn->weight_kg || $checkIn->blood_pressure)
                                         <small class="block">
-                                            {{ $checkIn->gender ? 'Gender: '.$checkIn->gender : '' }}
+                                            
                                             {{ $checkIn->height_cm ? ' · '.$checkIn->height_cm.' cm' : '' }}
                                             {{ $checkIn->weight_kg ? ' · '.$checkIn->weight_kg.' kg' : '' }}
                                         </small>
