@@ -573,15 +573,32 @@ html, body {
 }
 @media (max-width: 1100px) {
     .healthsync-side-float {
-        position: static !important;
+        position: sticky !important;
+        top: 0.5rem !important;
+        left: 0 !important;
+        right: 0 !important;
         width: 100% !important;
         max-width: 100% !important;
-        margin: 0.85rem auto 0 auto !important;
-        right: auto !important;
-        top: auto !important;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+        margin: 0 auto 0.75rem auto !important;
+        padding: 0.65rem 0.85rem !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 0.75rem !important;
+        z-index: 45 !important;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12) !important;
+    }
+    .healthsync-side-float p {
+        margin: 0 !important;
+        font-size: 0.72rem !important;
+        line-height: 1.35 !important;
+        flex: 1 !important;
     }
     .healthsync-side-float button {
+        width: auto !important;
+        shrink: 0 !important;
+        white-space: nowrap !important;
+        padding: 0.5rem 0.9rem !important;
         animation: none !important;
     }
 }
@@ -594,7 +611,6 @@ html, body {
         max-width: 100% !important;
         box-sizing: border-box !important;
     }
-    /* Stack Quick Start Options & multi-column cards cleanly on mobile phones */
     [style*="grid-template-columns"] {
         grid-template-columns: 1fr !important;
     }
