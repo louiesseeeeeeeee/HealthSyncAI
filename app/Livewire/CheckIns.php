@@ -1216,7 +1216,32 @@ public function markTimeOut(int $checkInId): void
             ->orderBy('queue_number')
             ->first();
 
-        $checkIns = $this->checkInsQuery()->paginate(15);
+        if (trim($this->search) !== '') {
+                $needle = mb_strtolower(trim($this->search));
+                $matched = $this->checkInsQuery()->get()->filter(function ($ci) use ($needle) {
+                    $haystack = mb_strtolower(implode(' ', array_filter([
+                        (string) ($ci->first_name ?? ''),
+                        (string) ($ci->middle_name ?? ''),
+                        (string) ($ci->last_name ?? ''),
+                        (string) ($ci->phone ?? ''),
+                        (string) ($ci->email ?? ''),
+                        (string) ($ci->symptom_summary ?? ''),
+                        (string) ($ci->reason_for_visit ?? ''),
+                    ])));
+                    return str_contains($haystack, $needle);
+                })->values();
+                $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+                $perPage = 15;
+                $checkIns = new \Illuminate\Pagination\LengthAwarePaginator(
+                    $matched->forPage($page, $perPage)->values(),
+                    $matched->count(),
+                    $perPage,
+                    $page,
+                    ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()]
+                );
+            } else {
+                $checkIns = $this->checkInsQuery()->paginate(15);
+            }
         $waitPredictions = $checkIns->getCollection()
             ->filter(fn (PatientCheckIn $checkIn): bool => $checkIn->status === 'registered')
             ->mapWithKeys(function (PatientCheckIn $checkIn) use ($predictor): array {
@@ -1290,17 +1315,6 @@ public function markTimeOut(int $checkInId): void
             ->whereIn('status', $statusFilter === 'queue'
                 ? ['registered', 'in_consultation']
                 : [$statusFilter])
-            ->when(trim($this->search) !== '', function ($query) {
-                $term = '%' . trim($this->search) . '%';
-                $op = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-                $query->where(function ($sub) use ($term, $op) {
-                    $sub->where('first_name', $op, $term)
-                        ->orWhere('last_name', $op, $term)
-                        ->orWhere('phone', $op, $term)
-                        ->orWhere('reason_for_visit', $op, $term)
-                        ->orWhere('symptom_summary', $op, $term);
-                });
-            })
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->orderBy('queue_number')
             ->orderByDesc('created_at');
