@@ -601,7 +601,7 @@ html, body {
         gap: 0.6rem !important;
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        padding: 0 0 1.5rem 0 !important;
+        padding: 2.5rem 0 1rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
