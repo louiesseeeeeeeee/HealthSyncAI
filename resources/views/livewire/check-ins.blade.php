@@ -1,5 +1,5 @@
 <div class="healthsync-dashboard check-ins-workspace" wire:poll.30s>
-    @php $isAntipolo = in_array(strtolower(trim((string) (auth()->user()?->campus ?? session('active_campus', 'qc')))), ['ac', 'antipolo'], true); @endphp
+    @php $uCampusRaw = strtolower(trim((string) (auth()->user()?->campus ?: session('active_campus', '')))); $uNameRaw = strtolower(trim((string) (auth()->user()?->name ?? ''))); $isAntipolo = in_array($uCampusRaw, ['ac', 'antipolo', 'wcc antipolo', 'antipolo campus'], true) || str_contains($uCampusRaw, 'anti') || str_starts_with($uNameRaw, 'ac '); $qrIsAntipolo = $isAntipolo; @endphp
     @include('livewire.partials.clinical-navigation', ['active' => 'check-ins'])
     <main class="main-content">
         @include('livewire.partials.workspace-topbar', ['section' => 'Clinic / Patient check-in'])
@@ -24,7 +24,7 @@
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;">
                 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; flex: 1; min-width: 280px;">
                     <div style="padding: 0.65rem; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 0.85rem; flex-shrink: 0;">
-                        <img src="{{ route('patient-check-in.qr') }}" width="116" height="116" alt="QR code for the public patient check-in form" style="display: block;">
+                        <img src="{{ route('patient-check-in.qr', ['campus' => $isAntipolo ? 'ANTIPOLO' : 'QC']) }}" width="116" height="116" alt="QR code for the public patient check-in form" style="display: block;">
                     </div>
                     <div style="min-width: 220px; flex: 1;">
                         <span style="display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.18rem 0.6rem; border-radius: 9999px; background-color: #eaf0f8; color: #1c3559;">Online Patient Check-In QR</span>
@@ -308,7 +308,7 @@
 
             <div style="padding: 24px 36px; text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;">
                 <div style="display: inline-block; padding: 20px; border: 2.5px solid #cbd5e1; border-radius: 24px; background: #ffffff; margin-bottom: 16px;">
-                    <img src="{{ route('patient-check-in.qr') }}" width="330" height="330" alt="Patient Check-In QR" style="display: block; width: 330px; height: 330px;">
+                    <img src="{{ route('patient-check-in.qr', ['campus' => $isAntipolo ? 'ANTIPOLO' : 'QC']) }}" width="330" height="330" alt="Patient Check-In QR" style="display: block; width: 330px; height: 330px;">
                 </div>
                 <div style="margin-bottom: 24px;">
                     <span style="display: inline-block; background: #eaf0f8; color: #1c3559; font-weight: 700; font-size: 15px; padding: 9px 22px; border-radius: 9999px; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
