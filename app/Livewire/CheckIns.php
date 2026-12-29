@@ -352,53 +352,6 @@ class CheckIns extends Component
                     'slots' => $upcoming,
                 ];
             })(),
-            'is_past_appointment' => $checkIn->visit_type === 'online_appointment' && $checkIn->requested_at && $checkIn->requested_at->lt(\App\Support\ClinicTime::now()),
-            'ai_past_suggestion' => (function () use ($checkIn, $campus) {
-                if ($checkIn->visit_type !== 'online_appointment' || ! $checkIn->requested_at || ! $checkIn->requested_at->lt(\App\Support\ClinicTime::now())) {
-                    return null;
-                }
-                $today = \App\Support\ClinicTime::today()->toDateString();
-                $upcoming = \App\Models\ProviderSchedule::withoutGlobalScopes()
-                    ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
-                    ->whereDate('scheduled_date', '>=', $today)
-                    ->orderBy('scheduled_date')
-                    ->orderBy('start_time')
-                    ->limit(3)
-                    ->get()
-                    ->map(fn ($s) => ($s->clinicProvider?->name ?? 'Clinic Provider') . ' (' . ucfirst($s->clinicProvider?->provider_type ?? 'staff') . ') on ' . \Carbon\Carbon::parse($s->scheduled_date)->format('M d, Y') . ' (' . substr((string) $s->start_time, 0, 5) . '–' . substr((string) $s->end_time, 0, 5) . ')')
-                    ->values()
-                    ->all();
-
-                $slotsText = count($upcoming) > 0
-                    ? implode('; ', $upcoming)
-                    : 'Today as a Walk-In check-in during clinic hours (8:00 AM – 5:00 PM)';
-
-                $symptom = trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? 'general consultation'));
-                $aiAdvice = "Requested date (" . \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') . ") has already passed and cannot be accepted for that slot. Recommended next available schedule for {$symptom}: {$slotsText}. You may convert this request to a Walk-In Today if the student is physically at the clinic, or decline so the student can rebook an active slot.";
-
-                try {
-                    if (class_exists(\App\Services\GeminiAssistant::class)) {
-                        $gemini = app(\App\Services\GeminiAssistant::class);
-                        if ($gemini->isConfigured()) {
-                            $prompt = "You are HealthSyncAI Clinical Triage Advisor. A student ({$checkIn->first_name} {$checkIn->last_name}, Campus: {$campus}) requested an online appointment for " . \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') . ", which is ALREADY IN THE PAST (current time: " . \App\Support\ClinicTime::now()->format('M d, Y g:i A') . "). Chief concern: {$symptom}. Next available clinic duty schedules: {$slotsText}. In 2 concise, practical sentences for the nurse, explain why this past appointment cannot be accepted as scheduled and recommend the best action (either Convert to Walk-In Today if present, or Decline & suggest the next available clinic schedule).";
-                            $reply = $gemini->reply([['role' => 'user', 'content' => $prompt]], 'Keep response under 55 words, plain clinical text.');
-                            if (is_string($reply) && trim($reply) !== '' && ! str_contains(strtolower($reply), 'unavailable')) {
-                                $aiAdvice = trim($reply);
-                            }
-                        }
-                    }
-                } catch (\Throwable) {}
-
-                return [
-                    'headline' => 'Past Appointment Schedule Detected — Cannot Accept Expired Slot',
-                    'advice' => $aiAdvice,
-                    'slots' => $upcoming,
-                ];
-            })(),
-            'symptom_summary' => trim(is_array($checkIn->symptom_summary) ? implode(', ', $checkIn->symptom_summary) : (string) ($checkIn->symptom_summary ?? '')),
-            'reason_for_visit' => trim(is_array($checkIn->reason_for_visit) ? implode(', ', $checkIn->reason_for_visit) : (string) ($checkIn->reason_for_visit ?? '')),
-            'symptom_concern' => is_array($checkIn->symptom_concern) ? $checkIn->symptom_concern : [],
-            'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
             'identity_found' => $sidRec !== null,
             'sid_matches' => $sidRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
             'name_matches' => $sidRec !== null && strtolower(trim((string) $sidRec->first_name)) === strtolower(trim((string) $checkIn->first_name)) && strtolower(trim((string) $sidRec->last_name)) === strtolower(trim((string) $checkIn->last_name)),
