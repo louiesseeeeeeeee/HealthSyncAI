@@ -290,6 +290,9 @@ class CheckIns extends Component
             'is_walk_in' => ($checkIn->visit_type ?? '') === 'walk_in',
             'symptom_summary' => trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? '')) ?: 'No symptoms or visit reason provided.',
             'reason_for_visit' => trim((string) ($checkIn->reason_for_visit ?? $checkIn->symptom_summary ?? '')) ?: 'No symptoms or visit reason provided.',
+            'is_walk_in' => ($checkIn->visit_type ?? '') === 'walk_in',
+            'symptom_summary' => trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? '')) ?: 'No symptoms or visit reason provided.',
+            'reason_for_visit' => trim((string) ($checkIn->reason_for_visit ?? $checkIn->symptom_summary ?? '')) ?: 'No symptoms or visit reason provided.',
             'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
             'is_past_appointment' => (function () use ($checkIn) {
                 if (($checkIn->visit_type ?? '') === 'walk_in') {
