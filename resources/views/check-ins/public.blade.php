@@ -605,6 +605,13 @@ html, body {
         font-size: 0.75rem !important;
     }
     .public-checkin-scroll-root main,
+    .ai-hero-snap {
+        min-height: auto !important;
+        height: auto !important;
+        justify-content: flex-start !important;
+        padding-top: 0.75rem !important;
+        padding-bottom: 1.5rem !important;
+    }
     .public-checkin-scroll-root [style*="min-height"],
     .public-checkin-scroll-root main > div:first-of-type,
     .public-checkin-scroll-root main section:first-of-type,
