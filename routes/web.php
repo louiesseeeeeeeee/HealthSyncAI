@@ -1466,14 +1466,17 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
     $id = (string) $request->input('id', '');
     $combined = $id . ' ' . $url;
 
-    if (preg_match('/(?:pending-checkin|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
-        $ci = \App\Models\PatientCheckIn::withoutGlobalScopes()->find((int) $m[1]);
+    if (preg_match('/(?:pending-checkin|check-in|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
+        $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
+            ? \App\Models\PatientCheckIn::class
+            : \App\Models\CheckIn::class;
+        $ci = $checkInClass::withoutGlobalScopes()->find((int) $m[1]);
         if (! $ci) {
-            return response()->json(['available' => false, 'title' => 'Request Unavailable', 'message' => 'This check-in request is no longer available or was already removed.']);
+            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This check-in request is no longer available or has already been removed.']);
         }
         $status = strtolower((string) ($ci->status ?? ''));
-        if ($status !== '' && $status !== 'pending') {
-            $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst($status) . ')';
+        if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
+            $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
             return response()->json(['available' => false, 'title' => 'Notification Already Handled', 'message' => "This check-in request has already been {$label} by the care team."]);
         }
     }
@@ -1481,7 +1484,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
     if (preg_match('/(?:assigned-appt|appt|appointment_id)[=-](\d+)/i', $combined, $m)) {
         $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $m[1]);
         if (! $appt) {
-            return response()->json(['available' => false, 'title' => 'Appointment Unavailable', 'message' => 'This appointment is no longer available or has been removed.']);
+            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This appointment is no longer available or has been removed.']);
         }
         $status = strtolower((string) ($appt->status ?? ''));
         if (in_array($status, ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
@@ -1491,7 +1494,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
     }
 
     return response()->json(['available' => true]);
-})->name('workspace.notifications.verify-target');
+})->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('workspace.notifications.verify-target');
 
     Route::post('/workspace/ai-assistant', function (\Illuminate\Http\Request $request, \App\Services\GeminiService $gemini) {
         $prompt = trim((string) $request->input('message', $request->input('prompt', '')));
