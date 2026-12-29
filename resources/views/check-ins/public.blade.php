@@ -591,6 +591,14 @@ html, body {
         scroll-behavior: smooth !important;
         box-sizing: border-box !important;
     }
+    header {
+        padding: 0.55rem 0.75rem !important;
+        gap: 0.45rem !important;
+    }
+    header > div {
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+    }
     .ai-hero-snap {
         min-height: calc(100dvh - 6.75rem) !important;
         height: auto !important;
@@ -601,7 +609,7 @@ html, body {
         gap: 0.6rem !important;
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        padding: 5.25rem 0 1rem 0 !important;
+        padding: 6.25rem 0 1rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
