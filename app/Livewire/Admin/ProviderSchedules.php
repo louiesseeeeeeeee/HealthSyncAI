@@ -387,11 +387,29 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
+        $isSuperAdmin = auth()->user()?->role === User::ROLE_SUPER_ADMIN;
         $rawSchedules = ProviderSchedule::withoutGlobalScopes()
-            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
+            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()->with(['user' => fn ($uq) => $uq->withoutGlobalScopes()])])
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
-            ->get();
+            ->get()
+            ->when(! $isSuperAdmin, function ($col) use ($adminCampus) {
+                return $col->filter(function ($s) use ($adminCampus) {
+                    $cp = $s->clinicProvider;
+                    if (! $cp) {
+                        return false;
+                    }
+                    if ($cp->user && ! empty($cp->user->campus)) {
+                        return $this->normalizeCampus($cp->user->campus) === $adminCampus;
+                    }
+                    if (! empty($s->campus)) {
+                        return $this->normalizeCampus($s->campus) === $adminCampus;
+                    }
+                    $upperName = strtoupper((string) $cp->name);
+                    $derivedCampus = (str_contains($upperName, 'ANTIPOLO') || str_starts_with($upperName, 'AC ')) ? 'ANTIPOLO' : 'QC';
+                    return $this->normalizeCampus($derivedCampus) === $adminCampus;
+                })->values();
+            });
 
         $allSchedules = $rawSchedules
             ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() === $this->filterDateFrom))
