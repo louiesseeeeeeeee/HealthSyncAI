@@ -429,14 +429,6 @@
                     </div>
                 <?php endif; ?>
                         
-                        <ul class="space-y-1">
-                            <?php foreach ($revMismatches as $mm): ?>
-                                <li><strong>{{ $mm['field'] }}:</strong> Submitted <span class="underline">{{ $mm['submitted'] }}</span> vs. Record on file <span class="font-semibold">{{ $mm['official'] }}</span></li>
-
-
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
                     </div>
 </div>
 <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
