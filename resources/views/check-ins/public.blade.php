@@ -575,6 +575,9 @@ html, body {
 </x-guest-layout>
 
 <style>
+footer {
+    display: none !important;
+}
 .healthsync-side-float {
     position: fixed;
     right: 1.5rem;
@@ -588,24 +591,25 @@ html, body {
         scroll-snap-type: y proximity !important;
         scroll-behavior: smooth !important;
         scroll-padding-top: 0 !important;
+        padding-bottom: 3rem !important;
     }
     .ai-hero-snap {
-        min-height: 100dvh !important;
+        min-height: calc(100dvh - 4.5rem) !important;
         height: auto !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
         justify-content: flex-start !important;
         scroll-snap-align: start !important;
-        padding: 6.1rem 0 4.5rem 0 !important;
+        padding: 5.5rem 0 5rem 0 !important;
     }
     .public-checkin-layout {
-        padding: 0 0.75rem !important;
+        padding: 0 0.85rem !important;
     }
     .public-checkin-left-scroll {
         display: flex !important;
         flex-direction: column !important;
-        gap: 0.65rem !important;
+        gap: 0.9rem !important;
     }
     .healthsync-side-float {
         position: static !important;
@@ -613,7 +617,7 @@ html, body {
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 !important;
-        padding: 0.6rem 0.85rem !important;
+        padding: 0.7rem 0.9rem !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
@@ -622,9 +626,9 @@ html, body {
     .healthsync-side-float p {
         display: block !important;
         width: 100% !important;
-        margin: 0 0 0.45rem 0 !important;
+        margin: 0 0 0.5rem 0 !important;
         font-size: 0.72rem !important;
-        line-height: 1.35 !important;
+        line-height: 1.4 !important;
     }
     .healthsync-side-float p strong {
         display: inline !important;
@@ -635,7 +639,7 @@ html, body {
     .healthsync-side-float button {
         display: inline-flex !important;
         width: 100% !important;
-        padding: 0.38rem 0.75rem !important;
+        padding: 0.42rem 0.75rem !important;
         font-size: 0.74rem !important;
         animation: none !important;
     }
@@ -644,6 +648,7 @@ html, body {
         scroll-margin-top: 5.75rem !important;
         min-height: calc(100dvh - 5.75rem) !important;
         padding-top: 1.25rem !important;
+        padding-bottom: 4rem !important;
     }
 }
 </style>
