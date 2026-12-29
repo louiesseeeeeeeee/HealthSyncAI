@@ -44,8 +44,8 @@ html, body {
     <main
         id="public-checkin-scroll-root" class="public-checkin-scroll-root bg-slate-50"
         x-data="{
-            selectedCampus: @js(old('campus', str_contains(strtolower((string) request('campus', '')), 'anti') ? 'Antipolo' : (request()->filled('campus') ? 'QC' : ''))),
-        previousCampus: @js(old('campus', str_contains(strtolower((string) request('campus', '')), 'anti') ? 'Antipolo' : (request()->filled('campus') ? 'QC' : ''))),
+            selectedCampus: @js(old('campus', '')),
+        previousCampus: @js(old('campus', '')),
         chooseCampus(campus) {
             const prev = this.previousCampus;
             this.selectedCampus = campus; window.__healthsyncActiveCampus = campus; const inp = document.querySelector('#patient-check-in-form input[name=campus]'); if (inp) { inp.value = campus; inp.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -70,7 +70,7 @@ html, body {
                 this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
             },
         }"
-        x-init="$nextTick(() => { if (selectedCampus) { chooseCampus(selectedCampus); } updateSkipButton(); }); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
+        x-init="$nextTick(() => { const qCampus = (new URLSearchParams(window.location.search).get('campus') || '').trim().toLowerCase(); if (!selectedCampus && qCampus) { chooseCampus(qCampus.includes('anti') ? 'Antipolo' : 'QC'); } else if (selectedCampus) { chooseCampus(selectedCampus); } updateSkipButton(); }); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
         x-on:scroll.window.passive="updateSkipButton()"
         x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
     >
