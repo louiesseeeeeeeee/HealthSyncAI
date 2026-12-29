@@ -308,6 +308,25 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 . implode("\n", $dbPresenceLines)
                 . "\nSTRICT RULE FOR 'IS THE DOCTOR/DENTIST IN THE CLINIC NOW?': "
                 . "Even if a provider has an active schedule today, if their LIVE REAL-TIME CLINIC DOOR PRESENCE above says 'OUT / NOT INSIDE THE CLINIC AT THIS MOMENT', you MUST clearly tell the patient that the provider is NOT inside the clinic at the moment (currently Out / away), while letting them know their scheduled hours for today. Only say they are inside the clinic right now if marked 'IN CLINIC RIGHT NOW (PRESENT)'.\n";
+        $allCampusProviders = \App\Models\User::withoutGlobalScopes()
+            ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
+            ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function ($u) {
+                $rc = strtoupper(trim((string) ($u->campus ?? 'QC')));
+                $cLabel = in_array($rc, ['AC', 'ANTIPOLO'], true) ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
+                $rLabel = $u->role === \App\Models\User::ROLE_DENTIST ? 'Dentist' : 'Physician';
+                return "- {$u->name} ({$rLabel}) -> Assigned Campus: {$cLabel}";
+            })
+            ->implode("\n");
+        if ($allCampusProviders !== '') {
+            $instruction .= "\nSTRICT PROVIDER ACCOUNT NAME & CAMPUS OWNERSHIP RULE (ALL CAMPUSES):\n"
+                . "Always use the exact provider account names listed in the active campus presence list above. NEVER substitute or guess a different person's name for an account (e.g., never call AC DENTIST 'Dr. Avie'). "
+                . "If a student asks by name about a doctor or dentist who belongs to a DIFFERENT campus in the directory below, clearly tell them which campus that provider is actually assigned to and list the actual providers on the currently selected campus ({$activeCampusName}).\n"
+                . "ALL-CAMPUS PROVIDER DIRECTORY:\n{$allCampusProviders}\n";
+        }
         }
         $instruction .= ""
             . "ACTIVE CAMPUS ({$activeCampusName}) LIVE SCHEDULES & SLOTS:\n{$activeCampusContext}\n\n"
