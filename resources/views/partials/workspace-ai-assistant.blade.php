@@ -304,8 +304,8 @@
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || config.csrf || '';
 
             this.saveLocalReadId(notifId);
-            this.notifications = this.notifications.filter(item => String(item.id) !== notifId);
-            this.unreadCount = this.notifications.length;
+            this.notifications = this.notifications.map(item => String(item.id) === notifId ? { ...item, is_read: true } : item);
+            this.unreadCount = this.notifications.filter(i => !i.is_read).length;
 
             fetch(config.notifSeenUrl, {
                 method: 'POST',
@@ -314,10 +314,11 @@
             }).catch(() => {});
 
             try {
-                const res = await fetch('/workspace/notifications/verify-target', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-                    body: JSON.stringify({ id: notifId, url: targetUrl })
+                const verifyUrl = '/workspace/notifications/verify-target?id=' + encodeURIComponent(notifId) + '&url=' + encodeURIComponent(targetUrl);
+                const res = await fetch(verifyUrl, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
                 });
                 if (res.ok) {
                     const check = await res.json();
@@ -345,7 +346,7 @@
                 const items = (data.notifications || []).map(item => ({
                     ...item,
                     is_read: Boolean(item.is_read) || localRead.includes(String(item.id))
-                })).sort((a, b) => (a.is_read === b.is_read ? 0 : (a.is_read ? 1 : -1)));
+                }));
                 this.notifications = items;
                 this.unreadCount = items.filter(i => !i.is_read).length;
             } catch (e) {}
@@ -521,18 +522,19 @@
                             class="wcc-notif-item-link"
                             :href="n.url || '#'"
                             @click.prevent="handleNotificationClick(n)"
-                            style="display: block; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 3.5px solid {{ $isAdminTheme ? '#eab308' : '#2563eb' }}; text-decoration: none; transition: all 0.15s ease; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);"
-                            onmouseover="this.style.borderColor='{{ $isAdminTheme ? '#eab308' : '#93c5fd' }}'; this.style.background='#f8fafc'; this.style.transform='translateY(-1px)';"
-                            onmouseout="this.style.borderColor='#e2e8f0'; this.style.borderLeftColor='{{ $isAdminTheme ? '#eab308' : '#2563eb' }}'; this.style.background='#ffffff'; this.style.transform='none';"
-                        >
+                            :style="n.is_read
+                                ? 'display: block; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3.5px solid #cbd5e1; text-decoration: none; transition: all 0.15s ease; opacity: 0.78;'
+                                : 'display: block; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #cbd5e1; border-left: 3.5px solid {{ $isAdminTheme ? '#eab308' : '#2563eb' }}; text-decoration: none; transition: all 0.15s ease; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);'"
+                            onmouseover="this.style.transform='translateY(-1px)'; this.style.opacity='1';"
+                            onmouseout="this.style.transform='none';">
                             <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;">
                                 <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #0f172a; line-height: 1.3;" x-text="n.title"></p>
-                                <span style="width: 7px; height: 7px; border-radius: 9999px; background: #2563eb; flex-shrink: 0; margin-top: 0.28rem;"></span>
+                                <span x-show="!n.is_read" style="width: 7px; height: 7px; border-radius: 9999px; background: #2563eb; flex-shrink: 0; margin-top: 0.28rem;"></span>
                             </div>
                             <p style="margin: 0.25rem 0 0; font-size: 0.73rem; color: #475569; line-height: 1.4;" x-text="n.message"></p>
                             <div style="margin-top: 0.35rem; display: flex; align-items: center; justify-content: space-between;">
                                 <span style="font-size: 0.67rem; font-weight: 600; color: #94a3b8;" x-text="n.created_at"></span>
-                                <span style="font-size: 0.68rem; font-weight: 700; color: {{ $isAdminTheme ? '#b45309' : '#2563eb' }};">View &rarr;</span>
+                                <span :style="n.is_read ? 'font-size: 0.68rem; font-weight: 600; color: #94a3b8;' : 'font-size: 0.68rem; font-weight: 700; color: {{ $isAdminTheme ? "#b45309" : "#2563eb" }};'" x-text="n.is_read ? 'Viewed' : 'View →'"></span>
                             </div>
                         </a>
                     </template>

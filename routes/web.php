@@ -1481,7 +1481,7 @@ Route::get('/medical-records', MedicalRecords::class)
         return response()->json(['ok' => true]);
     })->name('workspace.notifications.mark-seen');
 
-Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http\Request $request) {
+Route::get('/workspace/notifications/verify-target', function (\Illuminate\Http\Request $request) {
     $user = $request->user();
     $url = (string) $request->input('url', '');
     $id = (string) $request->input('id', '');
