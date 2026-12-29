@@ -347,7 +347,20 @@
                                 <div class="min-w-0 flex-1">
                                     <p class="font-bold text-amber-950">{{ $reviewData['ai_past_suggestion']['headline'] ?? '' }}</p>
                                     <p class="mt-0.5 leading-snug text-amber-900">{{ $reviewData['ai_past_suggestion']['advice'] ?? '' }}</p>
-                                    <?php if (!empty($reviewData['ai_past_suggestion']['slots'])): ?>
+                                    @if (!empty($reviewData['matched_patient']))
+                        <div class="rounded-xl border border-blue-200 bg-blue-50/90 px-4 py-3 text-xs">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <p class="font-extrabold text-blue-950">Existing Patient Record Matched ({{ $reviewData['matched_patient']['patient_number'] }})</p>
+                                    <p class="mt-0.5 text-blue-900">Matches <strong>{{ $reviewData['matched_patient']['full_name'] }}</strong> ({{ $reviewData['matched_patient']['program'] }}). Accepting will link this visit directly to their existing record.</p>
+                                </div>
+                                <a href="{{ $reviewData['matched_patient']['url'] }}" class="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs hover:bg-blue-700">
+                                    View Profile &rarr;
+                                </a>
+                            </div>
+                        </div>
+                    @else
+                    <?php if (!empty($reviewData['ai_past_suggestion']['slots'])): ?>
                                         <div class="mt-1.5 flex flex-wrap gap-1">
                                             <?php foreach ($reviewData['ai_past_suggestion']['slots'] as $slot): ?>
                                                 <span class="rounded border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{{ $slot }}</span>
@@ -364,7 +377,9 @@
 <div class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-amber-900"><p class="font-bold">⚠ Partial Match — Verify Student ID &amp; Details Carefully</p><p class="mt-0.5 text-xs">Roster ID: <strong>{{ ($reviewData['official_school_id'] ?? '-') }}</strong> | Roster Name: <strong>{{ ($reviewData['official_name'] ?? '-') }}</strong></p></div>
 @else
 <div class="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900"><p class="font-bold">✕ Not Found in Student Identities ({{ ($reviewData['campus'] ?? '-') }})</p><p class="mt-0.5 text-xs">Student ID <strong>{{ ($reviewData['submitted_student_id'] ?? '-') }}</strong> was not found in the campus student list. Verify physical school ID before accepting.</p></div>
-@endif
+
+                    @endif
+                    
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
 <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Submitted Form Details</p>
