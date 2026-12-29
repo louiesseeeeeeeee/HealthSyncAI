@@ -152,7 +152,11 @@ html, body {
 
 
     <div class="w-full px-4 pt-1 sm:px-6">
-    <aside
+    
+<div class="public-checkin-layout">
+        <div class="public-checkin-left-scroll space-y-6">
+<div class="ai-hero-snap">
+<aside
     x-cloak
     x-data="{ atTopSection: true }"
     x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
@@ -180,9 +184,7 @@ html, body {
         <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
     </button>
 </aside>
-<div class="public-checkin-layout">
-        <div class="public-checkin-left-scroll space-y-6">
-<div class="ai-hero-snap">
+
                         @include('check-ins.guided-intake')
                     </div>
 
