@@ -1301,16 +1301,37 @@ Route::get('/medical-records', MedicalRecords::class)
         $cacheSeen = (array) \Illuminate\Support\Facades\Cache::get($cacheKey, []);
         $seenIds = array_unique(array_merge($sessionSeen, $cacheSeen));
 
-        $dbItems = $user->notifications()->latest()->limit(10)->get()->map(fn ($n) => [
+        $dbItems = $user->notifications()->latest()->limit(25)->get()->map(function ($n) use ($seenIds, $user) {
+        $data = (array) ($n->data ?? []);
+        $type = (string) $n->type;
+        $rawUrl = trim((string) ($data['url'] ?? ''));
+        $targetId = $data['highlight'] ?? $data['checkin_id'] ?? $data['check_in_id'] ?? $data['appointment_id'] ?? $data['patient_id'] ?? $data['user_id'] ?? $data['schedule_id'] ?? null;
+
+        if ($rawUrl === '' || $rawUrl === '#') {
+            $rawUrl = match (true) {
+                str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => url('/check-ins'),
+                str_contains($type, 'StudentIdentit') => url('/patient-identities'),
+                str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) ? url('/super-admin/accounts') : url('/admin/users'),
+                str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => ($user && method_exists($user, 'isPhysician') && ($user->isPhysician() || $user->isDentist())) ? url('/physician/consultations') : url('/appointments'),
+                default => url('/dashboard'),
+            };
+        }
+
+        $sep = str_contains($rawUrl, '?') ? '&' : '?';
+        $hlParam = $targetId ? 'highlight=' . urlencode((string) $targetId) . '&' : '';
+        $finalUrl = $rawUrl . $sep . $hlParam . 'markNotif=' . urlencode((string) $n->id);
+
+        return [
             'id' => (string) $n->id,
-            'title' => $n->data['title'] ?? 'Clinic Notification',
-            'message' => $n->data['message'] ?? ($n->data['body'] ?? ''),
-            'url' => $n->data['url'] ?? '',
+            'title' => $data['title'] ?? 'Clinic Notification',
+            'message' => $data['message'] ?? ($data['body'] ?? ''),
+            'url' => $finalUrl,
             'is_read' => $n->read_at !== null || in_array((string) $n->id, $seenIds, true),
             'created_at' => $n->created_at?->diffForHumans(),
-        ]);
+        ];
+    });
 
-        $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
+    $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
         $isAdminOrStaff = (method_exists($user, 'isAdmin') && $user->isAdmin())
             || (method_exists($user, 'isClinicStaff') && $user->isClinicStaff());
         $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician()) || (method_exists($user, 'isDentist') && $user->isDentist()) || in_array($user?->role, ['physician', 'dentist'], true);
@@ -1354,7 +1375,7 @@ Route::get('/medical-records', MedicalRecords::class)
                         'id' => $notifId,
                         'title' => 'Assigned Consultation',
                         'message' => "{$patientName} ({$appt->appointment_type}) scheduled on {$sched}.",
-                        'url' => url('/physician/consultations?markNotif=' . urlencode($notifId)),
+                        'url' => url('/physician/consultations?highlight=appt-' . $appt->id . '&markNotif=' . urlencode($notifId)),
                         'is_read' => in_array($notifId, $seenIds, true),
                         'created_at' => $appt->updated_at?->diffForHumans() ?? $appt->created_at?->diffForHumans(),
                     ];
@@ -1362,11 +1383,11 @@ Route::get('/medical-records', MedicalRecords::class)
         }
 
         $merged = $roleItems->concat($dbItems)
-            ->sortBy(fn ($item) => $item['is_read'] ? 1 : 0)
-            ->take(12)
-            ->values();
+        ->filter(fn ($item) => !($item['is_read'] ?? false))
+        ->take(15)
+        ->values();
 
-        $unreadOnly = $merged->where('is_read', false)->count();
+    $unreadOnly = $merged->where('is_read', false)->count();
 
         return response()->json([
             'notifications' => $merged,
@@ -1390,7 +1411,7 @@ Route::get('/medical-records', MedicalRecords::class)
             $request->session()->save();
             \Illuminate\Support\Facades\Cache::put($cacheKey, $seen, now('Asia/Manila')->addDays(30));
 
-            if (! str_starts_with($id, 'pending-checkin-')) {
+            if (true) {
                 $user->unreadNotifications()->where('id', $id)->get()->markAsRead();
             }
         }
