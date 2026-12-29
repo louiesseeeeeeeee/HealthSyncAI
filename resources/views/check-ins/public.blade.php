@@ -601,7 +601,7 @@ footer {
         align-items: center !important;
         justify-content: flex-start !important;
         scroll-snap-align: start !important;
-        padding: 6.65rem 0 5rem 0 !important;
+        padding: 7.25rem 0 5rem 0 !important;
     }
     .public-checkin-layout {
         padding: 0 0.85rem !important;
