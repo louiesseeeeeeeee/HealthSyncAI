@@ -390,7 +390,7 @@ class ProviderSchedules extends Component
             ->get();
 
         $allSchedules = $rawSchedules
-            ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => str_starts_with((string) ($s->getRawOriginal('scheduled_date') ?: $s->scheduled_date), $this->filterDateFrom)))
+            ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->copy()->timezone('Asia/Manila')->toDateString() === $this->filterDateFrom))
             ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => strtolower((string) ($s->clinicProvider?->provider_type ?? '')) === strtolower($this->filterProviderType)))
             ->values();
 
