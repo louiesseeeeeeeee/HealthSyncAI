@@ -240,6 +240,7 @@ class CheckIns extends Component
             $this->showReviewModal = false;
             $this->reviewCheckInId = null;
             $campus = strtoupper((string) ($checkIn->campus ?? "QC"));
+        $campus = strtoupper((string) ($checkIn->campus ?? "QC"));
         $this->reviewData = [];
             $this->dispatch('wcc-notif-toast', title: 'Notification Already Handled', message: 'This check-in request has already been catered or rejected.');
             return;
