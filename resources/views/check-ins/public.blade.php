@@ -67,7 +67,36 @@ html, body {
             },
             updateSkipButton() {
                 const form = document.getElementById('patient-check-in-form');
-                this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
+                this.showSkipToForm = form !== null && form.getBoundingClientRect().top >
+<aside
+    x-cloak
+    x-data="{ atTopSection: true }"
+    x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
+    x-show="selectedCampus !== '' && atTopSection"
+    x-transition:enter="transition-all ease-out duration-500"
+    x-transition:enter-start="opacity-0 translate-x-10"
+    x-transition:enter-end="opacity-100 translate-x-0"
+    x-transition:leave="transition-all ease-in duration-300"
+    x-transition:leave-start="opacity-100 translate-x-0"
+    x-transition:leave-end="opacity-0 translate-x-10"
+    class="healthsync-side-float"
+    aria-label="Direct to Check-In Form"
+    style="padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
+>
+    <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
+        <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
+        Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
+    </p>
+    <button
+        type="button"
+        onclick="const f = document.getElementById('checkin-form-section'); const r = document.getElementById('public-checkin-scroll-root'); if (f && r) { const top = Math.max(0, f.getBoundingClientRect().top - r.getBoundingClientRect().top + r.scrollTop); r.scrollTo({ top, behavior: 'smooth' }); } else if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }"
+        style="width: 100% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 0.4rem !important; padding: 0.5rem 0.9rem !important; border-radius: 9999px !important; background: #102a56 !important; color: #ffffff !important; font-size: 0.78rem !important; font-weight: 700 !important; border: none !important; cursor: pointer !important; box-shadow: 0 6px 14px rgba(16, 42, 86, 0.25) !important; animation: healthsyncFloatDown 1.8s ease-in-out infinite !important;"
+    >
+        <span>Form</span>
+        <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
+    </button>
+</aside>
+ window.innerHeight;
             },
         }"
         x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
@@ -499,34 +528,7 @@ html, body {
 @include('partials.floating-toast')
 
 <!-- Floating Side Helper Card -->
-<aside
-    x-cloak
-    x-data="{ atTopSection: true }"
-    x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
-    x-show="selectedCampus !== '' && atTopSection"
-    x-transition:enter="transition-all ease-out duration-500"
-    x-transition:enter-start="opacity-0 translate-x-10"
-    x-transition:enter-end="opacity-100 translate-x-0"
-    x-transition:leave="transition-all ease-in duration-300"
-    x-transition:leave-start="opacity-100 translate-x-0"
-    x-transition:leave-end="opacity-0 translate-x-10"
-    class="healthsync-side-float"
-    aria-label="Direct to Check-In Form"
-    style="padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
->
-    <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
-        <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
-        Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
-    </p>
-    <button
-        type="button"
-        onclick="const f = document.getElementById('checkin-form-section'); const r = document.getElementById('public-checkin-scroll-root'); if (f && r) { const top = Math.max(0, f.getBoundingClientRect().top - r.getBoundingClientRect().top + r.scrollTop); r.scrollTo({ top, behavior: 'smooth' }); } else if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }"
-        style="width: 100% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 0.4rem !important; padding: 0.5rem 0.9rem !important; border-radius: 9999px !important; background: #102a56 !important; color: #ffffff !important; font-size: 0.78rem !important; font-weight: 700 !important; border: none !important; cursor: pointer !important; box-shadow: 0 6px 14px rgba(16, 42, 86, 0.25) !important; animation: healthsyncFloatDown 1.8s ease-in-out infinite !important;"
-    >
-        <span>Form</span>
-        <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
-    </button>
-</aside>
+
 </main>
 <script>
 (function() {
@@ -581,7 +583,7 @@ html, body {
         order: -1 !important;
         position: static !important;
         width: 100% !important;
-        max-width: 100% !important;
+        max-width: 48rem !important;
         margin: 0 auto 0.85rem auto !important;
         padding: 0.85rem 1rem !important;
         display: block !important;
