@@ -29,7 +29,7 @@
                     <div style="min-width: 220px; flex: 1;">
                         <span style="display: inline-block; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.18rem 0.6rem; border-radius: 9999px; background-color: #eaf0f8; color: #1c3559;">Online Patient Check-In QR</span>
                         <h3 style="margin: 0.4rem 0 0.25rem 0; font-size: 1.05rem; font-weight: 700; color: #172b4d;">Share or Print the Patient Check-In Poster</h3>
-                        <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.45;">Patients can scan this QR code or open <a class="font-semibold text-blue-700 underline" href="{{ route('patient-check-in', ['campus' => ($qrIsAntipolo ?? false) ? 'Antipolo' : 'QC']) }}" target="_blank">{{ route('patient-check-in', ['campus' => ($qrIsAntipolo ?? false) ? 'Antipolo' : 'QC']) }}</a> without signing in.</p>
+                        <p style="margin: 0; font-size: 0.8rem; color: #475569; line-height: 1.45;">Patients can scan this QR code or open <a class="font-semibold text-blue-700 underline" style="overflow-wrap: anywhere; word-break: break-word;" href="{{ route('patient-check-in', ['campus' => ($qrIsAntipolo ?? false) ? 'Antipolo' : 'QC']) }}" target="_blank">{{ route('patient-check-in', ['campus' => ($qrIsAntipolo ?? false) ? 'Antipolo' : 'QC']) }}</a> without signing in.</p>
                         <p style="margin: 0.3rem 0 0 0; font-size: 0.74rem; color: #64748b;">No separate document needed — click <strong style="color: #172b4d;">Print QR Poster</strong> for a ready-to-post clinic standee sheet.</p>
                     </div>
                 </div>

@@ -1,3 +1,40 @@
+<style>
+@media (max-width: 768px) {
+    .workspace-topbar {
+        height: auto !important;
+        min-height: 3.25rem;
+        padding: 0.55rem 0.75rem !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+    }
+    .workspace-topbar-left {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+    }
+    .workspace-breadcrumb {
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: 0.82rem !important;
+    }
+    .workspace-topbar-right {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+        justify-content: flex-start !important;
+    }
+    .workspace-clock-pill {
+        max-width: 100% !important;
+        font-size: 0.72rem !important;
+        padding: 0.25rem 0.6rem !important;
+        white-space: normal !important;
+        line-height: 1.25 !important;
+    }
+}
+</style>
 <header class="workspace-topbar" role="banner">
     <div class="workspace-topbar-left">
         <button
