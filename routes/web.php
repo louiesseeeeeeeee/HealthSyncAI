@@ -2765,33 +2765,11 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
 });
 
 Route::get('/workspace/check-ins/undo-test-match', function () {
-    $cis = \App\Models\PatientCheckIn::withoutGlobalScopes()
-        ->where('first_name', 'like', '%Dannielle%')
-        ->whereDate('date_of_birth', '2005-07-13')
-        ->get();
-    foreach ($cis as $ci) {
-        if ($ci->patient_id && (int) $ci->patient_id !== 33) {
-            \App\Models\Patient::withoutGlobalScopes()->where('id', $ci->patient_id)->delete();
-        }
-        $ci->forceFill([
-            'status' => 'pending',
-            'patient_id' => null,
-            'reviewed_by' => null,
-            'reviewed_at' => null,
-        ])->save();
-    }
-    return redirect()->route('check-ins')->with('status', 'Restored Ma. Dannielle Louiesse (Jul 13, 2005) back to Pending with Match & register!');
-})->middleware('auth');
-
-
-Route::get('/workspace/check-ins/undo-test-match', function () {
-    $ci = \App\Models\CheckIn::withoutGlobalScopes()->find(68);
+    $ci = \App\Models\PatientCheckIn::withoutGlobalScopes()->find(68);
     if ($ci) {
         $ci->forceFill([
             'status' => 'pending',
             'patient_id' => null,
-            'reviewed_by' => null,
-            'reviewed_at' => null,
         ])->save();
     }
     return redirect()->route('check-ins');
