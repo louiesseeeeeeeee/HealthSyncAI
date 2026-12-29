@@ -387,24 +387,14 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
-        $providerMap = \Illuminate\Support\Facades\DB::table('clinic_providers')->get()->keyBy('id');
-        $rawSchedules = \Illuminate\Support\Facades\DB::table('provider_schedules')
+        $rawSchedules = ProviderSchedule::query()
+            ->with('clinicProvider')
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
-            ->get()
-            ->map(function ($row) use ($providerMap) {
-                $row->clinicProvider = $providerMap->get($row->clinic_provider_id);
-                return $row;
-            });
+            ->get();
 
         $allSchedules = $rawSchedules
-            ->when($this->filterDateFrom !== '', function ($col) {
-                return $col->filter(function ($s) {
-                    $d = \Carbon\Carbon::parse($s->scheduled_date);
-                    return $d->toDateString() === $this->filterDateFrom
-                        || $d->copy()->timezone('Asia/Manila')->toDateString() === $this->filterDateFrom;
-                });
-            })
+            ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() === $this->filterDateFrom))
             ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => strtolower((string) ($s->clinicProvider?->provider_type ?? '')) === strtolower($this->filterProviderType)))
             ->values();
 
