@@ -25,14 +25,14 @@ html, body {
     display: flex !important;
     flex-direction: column !important;
     justify-content: center !important;
-    scroll-snap-align: start !important;
+    scroll-snap-align: none !important;
     scroll-snap-stop: normal !important;
     padding: 0 0 2.75rem 0 !important;
     box-sizing: border-box !important;
 }
 .form-section-snap {
     min-height: calc(100dvh - 4.25rem) !important;
-    scroll-snap-align: start !important;
+    scroll-snap-align: none !important;
     scroll-snap-stop: normal !important;
     margin-top: 1.5rem !important;
     padding-top: 1.5rem !important;
@@ -588,7 +588,8 @@ footer {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
-        scroll-snap-type: y proximity !important;
+        scroll-snap-type: none !important;
+        touch-action: pan-y !important;
         -webkit-overflow-scrolling: touch !important;
         scroll-behavior: smooth !important;
         padding-bottom: 3rem !important;
@@ -616,7 +617,7 @@ footer {
         flex-direction: column !important;
         align-items: center !important;
         justify-content: flex-start !important;
-        scroll-snap-align: start !important;
+        scroll-snap-align: none !important;
         scroll-snap-stop: normal !important;
         scroll-margin-top: 5.5rem !important;
         padding: 0.85rem 0 4.5rem 0 !important;
@@ -662,7 +663,7 @@ footer {
         animation: none !important;
     }
     .form-section-snap {
-        scroll-snap-align: start !important;
+        scroll-snap-align: none !important;
         scroll-snap-stop: normal !important;
         scroll-margin-top: 5.5rem !important;
         min-height: calc(100dvh - 5.5rem) !important;
