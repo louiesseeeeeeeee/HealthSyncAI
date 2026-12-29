@@ -657,7 +657,7 @@ class CheckIns extends Component
             : '';
 
         session()->flash('status', 'Check-in verified and added to queue #'.str_pad((string) $queueNumber, 3, '0', STR_PAD_LEFT).".{$patientMatchMessage}");
-        $this->redirect(route('appointments') . '#appointments-calendar-section');
+        $this->redirect(route('dashboard') . '?highlightCounterLog=' . $registeredCheckIn->id . '#clinic-counter-log-section');
     }
 
     private function confirmAppointment(

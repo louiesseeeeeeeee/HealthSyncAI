@@ -2566,7 +2566,7 @@ SYS;
     })->name('workspace.visitor-log.time-in');
 
     Route::post('/workspace/visitor-log/{checkin}/time-out', function ($checkin) {
-        $record = \App\Models\PatientCheckIn::withoutGlobalScopes()->findOrFail($checkin);
+        $record = \App\Models\CheckIn::withoutGlobalScopes()->findOrFail($checkin);
         $nowManila = now('Asia/Manila');
         $updates = [
             'completed_at' => $nowManila,

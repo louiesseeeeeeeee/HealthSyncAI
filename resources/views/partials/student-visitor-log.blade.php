@@ -178,7 +178,7 @@
                                     default => 'background:#e2e8f0;color:#334155;',
                                 };
                             @endphp
-                            <tr>
+                            <tr id="counter-log-{{ $log->id }}">
                                 <td>
                                     @php $patNum = $log->patient?->patient_number ?: (str_starts_with((string) $log->identity_number, 'PAT') ? $log->identity_number : null); @endphp
                                     @if ($patNum && $log->patient_id && $log->time_in_at)
@@ -377,4 +377,24 @@
 
 window.wccOpenEmModal=function(btn){const d=btn.dataset;const autoEu='{{ \App\Models\Patient::generatePatientNumber(auth()->user()?->campus, true) }}';const cleanPat=(d.patnum && !/^PAT-[A-Z0-9]+$/i.test(d.patnum))?d.patnum:autoEu;const cleanSid=(d.sid && !/^PAT/i.test(d.sid))?d.sid:'';document.getElementById('wcc-em-form').action='/workspace/visitor-log/'+d.id+'/emergency-update';document.getElementById('em_pid').value=d.pid||'';if(document.getElementById('em_patnum'))document.getElementById('em_patnum').value=cleanPat;if(document.getElementById('em_sid'))document.getElementById('em_sid').value=cleanSid;document.getElementById('em_fn').value=d.fn||'';document.getElementById('em_mn').value=d.mn||'';document.getElementById('em_ln').value=d.ln||'';document.getElementById('em_dob').value=d.dob||'';document.getElementById('em_gender').value=d.gender||'';if(document.getElementById('em_cs'))document.getElementById('em_cs').value=d.cs||'';if(document.getElementById('em_sc')){const scEl=document.getElementById('em_sc');const scVal=d.sc||'';if(scVal && ![...scEl.options].some(o=>o.value===scVal)){const opt=new Option(scVal,scVal,true,true);scEl.add(opt);}scEl.value=scVal;}document.getElementById('em_phone').value=d.phone||'';document.getElementById('em_email').value=d.email||'';document.getElementById('em_addr').value=d.addr||'';document.getElementById('em_ecn').value=d.ecn||'';document.getElementById('em_ecr').value=d.ecr||'';document.getElementById('em_ecp').value=d.ecp||'';document.getElementById('em_qr').value='1';document.getElementById('em_badge').textContent=d.pid?'Linked to Student #'+d.pid+' (Emergency preserved)':'Unlinked Emergency Walk-In';document.getElementById('wcc-em-modal').style.display='flex';};
 window.wccEmSearch=async function(q){const box=document.getElementById('em_res');if(!q||q.trim().length<1){box.style.display='none';return;}const r=await fetch('/workspace/visitor-log/student-search?q='+encodeURIComponent(q.trim()));const list=await r.json();box.innerHTML=list.length?'':'<div style="padding:0.5rem;font-size:0.75rem;color:#64748b;">No match</div>';list.forEach(s=>{const b=document.createElement('button');b.type='button';b.style.cssText='width:100%;text-align:left;padding:0.5rem 0.7rem;border:0;border-bottom:1px solid #f1f5f9;background:#fff;cursor:pointer;display:flex;justify-content:space-between;font-size:0.78rem;';b.innerHTML='<b>'+s.full_name+'</b><span>'+(s.student_id||'')+'</span>';b.onclick=()=>{document.getElementById('em_pid').value=s.patient_id||'';if(document.getElementById('em_sid'))document.getElementById('em_sid').value=s.student_id||'';document.getElementById('em_fn').value=s.first_name||'';document.getElementById('em_mn').value=s.middle_name||'';document.getElementById('em_ln').value=s.last_name||'';document.getElementById('em_dob').value=s.date_of_birth||'';document.getElementById('em_gender').value=s.gender||'';document.getElementById('em_cs').value=s.civil_status||'';document.getElementById('em_sc').value=s.strand_course||'';document.getElementById('em_phone').value=s.phone||'';document.getElementById('em_email').value=s.email||'';document.getElementById('em_addr').value=s.address||'';document.getElementById('em_ecn').value=s.emergency_contact_name||'';document.getElementById('em_ecr').value=s.emergency_contact_relationship||'';document.getElementById('em_ecp').value=s.emergency_contact_number||'';document.getElementById('em_badge').textContent='Linked: '+s.full_name+' ('+(s.student_id||'')+')';box.style.display='none';};box.appendChild(b);});box.style.display='block';};
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const params = new URLSearchParams(window.location.search);
+    const hlId = params.get('highlightCounterLog');
+    if (!hlId) return;
+    const row = document.getElementById('counter-log-' + hlId);
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.style.backgroundColor = '#dbeafe';
+    row.style.outline = '2.5px solid #2563eb';
+    row.style.boxShadow = '0 0 0 6px rgba(37, 99, 235, 0.2)';
+    row.style.transition = 'all 0.3s ease';
+    setTimeout(() => {
+        row.style.backgroundColor = '';
+        row.style.outline = '';
+        row.style.boxShadow = '';
+    }, 6500);
+});
 </script>
