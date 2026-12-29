@@ -2765,12 +2765,13 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
 });
 
 Route::get('/workspace/check-ins/undo-test-match', function () {
-    $ci = \App\Models\PatientCheckIn::withoutGlobalScopes()->find(68);
-    if ($ci) {
-        $ci->forceFill([
-            'status' => 'pending',
-            'patient_id' => null,
-        ])->save();
-    }
-    return redirect()->route('check-ins');
-})->middleware('auth');
+    try {
+        \Illuminate\Support\Facades\DB::table('patient_check_ins')
+            ->where('id', 68)
+            ->update([
+                'status' => 'pending',
+                'patient_id' => null,
+            ]);
+    } catch (\Throwable) {}
+    return redirect('/check-ins');
+});
