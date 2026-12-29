@@ -1487,68 +1487,75 @@ Route::get('/workspace/notifications/verify-target', function (\Illuminate\Http\
     $id = (string) $request->input('id', '');
     $combined = $id . ' ' . $url;
 
-    if ($user && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)) {
-        $dbNotif = $user->notifications()->where('id', $id)->first();
-        if (! $dbNotif) {
-            return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This notification is no longer available for your account.']);
-        }
-        $data = (array) ($dbNotif->data ?? []);
-        $linkedCheckInId = $data['checkin_id'] ?? $data['check_in_id'] ?? null;
-        if (! $linkedCheckInId && preg_match('/(?:check-?in|highlightCheckIn)[#=-](\d+)/i', json_encode($data) . ' ' . $url, $cm)) {
-            $linkedCheckInId = (int) $cm[1];
-        }
-        if ($linkedCheckInId) {
-            $checkInClass = class_exists(\App\Models\PatientCheckIn::class) ? \App\Models\PatientCheckIn::class : \App\Models\CheckIn::class;
-            $ci = $checkInClass::withoutGlobalScopes()->find((int) $linkedCheckInId);
-            if (! $ci) {
-                return response()->json(['available' => false, 'title' => 'Submission Unavailable', 'message' => 'This appointment / check-in submission is no longer available or has been removed.']);
-            }
-            $status = strtolower((string) ($ci->status ?? ''));
-            if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
-                $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
-                return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment submission has already been {$label} by the clinic staff."]);
-            }
-        }
-        if ($dbNotif->read_at !== null || ($dbNotif->created_at && $dbNotif->created_at->lt(now()->subDays(2)))) {
-            $dbNotif->markAsRead();
-            return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This past appointment/clinic notification has expired or was already handled.']);
-        }
-    }
-
+    // 1. Check if linked check-in submission is still pending (active) or already catered/rejected
     if (preg_match('/(?:pending-checkin|check-in|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
-        $checkInClass = class_exists(\App\Models\PatientCheckIn::class) ? \App\Models\PatientCheckIn::class : \App\Models\CheckIn::class;
+        $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
+            ? \App\Models\PatientCheckIn::class
+            : \App\Models\CheckIn::class;
         $ci = $checkInClass::withoutGlobalScopes()->find((int) $m[1]);
         if (! $ci) {
-            return response()->json(['available' => false, 'title' => 'Submission Unavailable', 'message' => 'This appointment / check-in submission is no longer available or has been removed.']);
+            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This appointment / check-in submission is no longer available or was removed.']);
         }
         $status = strtolower((string) ($ci->status ?? ''));
         if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
             $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
-            return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment submission has already been {$label} by the clinic staff."]);
+            return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment / check-in submission has already been {$label} by the clinic team."]);
         }
+        return response()->json(['available' => true]);
     }
 
+    // 2. Check if linked appointment / consultation is still active
     if (preg_match('/(?:assigned-appt|appt|appointment_id)[=-](\d+)/i', $combined, $m)) {
         $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $m[1]);
         if (! $appt) {
-            return response()->json(['available' => false, 'title' => 'Appointment Unavailable', 'message' => 'This appointment is no longer available or has been removed.']);
+            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This appointment is no longer available or has been removed.']);
         }
         $status = strtolower((string) ($appt->status ?? ''));
         if (in_array($status, ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
             $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
             return response()->json(['available' => false, 'title' => 'Appointment Already Handled', 'message' => "This appointment has already been {$label}."]);
         }
+        return response()->json(['available' => true]);
     }
 
-    $parsedPath = parse_url($url, PHP_URL_PATH) ?: '';
-    if ($parsedPath === '' || str_starts_with($parsedPath, '/admin/users')) {
-        return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'This past notification is no longer available or has already been processed.']);
-    }
-    try {
-        $subReq = \Illuminate\Http\Request::create($parsedPath, 'GET');
-        \Illuminate\Support\Facades\Route::getRoutes()->match($subReq);
-    } catch (\Throwable $e) {
-        return response()->json(['available' => false, 'title' => 'Notification Unavailable', 'message' => 'The destination for this notification is no longer available.']);
+    // 3. Check database UUID notification target
+    if ($user && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)) {
+        $dbNotif = $user->notifications()->where('id', $id)->first();
+        if (! $dbNotif) {
+            return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This notification is no longer available.']);
+        }
+        $data = (array) ($dbNotif->data ?? []);
+        $rawUrl = (string) ($data['url'] ?? '');
+        $titleStr = (string) ($data['title'] ?? 'Clinic Notification');
+
+        // Check if DB notification points to a check-in ID in its payload
+        $linkedCheckInId = $data['checkin_id'] ?? $data['check_in_id'] ?? null;
+        if (! $linkedCheckInId && preg_match('/(?:check-?in|highlightCheckIn)[#=-](\d+)/i', json_encode($data) . ' ' . $rawUrl, $cm)) {
+            $linkedCheckInId = (int) $cm[1];
+        }
+        if ($linkedCheckInId) {
+            $checkInClass = class_exists(\App\Models\PatientCheckIn::class) ? \App\Models\PatientCheckIn::class : \App\Models\CheckIn::class;
+            $ci = $checkInClass::withoutGlobalScopes()->find((int) $linkedCheckInId);
+            if (! $ci) {
+                return response()->json(['available' => false, 'title' => 'Notification Expired', 'message' => 'This appointment submission is no longer available.']);
+            }
+            $status = strtolower((string) ($ci->status ?? ''));
+            if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
+                $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
+                return response()->json(['available' => false, 'title' => 'Submission Already Handled', 'message' => "This appointment submission has already been {$label} by the clinic team."]);
+            }
+            return response()->json(['available' => true]);
+        }
+
+        // Non-actionable / past informational or expired notices (no active target record)
+        $parsedPath = parse_url($url, PHP_URL_PATH) ?: '';
+        if ($rawUrl === '' || $rawUrl === '#' || str_starts_with($parsedPath, '/admin/users') || $parsedPath === '/dashboard') {
+            return response()->json([
+                'available' => false,
+                'title' => 'Notification Expired / No Action Needed',
+                'message' => "'{$titleStr}' (" . ($dbNotif->created_at?->diffForHumans() ?? 'past notice') . ") has expired or has no active pending item to open."
+            ]);
+        }
     }
 
     return response()->json(['available' => true]);
