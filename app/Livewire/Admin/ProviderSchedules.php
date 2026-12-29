@@ -383,14 +383,24 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
-        $schedules = ProviderSchedule::withoutGlobalScopes()
-            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()->select('id','name','provider_type')])
-            
-            ->when($this->filterDateFrom !== '', fn ($q) => $q->where('scheduled_date', 'like', $this->filterDateFrom . '%'))
-            ->when($this->filterProviderType !== '', fn ($q) => $q->whereHas('clinicProvider', fn ($p) => $p->withoutGlobalScopes()->where('provider_type', $this->filterProviderType)))
+        $allSchedules = ProviderSchedule::withoutGlobalScopes()
+            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
+            ->when($this->filterDateFrom !== '', fn ($q) => \App\Support\ClinicTime::whereBusinessDate($q, 'scheduled_date', $this->filterDateFrom))
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
-            ->paginate(15);
+            ->get()
+            ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => ($s->clinicProvider?->provider_type ?? '') === $this->filterProviderType))
+            ->values();
+
+        $perPage = 15;
+        $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
+        $schedules = new \Illuminate\Pagination\LengthAwarePaginator(
+            $allSchedules->slice(($currentPage - 1) * $perPage, $perPage)->values(),
+            $allSchedules->count(),
+            $perPage,
+            $currentPage,
+            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()]
+        );
 
         $campusDoctorAccounts = User::withoutGlobalScopes()
             ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST, User::ROLE_CLINIC_STAFF])
