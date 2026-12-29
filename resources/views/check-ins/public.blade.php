@@ -563,19 +563,6 @@ html, body {
 </script>
 </x-guest-layout>
 
-
-
-<script>
-(function () {
-    let vp = document.querySelector('meta[name="viewport"]');
-    if (!vp) {
-        vp = document.createElement('meta');
-        vp.name = 'viewport';
-        document.head.appendChild(vp);
-    }
-    vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0';
-})();
-</script>
 <style>
 .healthsync-side-float {
     position: fixed;
@@ -598,12 +585,20 @@ html, body {
         animation: none !important;
     }
 }
-@media (max-width: 640px) {
-    html, body {
+@media (max-width: 768px) {
+    html, body, .public-checkin-scroll-root {
         max-width: 100vw !important;
         overflow-x: hidden !important;
     }
-    header, nav, .topbar, .portal-header {
+    .public-checkin-scroll-root > * {
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    /* Stack Quick Start Options & multi-column cards cleanly on mobile phones */
+    [style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+    }
+    header, nav {
         flex-wrap: wrap !important;
         gap: 0.5rem !important;
         padding-left: 0.75rem !important;
@@ -612,11 +607,9 @@ html, body {
     main {
         padding-left: 0.75rem !important;
         padding-right: 0.75rem !important;
-        max-width: 100% !important;
-        overflow-x: hidden !important;
-    }
-    input, select, textarea, button {
+        width: 100% !important;
         max-width: 100% !important;
     }
 }
 </style>
+
