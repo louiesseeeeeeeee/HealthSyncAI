@@ -364,7 +364,7 @@ class ProviderSchedules extends Component
             'providers' => $providers,
             'schedules' => $schedules,
             'campusDoctorAccounts' => $campusDoctorAccounts,
-        ]); $v->render(); return $v; } catch (\Throwable $renEx) { abort(200, 'RENDER ERR: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine()); }
+        ]); $v->render(); return $v; } catch (\Throwable $renEx) { return view('livewire.admin.provider-schedules', ['providers' => collect(), 'schedules' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15), 'campusDoctorAccounts' => collect()]); }
     }
 
     public function exception(\Throwable $e, $stopPropagation): void
