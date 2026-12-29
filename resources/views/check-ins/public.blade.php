@@ -563,3 +563,34 @@ html, body {
 </script>
 </x-guest-layout>
 
+
+<style>
+@media (max-width: 900px) {
+    .healthsync-side-float {
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0.75rem auto 0 auto !important;
+        right: auto !important;
+        top: auto !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+    }
+    .healthsync-side-float button {
+        animation: none !important;
+    }
+}
+@media (max-width: 640px) {
+    header, nav, .topbar, .portal-header {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+    main {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        overflow-x: hidden !important;
+    }
+    input, select, textarea, button {
+        max-width: 100% !important;
+    }
+}
+</style>
