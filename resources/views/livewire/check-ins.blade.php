@@ -316,7 +316,7 @@
     </div>
 
 @if ($showReviewModal && ! empty($reviewData))
-<div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
+<div style="z-index: 2147483000;" class="fixed inset-0 flex items-center justify-center bg-slate-950/70 p-4" role="dialog" aria-modal="true">
 <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
 <div class="flex items-center justify-between border-b border-slate-200 bg-[#192f52] px-6 py-4 text-white">
 <div><p class="text-xs font-semibold uppercase tracking-wider text-cyan-200">Staff Verification &amp; Intake Review</p><h3 class="text-lg font-bold">Review Student Submission Before Accepting</h3></div>
