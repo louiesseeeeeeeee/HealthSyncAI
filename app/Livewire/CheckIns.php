@@ -1240,15 +1240,15 @@ public function markTimeOut(int $checkInId): void
                 PatientCheckIn::query()->when(trim($this->search) !== '', function ($query) {
                 $term = '%' . mb_strtolower(trim($this->search)) . '%';
                 $query->where(function ($sub) use ($term) {
-                    $sub->whereRaw('LOWER(COALESCE(first_name, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(middle_name, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(last_name, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(TRIM(CONCAT(COALESCE(first_name, ""), " ", COALESCE(last_name, "")))) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(email, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(phone, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(student_id_number, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(reason_for_visit, "")) LIKE ?', [$term])
-                        ->orWhereRaw('LOWER(COALESCE(symptom_summary, "")) LIKE ?', [$term]);
+                    $sub->whereRaw("LOWER(COALESCE(first_name, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(middle_name, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')))) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(student_id_number, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(reason_for_visit, '')) LIKE ?", [$term])
+                        ->orWhereRaw("LOWER(COALESCE(symptom_summary, '')) LIKE ?", [$term]);
                 });
             })
             ->whereIn('status', ['registered', 'in_consultation']),
