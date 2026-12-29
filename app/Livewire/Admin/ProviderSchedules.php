@@ -383,13 +383,15 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
-        $allSchedules = ProviderSchedule::withoutGlobalScopes()
+        $rawSchedules = ProviderSchedule::withoutGlobalScopes()
             ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
-            ->when($this->filterDateFrom !== '', fn ($q) => \App\Support\ClinicTime::whereBusinessDate($q, 'scheduled_date', $this->filterDateFrom))
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
-            ->get()
-            ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => ($s->clinicProvider?->provider_type ?? '') === $this->filterProviderType))
+            ->get();
+
+        $allSchedules = $rawSchedules
+            ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => str_starts_with((string) ($s->getRawOriginal('scheduled_date') ?: $s->scheduled_date), $this->filterDateFrom)))
+            ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => strtolower((string) ($s->clinicProvider?->provider_type ?? '')) === strtolower($this->filterProviderType)))
             ->values();
 
         $perPage = 15;
