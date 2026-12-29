@@ -233,7 +233,7 @@
                         </thead>
                         <tbody>
                             @forelse ($filteredPatients as $patient)
-                                <tr wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
+                                <tr id="patient-row-{{ $patient->id }}" @style(['background-color: #dbeafe; outline: 2.5px solid #2563eb;' => (int) ($selectedPatient?->id ?? 0) === (int) $patient->id && request()->filled('patient')]) wire:key="patient-{{ $patient->id }}" @class(['selected-patient-row' => $selectedPatient?->id === $patient->id])>
                                     <td data-label="Select">
                                     </td>
                                     <td data-label="Patient / Record no.">
@@ -386,3 +386,15 @@
             <div style="height: 4.5rem;" aria-hidden="true"></div>
     </main>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const pid = new URLSearchParams(window.location.search).get('patient');
+    if (!pid) return;
+    const row = document.getElementById('patient-row-' + pid);
+    if (!row) return;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.style.boxShadow = '0 0 0 6px rgba(37, 99, 235, 0.2)';
+    setTimeout(() => { row.style.boxShadow = ''; }, 6500);
+});
+</script>

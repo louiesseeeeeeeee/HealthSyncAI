@@ -144,6 +144,18 @@ class Patients extends Component
         ]);
     }
 
+        public function mount(): void
+    {
+        $patientId = request()->integer('patient') ?: request()->integer('highlightPatient');
+        if ($patientId > 0) {
+            $target = Patient::query()->find($patientId);
+            if ($target) {
+                $this->selectedPatientId = $target->id;
+                $this->search = (string) ($target->patient_number ?: $target->last_name ?: '');
+            }
+        }
+    }
+
     public function updatedSearch(): void
     {
         $this->resetPage();
