@@ -130,10 +130,10 @@
                                         <span class="text-xs text-slate-400">Not provided</span>
                                     @endif
                                     @if ($checkIn->symptom_summary)
-                                        <div class="mt-2 rounded-lg border border-slate-200 bg-white p-3">
-                            <p class="text-[11px] font-bold text-slate-700">HealthSyncAI Intake Summary</p>
-                            <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{{ $reviewData['ai_intake_summary'] ?? 'No symptoms or visit reason provided.' }}</p>
-                        </div>
+                                        <div style="background-color: #eaf0f8; border: 1px solid #cbd5e1; border-radius: 0.65rem; padding: 0.7rem 0.85rem; margin-top: 0.25rem;" class="whitespace-pre-line text-xs leading-5 text-slate-800">
+                                            <strong>✦ HealthSyncAI Intake Summary</strong><br>
+                                            {{ $checkIn->symptom_summary }}
+                                        </div>
                                     @endif
                                     @if ($checkIn->symptom_concern)
                                         <div class="mt-2 rounded-lg bg-blue-50 p-2 text-xs leading-5 text-slate-700">
@@ -405,28 +405,10 @@
     ?>
 
                         @if ($revAiSummary !== '')
-                            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
-                                <span class="block font-bold text-slate-900 mb-1">HealthSyncAI Intake Summary</span>
-                                {{ $revAiSummary }}
-                            </div>
-                        @endif
-
-                        @if ($revTypedReason !== '')
-                            <p class="mt-2 text-sm text-slate-800 whitespace-pre-line">{{ $revTypedReason }}</p>
-                        @endif
-
-                        <?php if ($hasRevConcern): ?>
-                            <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs leading-relaxed text-slate-700">
-                                <span class="block font-bold text-slate-900 mb-1">Patient-reported concern</span>
-                                <?php foreach ($revConcernFields as $label => $field): ?>
-                                    <?php $revFieldVal = data_get($revConcern, $field); ?>
-                                    <?php if (filled($revFieldVal)): ?>
-                                        <p><strong>{{ $label }}:</strong> {{ $revFieldVal }}</p>
-                                    <?php endif; ?>
-                <?php $revMismatches = is_array($reviewData['mismatches'] ?? null) ? $reviewData['mismatches'] : []; ?>
-                <?php if (count($revMismatches) !== 0): ?>
-                    <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-                        <div class="font-bold text-amber-900 mb-1.5">Record Verification Notice — Unmatched Information</div>
+                            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-3">
+                            <p class="text-[11px] font-bold text-slate-700">HealthSyncAI Intake Summary</p>
+                            <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{{ $reviewData['ai_intake_summary'] ?? 'No symptoms or visit reason provided.' }}</p>
+                        </div>
                         <ul class="space-y-1">
                             <?php foreach ($revMismatches as $mm): ?>
                                 <li><strong>{{ $mm['field'] }}:</strong> Submitted <span class="underline">{{ $mm['submitted'] }}</span> vs. Record on file <span class="font-semibold">{{ $mm['official'] }}</span></li>
