@@ -324,20 +324,16 @@
 </div>
 <div class="space-y-4 p-6 text-sm">
                     <?php if (!empty($reviewData['ai_past_suggestion'])): ?>
-                        <div class="mb-4 rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50 p-4 shadow-sm">
-                            <div class="flex items-start gap-3">
-                                <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white font-bold text-xs shadow-sm">AI</div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <p class="text-xs font-extrabold uppercase tracking-wider text-amber-900">HealthSyncAI Schedule Advisor</p>
-                                        <span class="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900">Past Schedule</span>
-                                    </div>
-                                    <p class="mt-1 text-sm font-bold text-slate-900">{{ $reviewData['ai_past_suggestion']['headline'] ?? '' }}</p>
-                                    <p class="mt-1 text-xs leading-relaxed text-slate-700">{{ $reviewData['ai_past_suggestion']['advice'] ?? '' }}</p>
+                        <div class="rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs">
+                            <div class="flex items-start gap-2">
+                                <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-500 text-[10px] font-bold text-white">AI</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-bold text-amber-950">{{ $reviewData['ai_past_suggestion']['headline'] ?? '' }}</p>
+                                    <p class="mt-0.5 leading-snug text-amber-900">{{ $reviewData['ai_past_suggestion']['advice'] ?? '' }}</p>
                                     <?php if (!empty($reviewData['ai_past_suggestion']['slots'])): ?>
-                                        <div class="mt-2.5 flex flex-wrap gap-1.5">
+                                        <div class="mt-1.5 flex flex-wrap gap-1">
                                             <?php foreach ($reviewData['ai_past_suggestion']['slots'] as $slot): ?>
-                                                <span class="inline-flex items-center rounded-md border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">{{ $slot }}</span>
+                                                <span class="rounded border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{{ $slot }}</span>
                                             <?php endforeach; ?>
                                         </div>
                                     <?php endif; ?>
@@ -434,12 +430,17 @@
 <button type="button" wire:click="closeReviewModal" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
 <button type="button" wire:click="rejectCheckIn({{ ($reviewData['id'] ?? '') }}); closeReviewModal()" class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100">Decline Request</button>
                     <?php if (!empty($reviewData['is_past_appointment'])): ?>
-                        <button type="button" wire:click="convertPastAppointmentToWalkIn" class="inline-flex items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700">
-                            Convert to Walk-In Today
+                        <?php if (!empty($reviewData['ai_past_suggestion']['available_today'])): ?>
+                            <button type="button" wire:click="convertPastAppointmentToWalkIn" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700">
+                                Convert to Walk-In Today
+                            </button>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">
+                            Confirm &amp; Accept Student
                         </button>
                     <?php endif; ?>
-<button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">✓ {{ !empty($reviewData['is_past_appointment']) ? 'Past Date (Cannot Accept)' : 'Confirm & Accept Student' }}</button>
-</div>
+                </div>
 </div>
 </div>
 @endif

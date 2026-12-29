@@ -289,6 +289,9 @@ class CheckIns extends Component
             'emergency_contact' => trim((string) ($checkIn->emergency_contact_name ?? '')) ?: '-',
             'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
             'is_past_appointment' => (function () use ($checkIn) {
+                if (($checkIn->visit_type ?? '') === 'walk_in') {
+                    return false;
+                }
                 if ($checkIn->requested_at && \Carbon\Carbon::parse($checkIn->requested_at)->lt(now('Asia/Manila'))) {
                     return true;
                 }
@@ -302,6 +305,9 @@ class CheckIns extends Component
             })(),
             'ai_past_suggestion' => (function () use ($checkIn) {
                 try {
+                    if (($checkIn->visit_type ?? '') === 'walk_in') {
+                        return null;
+                    }
                     $campus = strtoupper((string) ($checkIn->campus ?? 'QC'));
                     $parsedAppt = $checkIn->requested_at ? \Carbon\Carbon::parse($checkIn->requested_at) : null;
                     if (! $parsedAppt) {
@@ -314,50 +320,54 @@ class CheckIns extends Component
                         return null;
                     }
 
+                    $symptom = trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? ''));
+                    $lowerSymptom = strtolower($symptom);
+                    $isDental = str_contains($lowerSymptom, 'dentist')
+                        || str_contains($lowerSymptom, 'tooth')
+                        || str_contains($lowerSymptom, 'dental')
+                        || str_contains($lowerSymptom, 'gum')
+                        || str_contains($lowerSymptom, 'molar')
+                        || str_contains($lowerSymptom, 'oral');
+                    $neededRole = $isDental ? 'dentist' : 'physician';
+                    $roleLabel = $isDental ? 'Dentist' : 'Physician';
+
                     $today = now('Asia/Manila')->toDateString();
-                    $upcoming = \Illuminate\Support\Facades\DB::table('provider_schedules')
+                    $allMatching = \Illuminate\Support\Facades\DB::table('provider_schedules')
                         ->leftJoin('clinic_providers', 'provider_schedules.clinic_provider_id', '=', 'clinic_providers.id')
                         ->whereDate('provider_schedules.scheduled_date', '>=', $today)
+                        ->whereRaw('LOWER(COALESCE(clinic_providers.provider_type, ?)) = ?', ['physician', $neededRole])
                         ->orderBy('provider_schedules.scheduled_date')
                         ->orderBy('provider_schedules.start_time')
                         ->limit(3)
                         ->select('provider_schedules.*', 'clinic_providers.name as provider_name', 'clinic_providers.provider_type')
-                        ->get()
-                        ->map(fn ($s) => ($s->provider_name ?? 'Clinic Provider') . ' (' . ucfirst((string) ($s->provider_type ?? 'staff')) . ') on ' . \Carbon\Carbon::parse($s->scheduled_date)->format('M d, Y') . ' (' . substr((string) $s->start_time, 0, 5) . '–' . substr((string) $s->end_time, 0, 5) . ')')
+                        ->get();
+
+                    $availableToday = $allMatching->contains(fn ($s) => (string) $s->scheduled_date === $today);
+                    $slots = $allMatching
+                        ->map(fn ($s) => ($s->provider_name ?? $roleLabel) . ' • ' . \Carbon\Carbon::parse($s->scheduled_date)->format('M d') . ' (' . substr((string) $s->start_time, 0, 5) . '–' . substr((string) $s->end_time, 0, 5) . ')')
                         ->values()
                         ->all();
 
-                    $slotsText = count($upcoming) > 0
-                        ? implode('; ', $upcoming)
-                        : 'Today as a Walk-In check-in during clinic hours (8:00 AM – 5:00 PM)';
-
                     $formattedReq = $parsedAppt->format('M d, Y g:i A');
-                    $symptom = trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? 'general consultation'));
-                    $aiAdvice = "Requested schedule ({$formattedReq}) has already passed and cannot be accepted for that slot. Recommended next available schedule: {$slotsText}. Convert to Walk-In Today if the student is physically at the clinic, or decline so they can rebook an active date.";
-
-                    try {
-                        if (class_exists(\App\Services\GeminiAssistant::class)) {
-                            $gemini = app(\App\Services\GeminiAssistant::class);
-                            if ($gemini->isConfigured()) {
-                                $prompt = "You are HealthSyncAI Clinical Triage Advisor. Student {$checkIn->first_name} {$checkIn->last_name} (Campus: {$campus}) requested an appointment for {$formattedReq}, which is ALREADY IN THE PAST (now: " . now('Asia/Manila')->format('M d, Y g:i A') . "). Chief concern: {$symptom}. Next available clinic duty schedules: {$slotsText}. In 2 concise sentences for the nurse, explain why this past schedule cannot be accepted and recommend converting to Walk-In Today if present or declining to rebook the next available slot.";
-                                $reply = $gemini->reply([['role' => 'user', 'content' => $prompt]], 'Keep under 55 words, plain clinical text.');
-                                if (is_string($reply) && trim($reply) !== '' && ! str_contains(strtolower($reply), 'unavailable')) {
-                                    $aiAdvice = trim($reply);
-                                }
-                            }
-                        }
-                    } catch (\Throwable) {}
+                    if ($availableToday) {
+                        $advice = "Slot ({$formattedReq}) already passed. {$roleLabel} is on duty today — convert to Walk-In Today if present, or decline.";
+                    } else {
+                        $nextText = count($slots) > 0 ? 'Next: ' . $slots[0] . '.' : "No {$roleLabel} duty schedule posted yet.";
+                        $advice = "Slot ({$formattedReq}) already passed and no {$roleLabel} is available today. Decline this request ({$nextText})";
+                    }
 
                     return [
-                        'headline' => 'Past Appointment Schedule (' . $formattedReq . ') — Cannot Accept Expired Slot',
-                        'advice' => $aiAdvice,
-                        'slots' => $upcoming,
+                        'headline' => "Expired {$roleLabel} Slot ({$formattedReq})",
+                        'advice' => $advice,
+                        'slots' => $slots,
+                        'available_today' => $availableToday,
                     ];
                 } catch (\Throwable) {
                     return [
-                        'headline' => 'Past Appointment Schedule — Cannot Accept Expired Slot',
-                        'advice' => 'The requested appointment date is already in the past and cannot be accepted as scheduled. Convert to Walk-In Today if the student is at the clinic, or decline so they can book an active schedule.',
+                        'headline' => 'Expired Appointment Slot',
+                        'advice' => 'Requested date has passed. Convert to Walk-In Today only if the needed specialist is available, otherwise decline.',
                         'slots' => [],
+                        'available_today' => false,
                     ];
                 }
             })(),
@@ -399,7 +409,7 @@ class CheckIns extends Component
     }
 
     public function convertPastAppointmentToWalkIn(
-        \App\Support\SecurityEventRecorder $events,
+        \App\Services\SecurityEventRecorder $events,
         \App\Services\DailyPatientNumberAllocator $patientNumbers
     ): void {
         if ($this->reviewCheckInId === null) {
@@ -421,7 +431,7 @@ class CheckIns extends Component
     }
 
     public function confirmAndAcceptReview(
-        \App\Support\SecurityEventRecorder $events,
+        \App\Services\SecurityEventRecorder $events,
         \App\Services\DailyPatientNumberAllocator $patientNumbers
     ): void {
         if ($this->reviewCheckInId === null) {
