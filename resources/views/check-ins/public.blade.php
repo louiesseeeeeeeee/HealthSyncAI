@@ -570,6 +570,7 @@ html, body {
     top: calc(52% - 5.25rem);
     z-index: 40;
     width: 16.5rem;
+    box-sizing: border-box;
 }
 @media (max-width: 1100px) {
     .healthsync-side-float {
@@ -577,63 +578,31 @@ html, body {
         top: 4.35rem !important;
         left: 0.75rem !important;
         right: 0.75rem !important;
-        width: auto !important;
+        width: calc(100vw - 1.5rem) !important;
         max-width: calc(100vw - 1.5rem) !important;
         margin: 0 !important;
-        padding: 0.65rem 0.9rem !important;
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        gap: 0.75rem !important;
+        padding: 0.75rem 0.9rem !important;
+        display: block !important;
         z-index: 45 !important;
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12) !important;
     }
     .healthsync-side-float p {
         display: block !important;
-        width: auto !important;
-        min-width: 0 !important;
-        flex: 1 1 auto !important;
-        margin: 0 !important;
-        font-size: 0.72rem !important;
-        line-height: 1.35 !important;
+        width: 100% !important;
+        margin: 0 0 0.55rem 0 !important;
+        font-size: 0.74rem !important;
+        line-height: 1.4 !important;
         white-space: normal !important;
         word-break: normal !important;
+        overflow-wrap: break-word !important;
     }
     .healthsync-side-float button {
-        width: auto !important;
-        flex: 0 0 auto !important;
-        white-space: nowrap !important;
-        padding: 0.5rem 0.9rem !important;
+        display: inline-flex !important;
+        width: 100% !important;
         animation: none !important;
     }
     .public-checkin-scroll-root main {
-        padding-top: 5.5rem !important;
-    }
-}
-@media (max-width: 768px) {
-    html, body, .public-checkin-scroll-root {
-        max-width: 100vw !important;
-        overflow-x: hidden !important;
-    }
-    .public-checkin-scroll-root > * {
-        max-width: 100% !important;
-        box-sizing: border-box !important;
-    }
-    [style*="grid-template-columns"] {
-        grid-template-columns: 1fr !important;
-    }
-    header, nav {
-        flex-wrap: wrap !important;
-        gap: 0.5rem !important;
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
-    }
-    main {
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
-        width: 100% !important;
-        max-width: 100% !important;
+        padding-top: 7.75rem !important;
     }
 }
 </style>
