@@ -16,7 +16,7 @@ class GeminiService
             return str_contains($prompt, '__test_gemini__') ? 'ERR: GEMINI_API_KEY is empty on Railway' : '';
         }
 
-        $isVertexExpress = str_starts_with($apiKey, 'AQ.');
+        $isVertexExpress = false;
         $host = $isVertexExpress ? ('aiplatform.' . 'googleapis.com') : ('generativelanguage.' . 'googleapis.com');
         $prefix = $isVertexExpress ? '/v1/publishers/google/models' : '/v1beta/models';
         $models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
