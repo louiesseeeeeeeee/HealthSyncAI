@@ -178,7 +178,9 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                     }
                     $rawSlots = $candidateTimes->sortKeys()->map(function ($dt, $t) use ($dailyAll, $lStart, $lEnd) {
                         if ($t >= $lStart && $t < $lEnd) return null;
-                        if ($dt->lessThanOrEqualTo(\App\Support\ClinicTime::now())) return null;
+                        $nowManilaSlot = \Carbon\Carbon::now('Asia/Manila');
+                        $slotManila = \Carbon\Carbon::parse($date . ' ' . $t, 'Asia/Manila');
+                        if ($slotManila->lessThanOrEqualTo($nowManilaSlot->copy()->addMinutes(30))) return null;
                         $existing = $dailyAll->get($t);
                         if ($existing && isset($existing['remaining']) && (int) $existing['remaining'] <= 0) return null;
                         return [
@@ -199,7 +201,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
 
                 $dayName = \Carbon\Carbon::parse($date)->format('l, M j, Y');
                 if ($timesOnly === '') {
-                    $nowRef = \App\Support\ClinicTime::now();
+                    $nowRef = \Carbon\Carbon::now('Asia/Manila');
                 $isTodayDate = $date === $nowRef->toDateString();
                 if ($isTodayDate && $latestShiftEnd && $nowRef->gte($latestShiftEnd->copy()->subMinutes(30))) {
                     return "• {$type} — {$name} | {$dayName} (Duty: {$shiftStr}) | Status: Shift ended / closed for today (current time is {$nowRef->format('g:i A')}; DO NOT offer today—offer the next upcoming date instead)";
