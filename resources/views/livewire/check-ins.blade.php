@@ -385,10 +385,31 @@
 <p><span class="text-slate-500">Emergency:</span> {{ ($reviewData['emergency_contact'] ?? '-') }}</p>
 </div>
 </div>
-<div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">REASON FOR VISIT / SYMPTOMS</p>
+<div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p>
                         <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-800">{{ $reviewData['ai_intake_summary'] ?? $reviewData['symptom_summary'] ?? $reviewData['reason_for_visit'] ?? 'No symptoms or visit reason provided.' }}</p>
-                    </div>
+                        <?php
+        $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
+        $revAiSummary = strcasecmp($revAiSummary, 'Not provided') === 0 ? '' : $revAiSummary;
+        $revTypedReason = trim((string) ($reviewData['reason_for_visit'] ?? ''));
+        $revConcern = is_array($reviewData['symptom_concern'] ?? null) ? $reviewData['symptom_concern'] : [];
+        $revConcernFields = [
+            'Main complaint' => 'main_complaint',
+            'Symptoms' => 'symptoms',
+            'When it started' => 'started_when',
+            'Duration (days)' => 'duration_days',
+            'Severity (patient-reported)' => 'severity',
+            'Frequency' => 'frequency',
+            'Other concerns' => 'other_concerns',
+        ];
+        $hasRevConcern = collect($revConcernFields)->contains(fn ($key) => filled(data_get($revConcern, $key)));
+    ?>
+
+                        @if ($revAiSummary !== '')
+                            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
+                                <span class="block font-bold text-slate-900 mb-1">HealthSyncAI Intake Summary</span>
+                                {{ $revAiSummary }}
+                            </div>
                         @endif
 
                         @if ($revTypedReason !== '')
