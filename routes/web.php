@@ -2766,22 +2766,16 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
 
 Route::get('/workspace/check-ins/undo-test-match', function () {
     try {
-        $latest = \Illuminate\Support\Facades\DB::table('patient_check_ins')
-            ->where('status', 'registered')
-            ->whereDate('date_of_birth', '2005-07-13')
-            ->orderByDesc('id')
-            ->first();
-        if ($latest) {
-            \Illuminate\Support\Facades\DB::table('patient_check_ins')
-                ->where('id', $latest->id)
-                ->update([
-                    'status' => 'pending',
-                    'patient_id' => null,
-                ]);
-        }
-        \Illuminate\Support\Facades\DB::table('patients')
-            ->where('patient_number', 'PATQC-20261229-0003')
-            ->delete();
+        \Illuminate\Support\Facades\DB::table('patient_check_ins')
+            ->where('status', '!=', 'pending')
+            ->where(function ($q) {
+                $q->whereDate('date_of_birth', '2005-07-13')
+                  ->orWhere('patient_id', 33);
+            })
+            ->update([
+                'status' => 'pending',
+                'patient_id' => null,
+            ]);
     } catch (\Throwable) {}
     return redirect('/check-ins');
 });
