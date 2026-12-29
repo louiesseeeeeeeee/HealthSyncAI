@@ -1321,50 +1321,10 @@ Route::get('/medical-records', MedicalRecords::class)
         : \App\Models\CheckIn::class;
 
     $dbItems = $user->notifications()
-        ->whereNull('read_at')
-        ->where('created_at', '>=', now()->subDays(2))
         ->latest()
-        ->limit(25)
+        ->limit(30)
         ->get()
-        ->filter(function ($n) use ($seenIds, $checkInClass) {
-            if (in_array((string) $n->id, $seenIds, true)) {
-                return false;
-            }
-            $data = (array) ($n->data ?? []);
-            $rawUrl = (string) ($data['url'] ?? '');
-            if (str_starts_with($rawUrl, '/admin/users')) {
-                return false;
-            }
-            $linkedCheckInId = $data['checkin_id'] ?? $data['check_in_id'] ?? null;
-            if (! $linkedCheckInId && preg_match('/(?:check-?in|highlightCheckIn)[#=-](\d+)/i', json_encode($data) . ' ' . $rawUrl, $cm)) {
-                $linkedCheckInId = (int) $cm[1];
-            }
-            if ($linkedCheckInId) {
-                $ci = $checkInClass::withoutGlobalScopes()->find((int) $linkedCheckInId);
-                if (! $ci) {
-                    $n->markAsRead();
-                    return false;
-                }
-                $status = strtolower((string) ($ci->status ?? ''));
-                if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
-                    $n->markAsRead();
-                    return false;
-                }
-            }
-            $linkedApptId = $data['appointment_id'] ?? null;
-            if (! $linkedApptId && preg_match('/(?:assigned-appt|appt|appointment)[#=-](\d+)/i', json_encode($data) . ' ' . $rawUrl, $am)) {
-                $linkedApptId = (int) $am[1];
-            }
-            if ($linkedApptId) {
-                $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $linkedApptId);
-                if (! $appt || in_array(strtolower((string) ($appt->status ?? '')), ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
-                    $n->markAsRead();
-                    return false;
-                }
-            }
-            return true;
-        })
-        ->map(function ($n) use ($isSuperAdmin, $isClinicStaff, $isPhysician) {
+        ->map(function ($n) use ($seenIds, $isSuperAdmin, $isClinicStaff, $isPhysician) {
             $data = (array) ($n->data ?? []);
             $type = (string) $n->type;
             $rawUrl = trim((string) ($data['url'] ?? ''));
@@ -1378,7 +1338,7 @@ Route::get('/medical-records', MedicalRecords::class)
                 $rawUrl = match (true) {
                     str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => ($isClinicStaff || $isSuperAdmin) ? url('/check-ins') : url('/dashboard'),
                     str_contains($type, 'StudentIdentit') => ($isClinicStaff || $isSuperAdmin) ? url('/patient-identities') : url('/dashboard'),
-                    str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => $isSuperAdmin ? url('/super-admin/accounts') : url('/dashboard'),
+                    str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => $isSuperAdmin ? url('/super-admin/accounts') : url('/admin/users'),
                     str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => $isPhysician ? url('/physician/consultations') : ($isClinicStaff ? url('/check-ins') : url('/dashboard')),
                     default => url('/dashboard'),
                 };
@@ -1387,13 +1347,15 @@ Route::get('/medical-records', MedicalRecords::class)
             $sep = str_contains($rawUrl, '?') ? '&' : '?';
             $hlParam = $targetId ? 'highlight=' . urlencode((string) $targetId) . '&' : '';
             $finalUrl = $rawUrl . $sep . $hlParam . 'markNotif=' . urlencode((string) $n->id);
+            $isRead = $n->read_at !== null || in_array((string) $n->id, $seenIds, true);
 
             return [
                 'id' => (string) $n->id,
                 'title' => $data['title'] ?? 'Clinic Notification',
                 'message' => $data['message'] ?? ($data['body'] ?? ''),
                 'url' => $finalUrl,
-                'is_read' => false,
+                'is_read' => $isRead,
+                'sort_ts' => $n->created_at?->timestamp ?? 0,
                 'created_at' => $n->created_at?->diffForHumans(),
             ];
         });
@@ -1425,6 +1387,7 @@ Route::get('/medical-records', MedicalRecords::class)
                     'message' => "{$name} submitted an {$type} awaiting clinic review.",
                     'url' => url('/check-ins?highlight=check-in-' . $ci->id . '&highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#check-in-' . $ci->id),
                     'is_read' => in_array($notifId, $seenIds, true),
+                    'sort_ts' => $ci->created_at?->timestamp ?? 0,
                     'created_at' => $ci->created_at?->diffForHumans() ?? 'Just now',
                 ];
             });
@@ -1450,6 +1413,7 @@ Route::get('/medical-records', MedicalRecords::class)
                         'message' => "{$patientName} ({$appt->appointment_type}) scheduled on {$sched}.",
                         'url' => url('/physician/consultations?highlight=appt-' . $appt->id . '&markNotif=' . urlencode($notifId)),
                         'is_read' => in_array($notifId, $seenIds, true),
+                        'sort_ts' => ($appt->updated_at ?? $appt->created_at)?->timestamp ?? 0,
                         'created_at' => $appt->updated_at?->diffForHumans() ?? $appt->created_at?->diffForHumans() ?? 'Just now',
                     ];
                 });
@@ -1459,9 +1423,8 @@ Route::get('/medical-records', MedicalRecords::class)
     }
 
     $seenDedupKeys = [];
-    $seenDedupKeys = [];
     $merged = $roleItems->concat($dbItems)
-        ->filter(fn ($item) => !($item['is_read'] ?? false))
+        ->sortByDesc(fn ($item) => (int) ($item['sort_ts'] ?? 0))
         ->filter(function ($item) use (&$seenDedupKeys) {
             $id = (string) ($item['id'] ?? '');
             $url = (string) ($item['url'] ?? '');
@@ -1469,8 +1432,8 @@ Route::get('/medical-records', MedicalRecords::class)
             $msg = strtolower(trim((string) ($item['message'] ?? '')));
 
             $targetKey = '';
-            if (preg_match('/(pending-checkin|assigned-appt|checkin|appt|patient|user)-(\d+)/i', $id . ' ' . $url, $m)) {
-                $typeNorm = str_contains(strtolower($m[1]), 'checkin') ? 'checkin' : (str_contains(strtolower($m[1]), 'appt') ? 'appt' : strtolower($m[1]));
+            if (preg_match('/(pending-checkin|assigned-appt|check-in|checkin|appt|patient|user)-(\d+)/i', $id . ' ' . $url, $m)) {
+                $typeNorm = str_contains(strtolower($m[1]), 'checkin') || str_contains(strtolower($m[1]), 'check-in') ? 'checkin' : (str_contains(strtolower($m[1]), 'appt') ? 'appt' : strtolower($m[1]));
                 $targetKey = $typeNorm . ':' . $m[2];
             }
             $textKey = $title . '|' . preg_replace('/\s+/', ' ', $msg);
@@ -1484,7 +1447,7 @@ Route::get('/medical-records', MedicalRecords::class)
             $seenDedupKeys[$textKey] = true;
             return true;
         })
-        ->take(15)
+        ->take(25)
         ->values();
 
     $unreadOnly = $merged->where('is_read', false)->count();
