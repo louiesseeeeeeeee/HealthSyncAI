@@ -342,7 +342,8 @@ class CheckIns extends Component
                         ->select('provider_schedules.*', 'clinic_providers.name as provider_name', 'clinic_providers.provider_type')
                         ->get();
 
-                    $availableToday = $allMatching->contains(fn ($s) => (string) $s->scheduled_date === $today);
+                    $nowTime = now('Asia/Manila')->format('H:i:s');
+                    $availableToday = $allMatching->contains(fn ($s) => substr((string) $s->scheduled_date, 0, 10) === $today && (string) $s->end_time > $nowTime);
                     $slots = $allMatching
                         ->map(fn ($s) => ($s->provider_name ?? $roleLabel) . ' • ' . \Carbon\Carbon::parse($s->scheduled_date)->format('M d') . ' (' . substr((string) $s->start_time, 0, 5) . '–' . substr((string) $s->end_time, 0, 5) . ')')
                         ->values()
