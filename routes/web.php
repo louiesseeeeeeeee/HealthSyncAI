@@ -1382,8 +1382,31 @@ Route::get('/medical-records', MedicalRecords::class)
                 });
         }
 
-        $merged = $roleItems->concat($dbItems)
+        $seenDedupKeys = [];
+    $merged = $roleItems->concat($dbItems)
         ->filter(fn ($item) => !($item['is_read'] ?? false))
+        ->filter(function ($item) use (&$seenDedupKeys) {
+            $id = (string) ($item['id'] ?? '');
+            $url = (string) ($item['url'] ?? '');
+            $title = strtolower(trim(str_replace(['(Needs Review)', '(needs review)'], '', (string) ($item['title'] ?? ''))));
+            $msg = strtolower(trim((string) ($item['message'] ?? '')));
+
+            $targetKey = '';
+            if (preg_match('/(pending-checkin|assigned-appt|checkin|appt|patient|user)-(\d+)/i', $id . ' ' . $url, $m)) {
+                $typeNorm = str_contains(strtolower($m[1]), 'checkin') ? 'checkin' : (str_contains(strtolower($m[1]), 'appt') ? 'appt' : strtolower($m[1]));
+                $targetKey = $typeNorm . ':' . $m[2];
+            }
+            $textKey = $title . '|' . preg_replace('/\s+/', ' ', $msg);
+
+            if (($targetKey !== '' && isset($seenDedupKeys[$targetKey])) || isset($seenDedupKeys[$textKey])) {
+                return false;
+            }
+            if ($targetKey !== '') {
+                $seenDedupKeys[$targetKey] = true;
+            }
+            $seenDedupKeys[$textKey] = true;
+            return true;
+        })
         ->take(15)
         ->values();
 
@@ -1417,6 +1440,38 @@ Route::get('/medical-records', MedicalRecords::class)
         }
         return response()->json(['ok' => true]);
     })->name('workspace.notifications.mark-seen');
+
+Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http\Request $request) {
+    $url = (string) $request->input('url', '');
+    $id = (string) $request->input('id', '');
+    $combined = $id . ' ' . $url;
+
+    if (preg_match('/(?:pending-checkin|checkin|highlightCheckIn)[=-](\d+)/i', $combined, $m)) {
+        $ci = \App\Models\CheckIn::withoutGlobalScopes()->find((int) $m[1]);
+        if (! $ci) {
+            return response()->json(['available' => false, 'title' => 'Request Unavailable', 'message' => 'This check-in request is no longer available or was already removed.']);
+        }
+        $status = strtolower((string) ($ci->status ?? ''));
+        if ($status !== '' && $status !== 'pending') {
+            $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst($status) . ')';
+            return response()->json(['available' => false, 'title' => 'Notification Already Handled', 'message' => "This check-in request has already been {$label} by the care team."]);
+        }
+    }
+
+    if (preg_match('/(?:assigned-appt|appt|appointment_id)[=-](\d+)/i', $combined, $m)) {
+        $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $m[1]);
+        if (! $appt) {
+            return response()->json(['available' => false, 'title' => 'Appointment Unavailable', 'message' => 'This appointment is no longer available or has been removed.']);
+        }
+        $status = strtolower((string) ($appt->status ?? ''));
+        if (in_array($status, ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
+            $label = in_array($status, ['rejected', 'declined', 'cancelled'], true) ? 'rejected or cancelled' : 'catered (' . ucfirst(str_replace('_', ' ', $status)) . ')';
+            return response()->json(['available' => false, 'title' => 'Notification Already Handled', 'message' => "This appointment has already been {$label}."]);
+        }
+    }
+
+    return response()->json(['available' => true]);
+})->name('workspace.notifications.verify-target');
 
     Route::post('/workspace/ai-assistant', function (\Illuminate\Http\Request $request, \App\Services\GeminiService $gemini) {
         $prompt = trim((string) $request->input('message', $request->input('prompt', '')));
