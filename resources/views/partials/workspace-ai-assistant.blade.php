@@ -301,43 +301,22 @@
             const existing = document.getElementById('wcc-dynamic-notif-toast');
             if (existing) existing.remove();
 
-            const isAdmin = {{ $isAdminTheme ? 'true' : 'false' }};
-            const headerBg = isAdmin ? 'linear-gradient(135deg, #fefce8 0%, #fef3c7 100%)' : 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)';
-            const dotColor = isAdmin ? '#d97706' : '#2563eb';
-            const borderAccent = isAdmin ? '#eab308' : '#2563eb';
-            const badgeBg = isAdmin ? '#fef3c7' : '#dbeafe';
-            const badgeColor = isAdmin ? '#92400e' : '#1d4ed8';
-
             const toast = document.createElement('div');
             toast.id = 'wcc-dynamic-notif-toast';
-            toast.style.cssText = 'position: fixed; right: 1.5rem; bottom: 5.75rem; z-index: 2147483647; width: 355px; max-width: calc(100vw - 2rem); background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.28), 0 4px 12px rgba(15, 23, 42, 0.08); overflow: hidden; font-family: Inter, system-ui, -apple-system, sans-serif;';
+            toast.style.cssText = 'position: fixed; top: 4.5rem; right: 1.5rem; z-index: 2147483647; width: 340px; max-width: calc(100vw - 2rem); background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 0.9rem; box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.14), 0 4px 10px rgba(15, 23, 42, 0.05); padding: 0.85rem 1rem; display: flex; align-items: flex-start; gap: 0.75rem; font-family: Inter, system-ui, -apple-system, sans-serif;';
             toast.innerHTML = `
-                <div style="padding: 0.65rem 0.95rem; background: ${headerBg}; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-                    <div style="display: flex; align-items: center; gap: 0.45rem;">
-                        <span style="width: 8px; height: 8px; border-radius: 9999px; background: ${dotColor};"></span>
-                        <span style="font-size: 0.78rem; font-weight: 800; color: #0f172a;">Notifications</span>
-                    </div>
-                    <button type="button" onclick="this.closest('#wcc-dynamic-notif-toast').remove()" style="background: transparent; border: none; color: #64748b; font-size: 0.95rem; font-weight: 800; cursor: pointer; line-height: 1;">&times;</button>
+                <div style="width: 2rem; height: 2rem; border-radius: 9999px; background: #fef3c7; border: 1px solid #fcd34d; color: #b45309; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 0.9rem; font-weight: 800; margin-top: 0.05rem;">!</div>
+                <div style="flex: 1; min-width: 0;">
+                    <p id="wcc-dyn-title" style="margin: 0; font-size: 0.84rem; font-weight: 700; color: #78350f; line-height: 1.3;"></p>
+                    <p id="wcc-dyn-msg" style="margin: 0.2rem 0 0; font-size: 0.76rem; color: #92400e; line-height: 1.4;"></p>
                 </div>
-                <div style="padding: 0.65rem; background: #f8fafc;">
-                    <div style="padding: 0.75rem 0.85rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 3.5px solid ${borderAccent}; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);">
-                        <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;">
-                            <p style="margin: 0; font-size: 0.79rem; font-weight: 700; color: #0f172a; line-height: 1.3;" id="wcc-dyn-title"></p>
-                            <span style="font-size: 0.64rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: 9999px; background: ${badgeBg}; color: ${badgeColor}; flex-shrink: 0;">Unavailable</span>
-                        </div>
-                        <p style="margin: 0.3rem 0 0; font-size: 0.74rem; color: #475569; line-height: 1.45;" id="wcc-dyn-msg"></p>
-                        <div style="margin-top: 0.45rem; display: flex; align-items: center; justify-content: space-between;">
-                            <span style="font-size: 0.67rem; font-weight: 600; color: #94a3b8;">Just now</span>
-                            <button type="button" onclick="this.closest('#wcc-dynamic-notif-toast').remove()" style="background: transparent; border: none; padding: 0; font-size: 0.68rem; font-weight: 700; color: ${dotColor}; cursor: pointer;">Dismiss</button>
-                        </div>
-                    </div>
-                </div>
+                <button type="button" onclick="this.closest('#wcc-dynamic-notif-toast').remove()" style="background: transparent; border: none; color: #92400e; opacity: 0.7; font-size: 1rem; font-weight: 700; cursor: pointer; line-height: 1; padding: 0 0.15rem;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">&times;</button>
             `;
             document.body.appendChild(toast);
-            toast.querySelector('#wcc-dyn-title').textContent = title || 'Notification No Longer Available';
+            toast.querySelector('#wcc-dyn-title').textContent = title || 'Notification Unavailable';
             toast.querySelector('#wcc-dyn-msg').textContent = message || 'This notification has expired or was already catered/rejected.';
             clearTimeout(window.__wccNotifToastTimer);
-            window.__wccNotifToastTimer = setTimeout(() => { toast.remove(); }, 7000);
+            window.__wccNotifToastTimer = setTimeout(() => { toast.remove(); }, 6500);
         },
         async handleNotificationClick(n) {
             if (!n) return;
