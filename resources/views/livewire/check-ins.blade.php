@@ -130,7 +130,7 @@
                                         <span class="text-xs text-slate-400">Not provided</span>
                                     @endif
                                     @if ($checkIn->symptom_summary)
-                                        <div class="mt-2 rounded-lg border border-slate-200 bg-white p-3">
+                                        <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs leading-relaxed text-slate-800">
                             <p class="text-[11px] font-bold text-slate-700">HealthSyncAI Intake Summary</p>
                             <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{{ $checkIn->symptom_summary }}</p>
                         </div>
@@ -405,7 +405,7 @@
     ?>
 
                         @if ($revAiSummary !== '' && $revAiSummary !== 'No symptoms or visit reason provided.')
-                            <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
+                            <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
                                 <span class="block font-bold text-slate-900 mb-1">HealthSyncAI Intake Summary</span>
                                 {{ $revAiSummary }}
                             </div>
