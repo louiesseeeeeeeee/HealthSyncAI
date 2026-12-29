@@ -249,12 +249,12 @@ class CheckIns extends Component
         $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
         $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($card['student_id'] ?? ''))));
         if ($sid === '' && preg_match('/\\b\\d{2}-(?:QC|AC)\\d{5}\\b/i', (string) ($checkIn->symptom_summary ?? '') . ' ' . (string) ($checkIn->reason_for_visit ?? ''), $sidM)) { $sid = strtoupper($sidM[0]); }
-        $scampus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
+        $campus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
         $sidRec = null;
         try {
             if ($sid !== '') {
                 $sidRec = \App\Models\PatientIdentity::withoutGlobalScopes()
-                    ->where('campus', $scampus)
+                    ->where('campus', $campus)
                     ->where(function ($q) use ($sid) {
                         $q->whereRaw('UPPER(TRIM(school_id)) = ?', [$sid])
                           ->orWhereRaw('UPPER(TRIM(employee_id)) = ?', [$sid]);
@@ -263,7 +263,7 @@ class CheckIns extends Component
             }
             if ($sidRec === null && filled($checkIn->first_name) && filled($checkIn->last_name)) {
                 $sidRec = \App\Models\PatientIdentity::withoutGlobalScopes()
-                    ->where('campus', $scampus)
+                    ->where('campus', $campus)
                     ->whereRaw('LOWER(TRIM(first_name)) = ?', [strtolower(trim((string) $checkIn->first_name))])
                     ->whereRaw('LOWER(TRIM(last_name)) = ?', [strtolower(trim((string) $checkIn->last_name))])
                     ->first();
@@ -277,7 +277,7 @@ class CheckIns extends Component
             'id' => $checkIn->id,
             'full_name' => trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->middle_name, $checkIn->last_name]))),
             'submitted_student_id' => $sid !== '' ? $sid : 'Not provided',
-            'campus' => $scampus,
+            'campus' => $campus,
             'course' => (string) ($card['strand_course'] ?? ($sidRec?->program ?? 'Not specified')),
             'date_of_birth' => filled($checkIn->date_of_birth) ? \Carbon\Carbon::parse($checkIn->date_of_birth)->format('M d, Y') : 'Not provided',
             'gender' => ucfirst((string) ($checkIn->gender ?? 'Not specified')),
@@ -394,7 +394,7 @@ class CheckIns extends Component
             'official_name' => $sidRec ? trim(implode(' ', array_filter([$sidRec->first_name, $sidRec->middle_name, $sidRec->last_name]))) : '—',
             'official_program' => $sidRec?->program ?? '—',
         'official_year_level' => $sidRec?->year_level ?? '-',
-        'mismatches' => (function () use ($sidRec, $sid, $checkIn, $card, $scampus) {
+        'mismatches' => (function () use ($sidRec, $sid, $checkIn, $card, $campus) {
             $issues = [];
             if ($sidRec === null) { $issues[] = ['field' => 'School Record', 'submitted' => ($sid !== '' ? $sid : 'No ID') . ' · ' . trim(implode(' ', array_filter([$checkIn->first_name, $checkIn->last_name]))), 'official' => 'Not found in Patient Identities']; return $issues; }
             $offId = strtoupper(trim((string) ($sidRec->school_id ?: ($sidRec->employee_id ?? ''))));
@@ -406,7 +406,7 @@ class CheckIns extends Component
             if ($subC !== '' && $offC !== '' && strcasecmp($subC, $offC) !== 0) $issues[] = ['field' => 'Program / Course', 'submitted' => $subC, 'official' => $offC];
             if (filled($checkIn->date_of_birth) && filled($sidRec->date_of_birth)) { $sd = \Carbon\Carbon::parse($checkIn->date_of_birth)->toDateString(); $od = \Carbon\Carbon::parse($sidRec->date_of_birth)->toDateString(); if ($sd !== $od) $issues[] = ['field' => 'Date of Birth', 'submitted' => $sd, 'official' => $od]; }
             $offCamp = strtoupper(trim((string) ($sidRec->campus ?? '')));
-            if ($scampus !== '' && $offCamp !== '' && $scampus !== $offCamp) $issues[] = ['field' => 'Campus', 'submitted' => $scampus, 'official' => $offCamp];
+            if ($campus !== '' && $offCamp !== '' && $campus !== $offCamp) $issues[] = ['field' => 'Campus', 'submitted' => $campus, 'official' => $offCamp];
             return $issues;
         })(),
         ];
@@ -511,7 +511,7 @@ class CheckIns extends Component
                     ->whereKey($checkIn->patient_id)
                     ->update([
                         'patient_number' => $visitPatientNumber,
-                        'campus' => $scampus,
+                        'campus' => $campus,
                     ]);
             }
 
@@ -520,7 +520,7 @@ class CheckIns extends Component
 
             $checkIn->forceFill([
                 'status' => 'registered',
-                'campus' => $scampus,
+                'campus' => $campus,
                 'check_in_date' => $queueDate,
                 'queue_number' => $queueNumber,
                 'reviewed_by_user_id' => auth()->id(),
@@ -613,7 +613,7 @@ class CheckIns extends Component
 
                 $checkIn->forceFill([
                     'status' => 'registered',
-                    'campus' => $scampus,
+                    'campus' => $campus,
                     'check_in_date' => $queueDate,
                     'queue_number' => $queueNumber,
                     'patient_id' => $patient->id,
@@ -794,7 +794,7 @@ class CheckIns extends Component
         if ($patient === null) {
             $patient = Patient::create([
                 'patient_number' => $visitPatientNumber,
-                'campus' => $scampus,
+                'campus' => $campus,
                 'first_name' => $checkIn->first_name,
                 'middle_name' => $checkIn->middle_name,
                 'last_name' => $checkIn->last_name,
@@ -807,7 +807,7 @@ class CheckIns extends Component
         } else {
             $updates = [
                 'patient_number' => $visitPatientNumber,
-                'campus' => $scampus,
+                'campus' => $campus,
             ];
             if (blank($patient->middle_name) && filled($checkIn->middle_name)) {
                 $updates['middle_name'] = trim($checkIn->middle_name);
@@ -911,7 +911,7 @@ class CheckIns extends Component
 
             $patient = Patient::create([
                 'patient_number' => $initialNumber,
-                'campus' => $scampus,
+                'campus' => $campus,
                 'first_name' => $identity->first_name,
                 'middle_name' => $identity->middle_name ?: $checkIn->middle_name,
                 'last_name' => $identity->last_name,
