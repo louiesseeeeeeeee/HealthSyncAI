@@ -67,7 +67,22 @@ html, body {
             },
             updateSkipButton() {
                 const form = document.getElementById('patient-check-in-form');
-                this.showSkipToForm = form !== null && form.getBoundingClientRect().top >
+                this.showSkipToForm = form !== null && form.getBoundingClientRect().top > window.innerHeight;
+            },
+        }"
+        x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
+        x-on:scroll.window.passive="updateSkipButton()"
+        x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
+    >
+        {{-- Campus Selection Popup Modal (Shows before Guided Intake & Form) --}}
+        <div
+            x-cloak
+            x-show="selectedCampus === ''"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="public-campus-heading"
+        >
 <aside
     x-cloak
     x-data="{ atTopSection: true }"
@@ -96,22 +111,7 @@ html, body {
         <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
     </button>
 </aside>
- window.innerHeight;
-            },
-        }"
-        x-init="$nextTick(() => updateSkipButton()); fetchLiveProviders(); setInterval(() => fetchLiveProviders(), 2000); $watch('selectedCampus', (val, oldVal) => { if (val && oldVal && val !== oldVal) { window.dispatchEvent(new CustomEvent('healthsync-campus-switched', { detail: { campus: val, previous: oldVal } })); } })"
-        x-on:scroll.window.passive="updateSkipButton()"
-        x-on:healthsync-switch-campus.window="selectedCampus = $event.detail.campus"
-    >
-        {{-- Campus Selection Popup Modal (Shows before Guided Intake & Form) --}}
-        <div
-            x-cloak
-            x-show="selectedCampus === ''"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="public-campus-heading"
-        >
+
             <div class="w-full max-w-md overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-2xl">
                 <div class="bg-[#192f52] px-6 py-6 text-center text-white">
                     <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">World Citi Colleges · HealthSyncAI</p>
@@ -583,7 +583,7 @@ html, body {
         order: -1 !important;
         position: static !important;
         width: 100% !important;
-        max-width: 48rem !important;
+        max-width: 100% !important;
         margin: 0 auto 0.85rem auto !important;
         padding: 0.85rem 1rem !important;
         display: block !important;
