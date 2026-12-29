@@ -20,6 +20,9 @@ class ProviderSchedules extends Component
     public bool $weekday_open = true;
     public string $weekday_start = '08:00';
     public string $weekday_end = '17:00';
+    public bool $saturday_open = true;
+    public string $saturday_start = '08:00';
+    public string $saturday_end = '12:00';
     public string $lunch_start = '12:00';
     public string $lunch_end = '13:00';
 
@@ -74,6 +77,9 @@ class ProviderSchedules extends Component
         $this->weekday_open = $hours->weekday_open;
         $this->weekday_start = $hours->weekday_start;
         $this->weekday_end = $hours->weekday_end;
+        $this->saturday_open = (bool) ($hours->saturday_open ?? true);
+        $this->saturday_start = $hours->saturday_start ?? '08:00';
+        $this->saturday_end = $hours->saturday_end ?? '12:00';
         $this->lunch_start = $hours->lunch_start ?? '12:00';
         $this->lunch_end = $hours->lunch_end ?? '13:00';
 
@@ -92,6 +98,9 @@ class ProviderSchedules extends Component
             'weekday_open' => ['boolean'],
             'weekday_start' => ['required', 'date_format:H:i'],
             'weekday_end' => ['required', 'date_format:H:i', 'after:weekday_start'],
+            'saturday_open' => ['boolean'],
+            'saturday_start' => ['nullable', 'date_format:H:i'],
+            'saturday_end' => ['nullable', 'date_format:H:i'],
             'lunch_start' => ['nullable', 'date_format:H:i'],
             'lunch_end' => ['nullable', 'date_format:H:i'],
         ]);
@@ -110,7 +119,9 @@ class ProviderSchedules extends Component
             return;
         }
 
-        ClinicHoursSetting::updateOrCreate(['campus' => $campus], $validated);
+        $cols = \Illuminate\Support\Facades\Schema::getColumnListing('clinic_hours_settings');
+        $safeData = $cols ? array_intersect_key($validated, array_flip($cols)) : $validated;
+        ClinicHoursSetting::updateOrCreate(['campus' => $campus], $safeData);
 
         session()->flash('status', 'Clinic hours (Mon–Fri & Saturday, Sunday Closed) saved and synced with HealthSyncAI.');
     }
