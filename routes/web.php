@@ -2763,19 +2763,3 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
     })->name('dashboard.queue.no-show');
 
 });
-
-Route::get('/workspace/check-ins/undo-test-match', function () {
-    try {
-        \Illuminate\Support\Facades\DB::table('patient_check_ins')
-            ->where('status', '!=', 'pending')
-            ->where(function ($q) {
-                $q->whereDate('date_of_birth', '2005-07-13')
-                  ->orWhere('patient_id', 33);
-            })
-            ->update([
-                'status' => 'pending',
-                'patient_id' => null,
-            ]);
-    } catch (\Throwable) {}
-    return redirect('/check-ins');
-});

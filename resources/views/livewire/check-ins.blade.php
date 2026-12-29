@@ -60,7 +60,27 @@
                     <option value="rejected">Rejected requests</option>
                     <option value="cancelled">Cancelled appointments</option>
                 </select>
+            
+            <label for="checkin-search-input" style="font-size: 0.78rem; font-weight: 700; color: #1e3a5f; margin-left: 0.5rem;">Search:</label>
+            <div style="position: relative; display: inline-flex; align-items: center;">
+                <input
+                    id="checkin-search-input"
+                    type="text"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Name, email, phone, ID, or reason..."
+                    class="filter-select"
+                    style="min-width: 240px; background: #f8fafc; padding-right: 1.75rem;"
+                />
+                @if (trim($search) !== '')
+                    <button
+                        type="button"
+                        wire:click="$set('search', '')"
+                        aria-label="Clear search"
+                        style="position: absolute; right: 0.5rem; background: none; border: none; color: #64748b; font-weight: 700; cursor: pointer;"
+                    >&times;</button>
+                @endif
             </div>
+        </div>
             @if (in_array($statusFilter, ['pending', 'rejected'], true))
                 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;" aria-label="Bulk check-in actions">
                     <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
