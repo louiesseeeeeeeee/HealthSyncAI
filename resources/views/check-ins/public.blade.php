@@ -605,12 +605,26 @@ html, body {
         font-size: 0.75rem !important;
     }
     .public-checkin-scroll-root main,
+    .public-checkin-scroll-root {
+        scroll-snap-type: y mandatory !important;
+        scroll-behavior: smooth !important;
+    }
+    .healthsync-side-float {
+        scroll-snap-align: start !important;
+        scroll-snap-stop: always !important;
+    }
     .ai-hero-snap {
-        min-height: auto !important;
+        min-height: calc(100dvh - 10.5rem) !important;
         height: auto !important;
         justify-content: flex-start !important;
         padding-top: 0.75rem !important;
-        padding-bottom: 1.5rem !important;
+        padding-bottom: 2.5rem !important;
+    }
+    .form-section-snap {
+        scroll-snap-align: start !important;
+        scroll-snap-stop: always !important;
+        min-height: calc(100dvh - 4.25rem) !important;
+        padding-top: 1.25rem !important;
     }
     .public-checkin-scroll-root [style*="min-height"],
     .public-checkin-scroll-root main > div:first-of-type,
