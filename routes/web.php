@@ -1494,7 +1494,7 @@ Route::post('/workspace/notifications/verify-target', function (\Illuminate\Http
     }
 
     return response()->json(['available' => true]);
-})->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])->name('workspace.notifications.verify-target');
+})->name('workspace.notifications.verify-target');
 
     Route::post('/workspace/ai-assistant', function (\Illuminate\Http\Request $request, \App\Services\GeminiService $gemini) {
         $prompt = trim((string) $request->input('message', $request->input('prompt', '')));
