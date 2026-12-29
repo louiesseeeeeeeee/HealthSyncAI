@@ -394,11 +394,22 @@ class ProviderSchedules extends Component
             ->orderBy('name')
             ->get(['id', 'name', 'role']);
 
-        try { $v = view('livewire.admin.provider-schedules', [
-            'providers' => $providers,
-            'schedules' => $schedules,
-            'campusDoctorAccounts' => $campusDoctorAccounts,
-        ]); $v->render(); return $v; } catch (\Throwable $renEx) { return view('livewire.admin.provider-schedules', ['providers' => collect(), 'schedules' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15), 'campusDoctorAccounts' => collect()]); }
+        try {
+            $v = view('livewire.admin.provider-schedules', [
+                'providers' => $providers,
+                'schedules' => $schedules,
+                'campusDoctorAccounts' => $campusDoctorAccounts,
+            ]);
+            $v->render();
+            return $v;
+        } catch (\Throwable $renEx) {
+            session()->flash('status_error', 'View render error: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine());
+            return view('livewire.admin.provider-schedules', [
+                'providers' => $providers,
+                'schedules' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15),
+                'campusDoctorAccounts' => $campusDoctorAccounts,
+            ]);
+        }
     }
 
     public function exception(\Throwable $e, $stopPropagation): void
