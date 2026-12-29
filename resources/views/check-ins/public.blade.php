@@ -83,34 +83,7 @@ html, body {
             aria-modal="true"
             aria-labelledby="public-campus-heading"
         >
-<aside
-    x-cloak
-    x-data="{ atTopSection: true }"
-    x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
-    x-show="selectedCampus !== '' && atTopSection"
-    x-transition:enter="transition-all ease-out duration-500"
-    x-transition:enter-start="opacity-0 translate-x-10"
-    x-transition:enter-end="opacity-100 translate-x-0"
-    x-transition:leave="transition-all ease-in duration-300"
-    x-transition:leave-start="opacity-100 translate-x-0"
-    x-transition:leave-end="opacity-0 translate-x-10"
-    class="healthsync-side-float"
-    aria-label="Direct to Check-In Form"
-    style="padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
->
-    <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
-        <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
-        Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
-    </p>
-    <button
-        type="button"
-        onclick="const f = document.getElementById('checkin-form-section'); const r = document.getElementById('public-checkin-scroll-root'); if (f && r) { const top = Math.max(0, f.getBoundingClientRect().top - r.getBoundingClientRect().top + r.scrollTop); r.scrollTo({ top, behavior: 'smooth' }); } else if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }"
-        style="width: 100% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 0.4rem !important; padding: 0.5rem 0.9rem !important; border-radius: 9999px !important; background: #102a56 !important; color: #ffffff !important; font-size: 0.78rem !important; font-weight: 700 !important; border: none !important; cursor: pointer !important; box-shadow: 0 6px 14px rgba(16, 42, 86, 0.25) !important; animation: healthsyncFloatDown 1.8s ease-in-out infinite !important;"
-    >
-        <span>Form</span>
-        <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
-    </button>
-</aside>
+
 
             <div class="w-full max-w-md overflow-hidden rounded-3xl border border-blue-100 bg-white shadow-2xl">
                 <div class="bg-[#192f52] px-6 py-6 text-center text-white">
@@ -144,7 +117,36 @@ html, body {
     
 
         <header x-cloak x-show="selectedCampus !== ''" class="sticky top-0 z-50 border-b border-slate-200 bg-white">
-            <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
+            
+<aside
+    x-cloak
+    x-data="{ atTopSection: true }"
+    x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
+    x-show="selectedCampus !== '' && atTopSection"
+    x-transition:enter="transition-all ease-out duration-500"
+    x-transition:enter-start="opacity-0 translate-x-10"
+    x-transition:enter-end="opacity-100 translate-x-0"
+    x-transition:leave="transition-all ease-in duration-300"
+    x-transition:leave-start="opacity-100 translate-x-0"
+    x-transition:leave-end="opacity-0 translate-x-10"
+    class="healthsync-side-float"
+    aria-label="Direct to Check-In Form"
+    style="padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
+>
+    <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
+        <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
+        Talking with our AI helps clinic staff review your concerns in advance—or you can scroll down anytime to fill out the form directly.
+    </p>
+    <button
+        type="button"
+        onclick="const f = document.getElementById('checkin-form-section'); const r = document.getElementById('public-checkin-scroll-root'); if (f && r) { const top = Math.max(0, f.getBoundingClientRect().top - r.getBoundingClientRect().top + r.scrollTop); r.scrollTo({ top, behavior: 'smooth' }); } else if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }"
+        style="width: 100% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 0.4rem !important; padding: 0.5rem 0.9rem !important; border-radius: 9999px !important; background: #102a56 !important; color: #ffffff !important; font-size: 0.78rem !important; font-weight: 700 !important; border: none !important; cursor: pointer !important; box-shadow: 0 6px 14px rgba(16, 42, 86, 0.25) !important; animation: healthsyncFloatDown 1.8s ease-in-out infinite !important;"
+    >
+        <span>Form</span>
+        <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
+    </button>
+</aside>
+<div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
                     <x-wcc-logo image-class="h-8 w-auto" />
                     <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
