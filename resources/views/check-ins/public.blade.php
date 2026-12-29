@@ -604,6 +604,15 @@ html, body {
         margin-bottom: 0 !important;
         font-size: 0.75rem !important;
     }
+    .public-checkin-scroll-root main,
+    .public-checkin-scroll-root section:first-of-type {
+        min-height: auto !important;
+        padding-top: 0.65rem !important;
+        justify-content: flex-start !important;
+    }
+    .healthsync-side-float {
+        margin: 0.65rem auto 0.25rem auto !important;
+    }
     .healthsync-side-float button {
         display: inline-flex !important;
         width: 100% !important;
