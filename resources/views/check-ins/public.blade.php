@@ -78,9 +78,9 @@ html, body {
         <div
             id="public-campus-modal"
             x-show="selectedCampus === ''"
-            x-bind:style="selectedCampus === '' ? 'display: flex;' : 'display: none;'"
-            style="{{ old('campus') || request()->filled('campus') ? 'display: none;' : 'display: flex;' }}"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+            x-bind:style="selectedCampus === '' ? 'display: flex; position: fixed; inset: 0; z-index: 99999; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.75); padding: 1rem; backdrop-filter: blur(4px);' : 'display: none;'"
+            style="{{ old('campus') || request()->filled('campus') ? 'display: none;' : 'display: flex; position: fixed; inset: 0; z-index: 99999; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.75); padding: 1rem; backdrop-filter: blur(4px);' }}"
+            class="fixed inset-0 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
             aria-labelledby="public-campus-heading"
@@ -97,7 +97,7 @@ html, body {
                 <div class="grid grid-cols-1 gap-3 p-6 sm:grid-cols-2">
                     <button
                         type="button"
-                        x-on:click="chooseCampus('QC')"
+                        onclick="window.forceSelectPublicCampus && window.forceSelectPublicCampus('QC')" x-on:click="chooseCampus('QC')"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Quezon City</span>
@@ -106,7 +106,7 @@ html, body {
 
                     <button
                         type="button"
-                        x-on:click="chooseCampus('Antipolo')"
+                        onclick="window.forceSelectPublicCampus && window.forceSelectPublicCampus('Antipolo')" x-on:click="chooseCampus('Antipolo')"
                         class="flex flex-col items-center justify-center rounded-2xl border-2 border-blue-100 bg-blue-50/50 p-5 text-center transition hover:border-[#192f52] hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     >
                         <span class="text-lg font-bold text-[#192f52]">Antipolo</span>
@@ -131,7 +131,7 @@ html, body {
                         type="button"
                         x-cloak
                         x-show="selectedCampus !== ''"
-                        x-on:click="if (selectedCampus) previousCampus = selectedCampus; selectedCampus = ''"
+                        onclick="const m = document.getElementById('public-campus-modal'); if (m) { m.style.display = 'flex'; }" x-on:click="if (selectedCampus) previousCampus = selectedCampus; selectedCampus = ''"
                         class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#192f52] hover:bg-blue-100"
                     >
                         <span x-text="selectedCampus === 'QC' ? 'Quezon City Campus' : 'Antipolo Campus'"></span>
@@ -573,6 +573,24 @@ html, body {
         }
     }, { passive: false, capture: true });
 })();
+</script>
+<script>
+window.forceSelectPublicCampus = function(campus) {
+    const m = document.getElementById('public-campus-modal');
+    if (m) m.style.display = 'none';
+    window.__healthsyncActiveCampus = campus;
+    const inp = document.querySelector('#patient-check-in-form input[name=campus]');
+    if (inp) { inp.value = campus; inp.dispatchEvent(new Event('change', { bubbles: true })); }
+};
+document.addEventListener('DOMContentLoaded', function() {
+    const q = (new URLSearchParams(window.location.search).get('campus') || '').trim().toLowerCase();
+    const m = document.getElementById('public-campus-modal');
+    if (q && m) {
+        window.forceSelectPublicCampus(q.includes('anti') ? 'Antipolo' : 'QC');
+    } else if (m && !@js((bool) old('campus'))) {
+        m.style.display = 'flex';
+    }
+});
 </script>
 </x-guest-layout>
 
