@@ -87,6 +87,10 @@ class ProviderSchedules extends Component
         $this->date_picker_input = $today;
         $this->selected_dates = [];
         $this->filterDateFrom = '';
+        $this->filterDateFromInput = '';
+        $this->filterProviderType = '';
+        $this->filterProviderTypeInput = '';
+        $this->filterDateFrom = '';
 
         try { try { $this->syncCampusProviderAccounts(); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); } } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); }
         } catch (\Throwable $mountEx) { abort(200, 'MOUNT ERR: ' . $mountEx->getMessage() . ' @ ' . basename($mountEx->getFile()) . ':' . $mountEx->getLine()); }
