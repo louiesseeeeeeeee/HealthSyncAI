@@ -33,7 +33,7 @@ protected $fillable = [
 
     public function clinicProvider(): BelongsTo
     {
-        return $this->belongsTo(ClinicProvider::class);
+        return $this->belongsTo(ClinicProvider::class)->withoutGlobalScopes();
     }
 
     public function createdBy(): BelongsTo
