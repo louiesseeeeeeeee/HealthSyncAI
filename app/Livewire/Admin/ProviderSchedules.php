@@ -233,7 +233,7 @@ class ProviderSchedules extends Component
                 'created_by_user_id' => auth()->id(),
             ], $cols);
 
-            ClinicProvider::updateOrCreate(
+            ClinicProvider::withoutGlobalScopes()->updateOrCreate(
                 ['user_id' => $account->id],
                 $attrs
             );
@@ -276,7 +276,7 @@ class ProviderSchedules extends Component
         ]);
 
         if ($this->editingScheduleId !== null) {
-            $schedule = ProviderSchedule::findOrFail($this->editingScheduleId);
+            $schedule = ProviderSchedule::withoutGlobalScopes()->findOrFail($this->editingScheduleId);
             $schedule->update([
                 'clinic_provider_id' => $validated['clinic_provider_id'],
                 'scheduled_date' => $validated['selected_dates'][0],
@@ -293,7 +293,7 @@ class ProviderSchedules extends Component
                 if (\Carbon\Carbon::parse($date)->isSunday()) {
                     continue;
                 }
-                $provider = ClinicProvider::query()->find($validated['clinic_provider_id']);
+                $provider = ClinicProvider::withoutGlobalScopes()->find($validated['clinic_provider_id']);
                 $schedCols = array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('provider_schedules'));
                 $attrs = array_intersect_key([
                     'start_time' => $validated['start_time'],
@@ -307,7 +307,7 @@ class ProviderSchedules extends Component
                     'campus' => strtoupper((string) (auth()->user()?->campus ?? 'QC')),
                 ], $schedCols);
 
-                ProviderSchedule::updateOrCreate(
+                ProviderSchedule::withoutGlobalScopes()->updateOrCreate(
                     [
                         'clinic_provider_id' => $validated['clinic_provider_id'],
                         'scheduled_date' => $date,
@@ -329,7 +329,7 @@ class ProviderSchedules extends Component
 
     public function editSchedule(int $id): void
     {
-        $schedule = ProviderSchedule::findOrFail($id);
+        $schedule = ProviderSchedule::withoutGlobalScopes()->findOrFail($id);
         $this->editingScheduleId = $schedule->id;
         $this->clinic_provider_id = $schedule->clinic_provider_id;
         $this->selected_weekdays = [];
@@ -344,7 +344,7 @@ class ProviderSchedules extends Component
 
     public function deleteSchedule(int $id): void
     {
-        ProviderSchedule::whereKey($id)->delete();
+        ProviderSchedule::withoutGlobalScopes()->whereKey($id)->delete();
         if ($this->editingScheduleId === $id) {
             $this->resetForm();
         }
@@ -368,7 +368,7 @@ class ProviderSchedules extends Component
         $campus = strtolower(auth()->user()->campus ?: 'qc');
 
         $adminCampus = $this->normalizeCampus(auth()->user()?->campus);
-        $providers = ClinicProvider::query()
+        $providers = ClinicProvider::withoutGlobalScopes()
             ->where(function ($q) {
                 $q->where('is_active', true)->orWhereNull('is_active');
             })
@@ -379,7 +379,7 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
-        $schedules = ProviderSchedule::query()
+        $schedules = ProviderSchedule::withoutGlobalScopes()
             ->with('clinicProvider:id,name,provider_type')
             ->whereIn('clinic_provider_id', $providers->pluck('id'))
             ->when($this->filterDateFrom !== '', fn ($q) => $q->whereDate('scheduled_date', '=', $this->filterDateFrom))
