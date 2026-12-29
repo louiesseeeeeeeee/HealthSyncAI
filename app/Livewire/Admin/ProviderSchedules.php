@@ -86,7 +86,7 @@ class ProviderSchedules extends Component
         $today = ClinicTime::now()->toDateString();
         $this->date_picker_input = $today;
         $this->selected_dates = [];
-        $this->filterDateFrom = $today;
+        $this->filterDateFrom = '';
 
         try { try { $this->syncCampusProviderAccounts(); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); } } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning("syncCampusProviderAccounts skipped: " . $e->getMessage()); }
         } catch (\Throwable $mountEx) { abort(200, 'MOUNT ERR: ' . $mountEx->getMessage() . ' @ ' . basename($mountEx->getFile()) . ':' . $mountEx->getLine()); }
