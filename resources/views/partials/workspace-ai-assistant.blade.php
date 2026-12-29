@@ -297,6 +297,45 @@
                 }
             } catch (e) {}
         },
+                async handleNotificationClick(n) {
+            if (!n) return;
+            const notifId = String(n.id || '');
+            const targetUrl = String(n.url || '');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || config.csrf || '';
+
+            this.saveLocalReadId(notifId);
+            this.notifications = this.notifications.filter(item => String(item.id) !== notifId);
+            this.unreadCount = this.notifications.length;
+
+            fetch(config.notifSeenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                body: JSON.stringify({ id: notifId })
+            }).catch(() => {});
+
+            try {
+                const res = await fetch('/workspace/notifications/verify-target', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                    body: JSON.stringify({ id: notifId, url: targetUrl })
+                });
+                if (res.ok) {
+                    const check = await res.json();
+                    if (check && check.available === false) {
+                        this.bellOpen = false;
+                        if (window.showWccNotifToast) {
+                            window.showWccNotifToast(check.title || 'Notification Expired or Handled', check.message || 'This item has already been catered or rejected.');
+                        }
+                        return;
+                    }
+                }
+            } catch (e) {}
+
+            this.bellOpen = false;
+            if (targetUrl && targetUrl !== '#') {
+                window.location.assign(targetUrl);
+            }
+        },
         async fetchNotifications() {
             try {
                 const res = await fetch(config.notifFeedUrl, { headers: { 'Accept': 'application/json' } });
@@ -481,37 +520,7 @@
                         <a
                             class="wcc-notif-item-link"
                             :href="n.url || '#'"
-                            @click.prevent="
-                                const targetUrl = n.url || '';
-                                saveLocalReadId(n.id);
-                                notifications = notifications.filter(item => String(item.id) !== String(n.id));
-                                unreadCount = notifications.length;
-                                fetch(config.notifSeenUrl, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrf, 'Accept': 'application/json' },
-                                    body: JSON.stringify({ id: n.id })
-                                }).catch(() => {});
-                                (async () => {
-                                    try {
-                                        const res = await fetch('/workspace/notifications/verify-target', {
-                                            method: 'POST',
-                                            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrf, 'Accept': 'application/json' },
-                                            body: JSON.stringify({ id: n.id, url: targetUrl })
-                                        });
-                                        if (res.ok) {
-                                            const check = await res.json();
-                                            if (check && check.available === false) {
-                                                bellOpen = false;
-                                                window.showWccNotifToast(check.title || 'Notification Already Handled', check.message || 'This item has already been catered or rejected.');
-                                                return;
-                                            }
-                                        }
-                                    } catch (e) {}
-                                    if (targetUrl && targetUrl !== '#') {
-                                        window.location.href = targetUrl;
-                                    }
-                                })();
-                            "
+                            @click.prevent="handleNotificationClick(n)"
                             style="display: block; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 3.5px solid {{ $isAdminTheme ? '#eab308' : '#2563eb' }}; text-decoration: none; transition: all 0.15s ease; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);"
                             onmouseover="this.style.borderColor='{{ $isAdminTheme ? '#eab308' : '#93c5fd' }}'; this.style.background='#f8fafc'; this.style.transform='translateY(-1px)';"
                             onmouseout="this.style.borderColor='#e2e8f0'; this.style.borderLeftColor='{{ $isAdminTheme ? '#eab308' : '#2563eb' }}'; this.style.background='#ffffff'; this.style.transform='none';"

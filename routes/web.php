@@ -1306,6 +1306,9 @@ Route::get('/medical-records', MedicalRecords::class)
         $type = (string) $n->type;
         $rawUrl = trim((string) ($data['url'] ?? ''));
         $targetId = $data['highlight'] ?? $data['checkin_id'] ?? $data['check_in_id'] ?? $data['appointment_id'] ?? $data['patient_id'] ?? $data['user_id'] ?? $data['schedule_id'] ?? null;
+        if (! $targetId && preg_match('/(?:check-?in|highlightCheckIn|appt|appointment)[#=-](\d+)/i', $rawUrl . ' ' . ($data['message'] ?? ''), $tm)) {
+            $targetId = (str_contains(strtolower($tm[0]), 'appt') || str_contains(strtolower($tm[0]), 'appoint') ? 'appt-' : 'check-in-') . $tm[1];
+        }
 
         if ($rawUrl === '' || $rawUrl === '#') {
             $rawUrl = match (true) {
