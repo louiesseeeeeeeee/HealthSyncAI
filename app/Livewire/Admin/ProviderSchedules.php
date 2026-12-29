@@ -382,17 +382,18 @@ class ProviderSchedules extends Component
         $schedules = ProviderSchedule::withoutGlobalScopes()
             ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()->select('id','name','provider_type')])
             
-            ->when($this->filterDateFrom !== '', fn ($q) => $q->whereDate('scheduled_date', '=', $this->filterDateFrom))
-            ->when($this->filterProviderType !== '', fn ($q) => $q->whereHas('clinicProvider', fn ($p) => $p->where('provider_type', $this->filterProviderType)))
+            ->when($this->filterDateFrom !== '', fn ($q) => $q->where('scheduled_date', 'like', $this->filterDateFrom . '%'))
+            ->when($this->filterProviderType !== '', fn ($q) => $q->whereHas('clinicProvider', fn ($p) => $p->withoutGlobalScopes()->where('provider_type', $this->filterProviderType)))
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
             ->paginate(15);
 
         $campusDoctorAccounts = User::withoutGlobalScopes()
             ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST, User::ROLE_CLINIC_STAFF])
-            ->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $campus])
             ->orderBy('name')
-            ->get(['id', 'name', 'role']);
+            ->get(['id', 'name', 'role', 'campus'])
+            ->filter(fn ($u) => empty($u->campus) || $this->normalizeCampus($u->campus) === $adminCampus)
+            ->values();
 
         try {
             $v = view('livewire.admin.provider-schedules', [
