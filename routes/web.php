@@ -1162,7 +1162,7 @@ Route::middleware([
 
             $appointments = \App\Models\Appointment::withoutGlobalScopes()
                 ->with(['patient:id,patient_number,first_name,middle_name,last_name', 'physician:id,name'])
-                ->when(! $isSuper, fn ($q) => $q->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper]))
+                ->when(! $isSuper, fn ($q) => $q->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); }))
                 ->orderByDesc('scheduled_at')
                 ->limit(2000)
                 ->get();
@@ -1331,17 +1331,29 @@ Route::get('/medical-records', MedicalRecords::class)
         ];
     });
 
-    $campusUpper = strtoupper(trim((string) ($user->campus ?: 'QC')));
-        $isAdminOrStaff = (method_exists($user, 'isAdmin') && $user->isAdmin())
-            || (method_exists($user, 'isClinicStaff') && $user->isClinicStaff());
-        $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician()) || (method_exists($user, 'isDentist') && $user->isDentist()) || in_array($user?->role, ['physician', 'dentist'], true);
+    $rawCampus = strtolower(trim((string) ($user->campus ?? 'qc')));
+    $campusUpper = match (true) {
+        $rawCampus === '' || str_contains($rawCampus, 'qc') || str_contains($rawCampus, 'quezon') => 'QC',
+        str_contains($rawCampus, 'antipolo') => 'ANTIPOLO',
+        str_contains($rawCampus, 'cal') => 'CAL',
+        default => strtoupper($rawCampus),
+    };
+    $roleStr = strtolower(trim((string) ($user->role ?? '')));
+    $isSuperAdmin = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) || $roleStr === 'super_admin';
+    $isAdminOrStaff = $isSuperAdmin
+        || (method_exists($user, 'isAdmin') && $user->isAdmin())
+        || (method_exists($user, 'isClinicStaff') && $user->isClinicStaff())
+        || in_array($roleStr, ['admin', 'super_admin', 'clinic_staff', 'nurse', 'staff'], true);
+    $isPhysician = (method_exists($user, 'isPhysician') && $user->isPhysician())
+        || (method_exists($user, 'isDentist') && $user->isDentist())
+        || in_array($roleStr, ['physician', 'dentist', 'doctor'], true);
 
-        $roleItems = collect();
+    $roleItems = collect();
 
         if ($isAdminOrStaff) {
             $roleItems = \App\Models\PatientCheckIn::withoutGlobalScopes()
                 ->where('status', 'pending')
-                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                ->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); })
                 ->latest()
                 ->limit(15)
                 ->get()
@@ -1362,7 +1374,7 @@ Route::get('/medical-records', MedicalRecords::class)
             $roleItems = \App\Models\Appointment::query()
                 ->with('patient:id,first_name,middle_name,last_name,patient_number')
                 ->where('physician_user_id', $user->id)
-                ->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])
+                ->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); })
                 ->whereNotIn('status', ['cancelled', 'completed'])
                 ->latest()
                 ->limit(15)
@@ -1383,6 +1395,7 @@ Route::get('/medical-records', MedicalRecords::class)
         }
 
         $seenDedupKeys = [];
+    $seenDedupKeys = [];
     $merged = $roleItems->concat($dbItems)
         ->filter(fn ($item) => !($item['is_read'] ?? false))
         ->filter(function ($item) use (&$seenDedupKeys) {

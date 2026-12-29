@@ -462,46 +462,70 @@
                 </svg>
                 <span x-show="unreadCount > 0" x-text="unreadCount" class="wcc-notif-badge-pulse" style="position: absolute; top: -4px; right: -4px; min-width: 1.15rem; height: 1.15rem; border-radius: 9999px; background: #dc2626; color: #ffffff; font-size: 0.65rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px;"></span>
             </button>
-            <div x-show="bellOpen" x-cloak @mousedown.stop @click.stop style="position: absolute; right: 0; bottom: 4.15rem; z-index: 10050; pointer-events: auto; width: 315px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 0.95rem; box-shadow: none; overflow: hidden;">
-                <div style="padding: 0.65rem 0.9rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 0.76rem; font-weight: 700; color: #0f172a;">Notifications</div>
-                <div style="max-height: 220px; overflow-y: auto; padding: 0.65rem 0.9rem; font-size: 0.75rem; color: #64748b;">
-                    <template x-if="notifications.length === 0"><p style="margin: 0;">No new notifications.</p></template>
+            <div x-show="bellOpen" x-cloak @mousedown.stop @click.stop style="position: absolute; right: 0; bottom: 4.15rem; z-index: 10050; pointer-events: auto; width: 355px; max-width: calc(100vw - 2rem); background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.06); overflow: hidden;">
+                <div style="padding: 0.75rem 1rem; background: {{ $isAdminTheme ? 'linear-gradient(135deg, #fefce8 0%, #fef3c7 100%)' : 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)' }}; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                    <div style="display: flex; align-items: center; gap: 0.45rem;">
+                        <span style="width: 8px; height: 8px; border-radius: 9999px; background: {{ $isAdminTheme ? '#d97706' : '#2563eb' }};"></span>
+                        <span style="font-size: 0.8rem; font-weight: 800; color: #0f172a; letter-spacing: -0.01em;">Notifications</span>
+                    </div>
+                    <span x-show="unreadCount > 0" x-text="unreadCount + ' new'" style="font-size: 0.68rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 9999px; background: {{ $isAdminTheme ? '#fef3c7' : '#dbeafe' }}; color: {{ $isAdminTheme ? '#92400e' : '#1d4ed8' }}; border: 1px solid {{ $isAdminTheme ? '#fcd34d' : '#bfdbfe' }};"></span>
+                </div>
+                <div style="max-height: 310px; overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; background: #f8fafc;">
+                    <template x-if="notifications.length === 0">
+                        <div style="padding: 1.5rem 1rem; text-align: center; color: #64748b; font-size: 0.78rem;">
+                            <p style="margin: 0; font-weight: 600; color: #334155;">All caught up!</p>
+                            <p style="margin: 0.2rem 0 0; font-size: 0.72rem;">No unread notifications right now.</p>
+                        </div>
+                    </template>
                     <template x-for="n in notifications" :key="n.id">
                         <a
                             class="wcc-notif-item-link"
                             :href="n.url || '#'"
-                            @mousedown.prevent.stop="
+                            @click.prevent="
                                 const targetUrl = n.url || '';
                                 saveLocalReadId(n.id);
-                                if (!n.is_read) {
-                                    fetch(config.notifSeenUrl, {
-                                        method: 'POST',
-                                        keepalive: true,
-                                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrf, 'Accept': 'application/json' },
-                                        body: JSON.stringify({ id: n.id })
-                                    }).catch(() => {});
-                                }
-                                n.is_read = true;
-                                unreadCount = notifications.filter(item => !item.is_read).length;
-                                if (targetUrl && targetUrl !== '#') {
-                                    bellOpen = false;
-                                    window.location.assign(targetUrl);
-                                }
+                                notifications = notifications.filter(item => String(item.id) !== String(n.id));
+                                unreadCount = notifications.length;
+                                fetch(config.notifSeenUrl, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrf, 'Accept': 'application/json' },
+                                    body: JSON.stringify({ id: n.id })
+                                }).catch(() => {});
+                                (async () => {
+                                    try {
+                                        const res = await fetch('/workspace/notifications/verify-target', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrf, 'Accept': 'application/json' },
+                                            body: JSON.stringify({ id: n.id, url: targetUrl })
+                                        });
+                                        if (res.ok) {
+                                            const check = await res.json();
+                                            if (check && check.available === false) {
+                                                bellOpen = false;
+                                                window.showWccNotifToast(check.title || 'Notification Already Handled', check.message || 'This item has already been catered or rejected.');
+                                                return;
+                                            }
+                                        }
+                                    } catch (e) {}
+                                    if (targetUrl && targetUrl !== '#') {
+                                        window.location.href = targetUrl;
+                                    }
+                                })();
                             "
-                            :style="n.is_read
-                                ? 'display: block; position: relative; z-index: 10051; pointer-events: auto; cursor: pointer; text-decoration: none; padding: 0.6rem 0.65rem; margin: 0.2rem 0; border-radius: 0.55rem; background: #ffffff; border: 1px solid #f1f5f9; opacity: 0.78;'
-                                : 'display: block; position: relative; z-index: 10051; pointer-events: auto; cursor: pointer; text-decoration: none; padding: 0.6rem 0.65rem; margin: 0.2rem 0; border-radius: 0.55rem; background: #f0f9ff; border: 1px solid #bae6fd; border-left: 3.5px solid #0284c7;'"
+                            style="display: block; padding: 0.7rem 0.8rem; border-radius: 0.75rem; background: #ffffff; border: 1px solid #e2e8f0; border-left: 3.5px solid {{ $isAdminTheme ? '#eab308' : '#2563eb' }}; text-decoration: none; transition: all 0.15s ease; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);"
+                            onmouseover="this.style.borderColor='{{ $isAdminTheme ? '#eab308' : '#93c5fd' }}'; this.style.background='#f8fafc'; this.style.transform='translateY(-1px)';"
+                            onmouseout="this.style.borderColor='#e2e8f0'; this.style.borderLeftColor='{{ $isAdminTheme ? '#eab308' : '#2563eb' }}'; this.style.background='#ffffff'; this.style.transform='none';"
                         >
-                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;">
-                                <p style="margin: 0; font-size: 0.78rem;" :style="n.is_read ? 'font-weight: 600; color: #475569;' : 'font-weight: 700; color: #0f172a;'" x-text="n.title"></p>
-                                <span x-show="!n.is_read" style="width: 8px; height: 8px; border-radius: 9999px; background: #0284c7; flex-shrink: 0;"></span>
-                                <span x-show="n.is_read" style="font-size: 0.64rem; font-weight: 600; color: #94a3b8; flex-shrink: 0;">Read</span>
+                            <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;">
+                                <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #0f172a; line-height: 1.3;" x-text="n.title"></p>
+                                <span style="width: 7px; height: 7px; border-radius: 9999px; background: #2563eb; flex-shrink: 0; margin-top: 0.28rem;"></span>
                             </div>
-                            <p style="margin: 0.2rem 0 0; font-size: 0.74rem; line-height: 1.35;" :style="n.is_read ? 'color: #64748b;' : 'color: #1e293b;'" x-text="n.message"></p>
-                            <p x-show="n.created_at" style="margin: 0.25rem 0 0; font-size: 0.68rem; font-weight: 600;" :style="n.is_read ? 'color: #94a3b8;' : 'color: #0284c7;'" x-text="n.created_at"></p>
+                            <p style="margin: 0.25rem 0 0; font-size: 0.73rem; color: #475569; line-height: 1.4;" x-text="n.message"></p>
+                            <div style="margin-top: 0.35rem; display: flex; align-items: center; justify-content: space-between;">
+                                <span style="font-size: 0.67rem; font-weight: 600; color: #94a3b8;" x-text="n.created_at"></span>
+                                <span style="font-size: 0.68rem; font-weight: 700; color: {{ $isAdminTheme ? '#b45309' : '#2563eb' }};">View &rarr;</span>
+                            </div>
                         </a>
-                    </template>
-                        </div>
                     </template>
                 </div>
             </div>
