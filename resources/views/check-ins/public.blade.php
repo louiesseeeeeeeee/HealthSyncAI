@@ -578,34 +578,45 @@ html, body {
     width: 16.5rem;
     box-sizing: border-box;
 }
-@media (max-width: 1024px), (pointer: coarse) {
-    .public-checkin-scroll-root main {
-        display: flex !important;
-        flex-direction: column !important;
-    }
+@media (max-width: 1340px), (pointer: coarse) {
     .healthsync-side-float {
-        order: -1 !important;
         position: static !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        margin: 0.85rem auto 0 auto !important;
-        padding: 0.85rem 1rem !important;
-        display: block !important;
+        width: calc(100% - 1.5rem) !important;
+        max-width: 48rem !important;
+        margin: 0.75rem auto 0 auto !important;
+        padding: 0.55rem 0.85rem !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 0.75rem !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05) !important;
     }
     .healthsync-side-float p {
         display: block !important;
-        width: 100% !important;
-        margin: 0 0 0.6rem 0 !important;
-        font-size: 0.78rem !important;
-        line-height: 1.45 !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        width: auto !important;
+        margin: 0 !important;
+        font-size: 0.72rem !important;
+        line-height: 1.35 !important;
+    }
+    .healthsync-side-float p strong {
+        display: inline !important;
+        margin-right: 0.35rem !important;
+        margin-bottom: 0 !important;
+        font-size: 0.75rem !important;
     }
     .healthsync-side-float button {
         display: inline-flex !important;
-        width: 100% !important;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        white-space: nowrap !important;
+        padding: 0.42rem 0.85rem !important;
+        font-size: 0.74rem !important;
         animation: none !important;
     }
 }
