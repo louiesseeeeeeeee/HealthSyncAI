@@ -286,6 +286,7 @@ class CheckIns extends Component
             'email_verified' => ! empty($card['email_verified_at']) || ($checkIn->patient?->identity?->identity_verified_at !== null),
             'visit_type' => $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Check-In',
             'submitted_at' => $checkIn->created_at ? \App\Support\ClinicTime::formatAppointment($checkIn->created_at, 'M d, Y g:i A') : '—',
+            'emergency_contact' => trim((string) ($checkIn->emergency_contact_name ?? '')) ?: '-',
             'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
             'is_past_appointment' => (function () use ($checkIn) {
                 if ($checkIn->requested_at && \Carbon\Carbon::parse($checkIn->requested_at)->lt(now('Asia/Manila'))) {
