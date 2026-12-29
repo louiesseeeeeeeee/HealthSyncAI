@@ -346,7 +346,7 @@
                             @forelse ($schedules as $schedule)
                                 <tr wire:key="provider-schedule-{{ $schedule->id }}">
                                     <td class="whitespace-nowrap px-5 py-4 font-medium text-slate-900">
-                                        {{ $schedule->scheduled_date->format('D, M j, Y') }}
+                                        {{ \Carbon\Carbon::parse($schedule->scheduled_date)->format('D, M j, Y') }}
                                     </td>
                                     <td class="px-5 py-4">
                                         <div class="font-semibold text-slate-900">{{ $schedule->clinicProvider?->name ?? 'Unknown' }}</div>
