@@ -564,13 +564,32 @@ html, body {
 </x-guest-layout>
 
 
+
+<script>
+(function () {
+    let vp = document.querySelector('meta[name="viewport"]');
+    if (!vp) {
+        vp = document.createElement('meta');
+        vp.name = 'viewport';
+        document.head.appendChild(vp);
+    }
+    vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0';
+})();
+</script>
 <style>
-@media (max-width: 900px) {
+.healthsync-side-float {
+    position: fixed;
+    right: 1.5rem;
+    top: calc(52% - 5.25rem);
+    z-index: 40;
+    width: 16.5rem;
+}
+@media (max-width: 1100px) {
     .healthsync-side-float {
         position: static !important;
         width: 100% !important;
         max-width: 100% !important;
-        margin: 0.75rem auto 0 auto !important;
+        margin: 0.85rem auto 0 auto !important;
         right: auto !important;
         top: auto !important;
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
@@ -580,13 +599,20 @@ html, body {
     }
 }
 @media (max-width: 640px) {
+    html, body {
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+    }
     header, nav, .topbar, .portal-header {
         flex-wrap: wrap !important;
         gap: 0.5rem !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
     }
     main {
         padding-left: 0.75rem !important;
         padding-right: 0.75rem !important;
+        max-width: 100% !important;
         overflow-x: hidden !important;
     }
     input, select, textarea, button {
