@@ -148,7 +148,11 @@ html, body {
                 </div>
             </div>
         </header>
-<aside
+
+
+
+    <div class="w-full px-4 pt-1 sm:px-6">
+    <aside
     x-cloak
     x-data="{ atTopSection: true }"
     x-init="const r = document.getElementById('public-checkin-scroll-root'); if (r) { r.addEventListener('scroll', () => { atTopSection = r.scrollTop < (r.clientHeight * 0.45); }, { passive: true }); }"
@@ -176,10 +180,7 @@ html, body {
         <span aria-hidden="true" style="font-size: 0.95rem !important; line-height: 1 !important;">↓</span>
     </button>
 </aside>
-
-
-    <div class="w-full px-4 pt-1 sm:px-6">
-    <div class="public-checkin-layout">
+<div class="public-checkin-layout">
         <div class="public-checkin-left-scroll space-y-6">
 <div class="ai-hero-snap">
                         @include('check-ins.guided-intake')
@@ -579,12 +580,28 @@ html, body {
     box-sizing: border-box;
 }
 @media (max-width: 1340px), (pointer: coarse) {
+    .public-checkin-scroll-root {
+        scroll-snap-type: y mandatory !important;
+        scroll-behavior: smooth !important;
+    }
+    .ai-hero-snap {
+        min-height: calc(100dvh - 4.25rem) !important;
+        height: calc(100dvh - 4.25rem) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.75rem !important;
+        scroll-snap-align: start !important;
+        scroll-snap-stop: always !important;
+        padding: 0.75rem 0 2.5rem 0 !important;
+    }
     .healthsync-side-float {
         position: static !important;
         display: block !important;
-        width: calc(100% - 1.5rem) !important;
+        width: calc(100% - 2.5rem) !important;
         max-width: 48rem !important;
-        margin: 0.65rem auto 0 auto !important;
+        margin: 0 auto !important;
         padding: 0.65rem 0.85rem !important;
         right: auto !important;
         top: auto !important;
@@ -604,47 +621,18 @@ html, body {
         margin-bottom: 0 !important;
         font-size: 0.75rem !important;
     }
-    .public-checkin-scroll-root main,
-    .public-checkin-scroll-root {
-        scroll-snap-type: y mandatory !important;
-        scroll-behavior: smooth !important;
-    }
-    .healthsync-side-float {
-        scroll-snap-align: start !important;
-        scroll-snap-stop: always !important;
-        scroll-margin-top: 4.5rem !important;
-        margin: 4.25rem auto 0.75rem auto !important;
-    }
-    .ai-hero-snap {
-        min-height: calc(100dvh - 15.5rem) !important;
-        height: auto !important;
-        justify-content: center !important;
-        padding-top: 0 !important;
-        padding-bottom: 3.5rem !important;
-    }
-    .form-section-snap {
-        scroll-snap-align: start !important;
-        scroll-snap-stop: always !important;
-        min-height: calc(100dvh - 4.25rem) !important;
-        padding-top: 1.25rem !important;
-    }
-    .public-checkin-scroll-root [style*="min-height"],
-    .public-checkin-scroll-root main > div:first-of-type,
-    .public-checkin-scroll-root main section:first-of-type,
-    .public-checkin-scroll-root section:first-of-type {
-        min-height: auto !important;
-        padding-top: 0.65rem !important;
-        justify-content: flex-start !important;
-    }
-    .healthsync-side-float {
-        margin: 0.65rem auto 0.25rem auto !important;
-    }
     .healthsync-side-float button {
         display: inline-flex !important;
         width: 100% !important;
         padding: 0.42rem 0.85rem !important;
         font-size: 0.74rem !important;
         animation: none !important;
+    }
+    .form-section-snap {
+        scroll-snap-align: start !important;
+        scroll-snap-stop: always !important;
+        min-height: calc(100dvh - 4.25rem) !important;
+        padding-top: 1.25rem !important;
     }
 }
 </style>
