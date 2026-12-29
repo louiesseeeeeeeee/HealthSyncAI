@@ -323,6 +323,18 @@
 <button type="button" wire:click="closeReviewModal" class="rounded-lg p-1.5 text-slate-200 hover:bg-white/10">✕</button>
 </div>
 <div class="space-y-4 p-6 text-sm">
+                    <?php if (!empty($reviewData['is_walk_in'])): ?>
+                        <div class="rounded-lg border border-emerald-300 bg-emerald-50/95 px-3 py-2 text-xs">
+                            <div class="flex items-start gap-2">
+                                <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">&#10003;</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-bold text-emerald-950">Walk-In Check-In — Immediate Queue Registration</p>
+                                    <p class="mt-0.5 leading-snug text-emerald-900">This submission is set for Walk-In today. Clicking <strong>Confirm &amp; Accept Student</strong> will immediately assign a queue number for today's clinic session.</p>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
                     <?php if (!empty($reviewData['ai_past_suggestion'])): ?>
                         <div class="rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-2 text-xs">
                             <div class="flex items-start gap-2">
