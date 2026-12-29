@@ -239,7 +239,8 @@ class CheckIns extends Component
         if (! $checkIn || (isset($checkIn->status) && strtolower((string) $checkIn->status) !== 'pending')) {
             $this->showReviewModal = false;
             $this->reviewCheckInId = null;
-            $this->reviewData = [];
+            $campus = strtoupper((string) ($checkIn->campus ?? "QC"));
+        $this->reviewData = [];
             $this->dispatch('wcc-notif-toast', title: 'Notification Already Handled', message: 'This check-in request has already been catered or rejected.');
             return;
         }
