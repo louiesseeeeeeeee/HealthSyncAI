@@ -572,11 +572,10 @@ html, body {
     width: 16.5rem;
     box-sizing: border-box;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1024px), (pointer: coarse) {
     .public-checkin-scroll-root main {
         display: flex !important;
         flex-direction: column !important;
-        padding-top: 0.75rem !important;
     }
     .healthsync-side-float {
         order: -1 !important;
@@ -584,19 +583,19 @@ html, body {
         width: 100% !important;
         max-width: 100% !important;
         margin: 0 auto 0.85rem auto !important;
-        padding: 0.75rem 0.9rem !important;
+        padding: 0.85rem 1rem !important;
         display: block !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
-        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08) !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
     }
     .healthsync-side-float p {
         display: block !important;
         width: 100% !important;
-        margin: 0 0 0.55rem 0 !important;
-        font-size: 0.75rem !important;
-        line-height: 1.4 !important;
+        margin: 0 0 0.6rem 0 !important;
+        font-size: 0.78rem !important;
+        line-height: 1.45 !important;
     }
     .healthsync-side-float button {
         display: inline-flex !important;
