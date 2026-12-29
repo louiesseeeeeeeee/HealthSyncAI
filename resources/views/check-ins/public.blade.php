@@ -583,28 +583,33 @@ html, body {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        padding-top: 6.25rem !important;
+        scroll-padding-top: 6.25rem !important;
         scroll-snap-type: y mandatory !important;
         scroll-behavior: smooth !important;
+        box-sizing: border-box !important;
     }
     .ai-hero-snap {
-        min-height: calc(100dvh - 5.75rem) !important;
+        min-height: calc(100dvh - 6.75rem) !important;
         height: auto !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
         justify-content: flex-start !important;
-        gap: 0.65rem !important;
+        gap: 0.6rem !important;
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        padding: 0.75rem 0 2rem 0 !important;
+        padding: 0 0 1.5rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
         display: block !important;
-        width: calc(100% - 2.5rem) !important;
+        width: calc(100% - 1.5rem) !important;
         max-width: 48rem !important;
         margin: 0 auto !important;
-        padding: 0.6rem 0.85rem !important;
+        padding: 0.55rem 0.8rem !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
@@ -613,55 +618,28 @@ html, body {
     .healthsync-side-float p {
         display: block !important;
         width: 100% !important;
-        margin: 0 0 0.45rem 0 !important;
-        font-size: 0.72rem !important;
+        margin: 0 0 0.4rem 0 !important;
+        font-size: 0.7rem !important;
         line-height: 1.35 !important;
     }
     .healthsync-side-float p strong {
         display: inline !important;
         margin-right: 0.35rem !important;
         margin-bottom: 0 !important;
-        font-size: 0.75rem !important;
+        font-size: 0.74rem !important;
     }
     .healthsync-side-float button {
         display: inline-flex !important;
         width: 100% !important;
-        padding: 0.4rem 0.85rem !important;
-        font-size: 0.74rem !important;
+        padding: 0.35rem 0.75rem !important;
+        font-size: 0.72rem !important;
         animation: none !important;
     }
     .form-section-snap {
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        min-height: calc(100dvh - 5.75rem) !important;
-        padding-top: 1.25rem !important;
-    }
-}
-@media (max-width: 640px) {
-    .public-checkin-scroll-root {
-        height: calc(100dvh - 6.75rem) !important;
-        max-height: calc(100dvh - 6.75rem) !important;
-    }
-    .ai-hero-snap {
         min-height: calc(100dvh - 6.75rem) !important;
-        padding: 0.5rem 0 0.75rem 0 !important;
-        gap: 0.5rem !important;
-    }
-    .public-checkin-layout {
-        padding-left: 0.75rem !important;
-        padding-right: 0.75rem !important;
-    }
-    .healthsync-side-float {
-        width: calc(100% - 1.5rem) !important;
-        padding: 0.5rem 0.75rem !important;
-    }
-    .healthsync-side-float p {
-        margin-bottom: 0.35rem !important;
-        font-size: 0.69rem !important;
-    }
-    .healthsync-side-float button {
-        padding: 0.32rem 0.75rem !important;
-        font-size: 0.7rem !important;
+        padding-top: 0.75rem !important;
     }
 }
 </style>
