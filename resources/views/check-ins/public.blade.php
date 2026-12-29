@@ -116,7 +116,7 @@ html, body {
 
     
 
-        <header x-cloak x-show="selectedCampus !== ''" class="sticky top-0 z-50 border-b border-slate-200 bg-white">
+        <header x-cloak x-show="selectedCampus !== ''" class="public-portal-header sticky top-0 z-50 border-b border-slate-200 bg-white">
             
 
 <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
@@ -124,7 +124,7 @@ html, body {
                     <x-wcc-logo image-class="h-8 w-auto" />
                     <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
                 </a>
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="public-portal-pills flex flex-wrap items-center gap-3">
                     <button
                         type="button"
                         x-cloak
@@ -588,20 +588,38 @@ footer {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
-        scroll-snap-type: y proximity !important;
+        scroll-snap-type: y mandatory !important;
+        -webkit-overflow-scrolling: touch !important;
         scroll-behavior: smooth !important;
-        scroll-padding-top: 0 !important;
         padding-bottom: 3rem !important;
     }
+    .public-portal-header > div {
+        padding: 0.55rem 0.85rem !important;
+        gap: 0.45rem !important;
+    }
+    .public-portal-pills {
+        width: 100% !important;
+        flex-wrap: nowrap !important;
+        justify-content: space-between !important;
+        gap: 0.4rem !important;
+    }
+    .public-portal-pills button {
+        font-size: 0.7rem !important;
+        padding: 0.36rem 0.62rem !important;
+        white-space: nowrap !important;
+        line-height: 1.2 !important;
+    }
     .ai-hero-snap {
-        min-height: calc(100dvh - 4.5rem) !important;
+        min-height: calc(100dvh - 5.5rem) !important;
         height: auto !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
         justify-content: flex-start !important;
         scroll-snap-align: start !important;
-        padding: 7.25rem 0 5rem 0 !important;
+        scroll-snap-stop: normal !important;
+        scroll-margin-top: 5.5rem !important;
+        padding: 0.85rem 0 4.5rem 0 !important;
     }
     .public-checkin-layout {
         padding: 0 0.85rem !important;
@@ -616,7 +634,7 @@ footer {
         display: block !important;
         width: 100% !important;
         max-width: 100% !important;
-        margin: 0 0 1.1rem 0 !important;
+        margin: 0 0 1.05rem 0 !important;
         padding: 0.7rem 0.9rem !important;
         right: auto !important;
         top: auto !important;
@@ -645,9 +663,10 @@ footer {
     }
     .form-section-snap {
         scroll-snap-align: start !important;
-        scroll-margin-top: 5.75rem !important;
-        min-height: calc(100dvh - 5.75rem) !important;
-        padding-top: 1.25rem !important;
+        scroll-snap-stop: normal !important;
+        scroll-margin-top: 5.5rem !important;
+        min-height: calc(100dvh - 5.5rem) !important;
+        padding-top: 1.1rem !important;
         padding-bottom: 4rem !important;
     }
 }
