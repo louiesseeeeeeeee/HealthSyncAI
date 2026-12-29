@@ -583,20 +583,20 @@ html, body {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
-        scroll-snap-type: none !important;
+        scroll-snap-type: y proximity !important;
         scroll-behavior: smooth !important;
+        scroll-padding-top: 6.15rem !important;
     }
     .ai-hero-snap {
-        min-height: calc(100dvh - 4.25rem) !important;
+        min-height: 100dvh !important;
         height: auto !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
         justify-content: flex-start !important;
-        gap: 0.6rem !important;
+        gap: 0.55rem !important;
         scroll-snap-align: start !important;
-        scroll-snap-stop: normal !important;
-        padding: 6.5rem 0 5.5rem 0 !important;
+        padding: 6.15rem 0 4.5rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
@@ -632,9 +632,9 @@ html, body {
     }
     .form-section-snap {
         scroll-snap-align: start !important;
-        scroll-snap-stop: normal !important;
-        min-height: calc(100dvh - 4.25rem) !important;
-        padding-top: 3.25rem !important;
+        scroll-margin-top: 6.15rem !important;
+        min-height: calc(100dvh - 6.15rem) !important;
+        padding-top: 1rem !important;
     }
 }
 </style>
