@@ -284,12 +284,34 @@ class CheckIns extends Component
             'visit_type' => $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Check-In',
             'submitted_at' => $checkIn->created_at ? \App\Support\ClinicTime::formatAppointment($checkIn->created_at, 'M d, Y g:i A') : '—',
             'requested_at' => $checkIn->requested_at ? \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') : 'Immediate / Walk-In',
-            'is_past_appointment' => $checkIn->visit_type === 'online_appointment' && $checkIn->requested_at && $checkIn->requested_at->lt(\App\Support\ClinicTime::now()),
+            'is_past_appointment' => (function () use ($checkIn) {
+                if ($checkIn->requested_at && $checkIn->requested_at->lt(\App\Support\ClinicTime::now())) {
+                    return true;
+                }
+                $rawText = (string) ($checkIn->symptom_summary ?? '') . ' ' . (string) ($checkIn->reason_for_visit ?? '');
+                if (preg_match('/(20\d{2}-\d{2}-\d{2})(?:\s+at\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?))?/i', $rawText, $m)) {
+                    try {
+                        $parsed = \Carbon\Carbon::parse(trim($m[1] . ' ' . ($m[2] ?? '23:59')), 'Asia/Manila');
+                        return $parsed->lt(\App\Support\ClinicTime::now());
+                    } catch (\Throwable) {}
+                }
+                return false;
+            })(),
             'ai_past_suggestion' => (function () use ($checkIn) {
-                $campus = strtoupper((string) ($checkIn->campus ?? "QC"));
-                if ($checkIn->visit_type !== 'online_appointment' || ! $checkIn->requested_at || ! $checkIn->requested_at->lt(\App\Support\ClinicTime::now())) {
+                $campus = strtoupper((string) ($checkIn->campus ?? 'QC'));
+                $parsedAppt = $checkIn->requested_at ? $checkIn->requested_at->copy() : null;
+                if (! $parsedAppt) {
+                    $rawText = (string) ($checkIn->symptom_summary ?? '') . ' ' . (string) ($checkIn->reason_for_visit ?? '');
+                    if (preg_match('/(20\d{2}-\d{2}-\d{2})(?:\s+at\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?))?/i', $rawText, $m)) {
+                        try {
+                            $parsedAppt = \Carbon\Carbon::parse(trim($m[1] . ' ' . ($m[2] ?? '11:00 AM')), 'Asia/Manila');
+                        } catch (\Throwable) {}
+                    }
+                }
+                if (! $parsedAppt || ! $parsedAppt->lt(\App\Support\ClinicTime::now())) {
                     return null;
                 }
+
                 $today = \App\Support\ClinicTime::today()->toDateString();
                 $upcoming = \App\Models\ProviderSchedule::withoutGlobalScopes()
                     ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
@@ -306,15 +328,16 @@ class CheckIns extends Component
                     ? implode('; ', $upcoming)
                     : 'Today as a Walk-In check-in during clinic hours (8:00 AM – 5:00 PM)';
 
+                $formattedReq = $parsedAppt->format('M d, Y g:i A');
                 $symptom = trim((string) ($checkIn->symptom_summary ?? $checkIn->reason_for_visit ?? 'general consultation'));
-                $aiAdvice = "Requested date (" . \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') . ") has already passed and cannot be accepted for that slot. Recommended next available schedule for {$symptom}: {$slotsText}. You may convert this request to a Walk-In Today if the student is physically at the clinic, or decline so the student can rebook an active slot.";
+                $aiAdvice = "Requested schedule ({$formattedReq}) has already passed and cannot be accepted for that slot. Recommended next available schedule: {$slotsText}. Convert to Walk-In Today if the student is physically at the clinic, or decline so they can rebook an active date.";
 
                 try {
                     if (class_exists(\App\Services\GeminiAssistant::class)) {
                         $gemini = app(\App\Services\GeminiAssistant::class);
                         if ($gemini->isConfigured()) {
-                            $prompt = "You are HealthSyncAI Clinical Triage Advisor. A student ({$checkIn->first_name} {$checkIn->last_name}, Campus: {$campus}) requested an online appointment for " . \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'M d, Y g:i A') . ", which is ALREADY IN THE PAST (current time: " . \App\Support\ClinicTime::now()->format('M d, Y g:i A') . "). Chief concern: {$symptom}. Next available clinic duty schedules: {$slotsText}. In 2 concise, practical sentences for the nurse, explain why this past appointment cannot be accepted as scheduled and recommend the best action (either Convert to Walk-In Today if present, or Decline & suggest the next available clinic schedule).";
-                            $reply = $gemini->reply([['role' => 'user', 'content' => $prompt]], 'Keep response under 55 words, plain clinical text.');
+                            $prompt = "You are HealthSyncAI Clinical Triage Advisor. Student {$checkIn->first_name} {$checkIn->last_name} (Campus: {$campus}) requested an appointment for {$formattedReq}, which is ALREADY IN THE PAST (now: " . \App\Support\ClinicTime::now()->format('M d, Y g:i A') . "). Chief concern: {$symptom}. Next available clinic duty schedules: {$slotsText}. In 2 concise sentences for the nurse, explain why this past schedule cannot be accepted and recommend converting to Walk-In Today if present or declining to rebook the next available slot.";
+                            $reply = $gemini->reply([['role' => 'user', 'content' => $prompt]], 'Keep under 55 words, plain clinical text.');
                             if (is_string($reply) && trim($reply) !== '' && ! str_contains(strtolower($reply), 'unavailable')) {
                                 $aiAdvice = trim($reply);
                             }
@@ -323,15 +346,11 @@ class CheckIns extends Component
                 } catch (\Throwable) {}
 
                 return [
-                    'headline' => 'Past Appointment Schedule Detected — Cannot Accept Expired Slot',
+                    'headline' => 'Past Appointment Schedule (' . $formattedReq . ') — Cannot Accept Expired Slot',
                     'advice' => $aiAdvice,
                     'slots' => $upcoming,
                 ];
             })(),
-            'symptom_summary' => trim(is_array($checkIn->symptom_summary) ? implode(', ', $checkIn->symptom_summary) : (string) ($checkIn->symptom_summary ?? '')),
-            'reason_for_visit' => trim(is_array($checkIn->reason_for_visit) ? implode(', ', $checkIn->reason_for_visit) : (string) ($checkIn->reason_for_visit ?? '')),
-            'symptom_concern' => is_array($checkIn->symptom_concern) ? $checkIn->symptom_concern : [],
-            'emergency_contact' => trim(implode(' • ', array_filter([$checkIn->emergency_contact_name, $checkIn->emergency_contact_relationship, $checkIn->emergency_contact_number]))) ?: 'Not provided',
             'identity_found' => $sidRec !== null,
             'sid_matches' => $sidRec !== null && $sid !== '' && strtoupper(trim((string) $sidRec->school_id)) === $sid,
             'name_matches' => $sidRec !== null && strtolower(trim((string) $sidRec->first_name)) === strtolower(trim((string) $checkIn->first_name)) && strtolower(trim((string) $sidRec->last_name)) === strtolower(trim((string) $checkIn->last_name)),
