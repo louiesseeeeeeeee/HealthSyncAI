@@ -212,7 +212,7 @@ class ProviderSchedules extends Component
         $adminCampus = $this->normalizeCampus(auth()->user()?->campus);
         $cols = array_flip(\Illuminate\Support\Facades\Schema::getColumnListing('clinic_providers'));
 
-        $staffAccounts = User::query()
+        $staffAccounts = User::withoutGlobalScopes()
             ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST, User::ROLE_CLINIC_STAFF])
             ->where(function ($q) {
                 $q->where('is_active', true)->orWhereNull('is_active');
@@ -372,7 +372,7 @@ class ProviderSchedules extends Component
             ->where(function ($q) {
                 $q->where('is_active', true)->orWhereNull('is_active');
             })
-            ->with('user')
+            ->with(['user' => fn ($q) => $q->withoutGlobalScopes()])
             ->orderBy('provider_type')
             ->orderBy('name')
             ->get()
@@ -380,7 +380,7 @@ class ProviderSchedules extends Component
             ->values();
 
         $schedules = ProviderSchedule::withoutGlobalScopes()
-            ->with('clinicProvider:id,name,provider_type')
+            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()->select('id','name','provider_type')])
             ->whereIn('clinic_provider_id', $providers->pluck('id'))
             ->when($this->filterDateFrom !== '', fn ($q) => $q->whereDate('scheduled_date', '=', $this->filterDateFrom))
             ->when($this->filterProviderType !== '', fn ($q) => $q->whereHas('clinicProvider', fn ($p) => $p->where('provider_type', $this->filterProviderType)))
@@ -388,7 +388,7 @@ class ProviderSchedules extends Component
             ->orderBy('start_time')
             ->paginate(15);
 
-        $campusDoctorAccounts = User::query()
+        $campusDoctorAccounts = User::withoutGlobalScopes()
             ->whereIn('role', [User::ROLE_PHYSICIAN, User::ROLE_DENTIST, User::ROLE_CLINIC_STAFF])
             ->whereRaw('LOWER(COALESCE(campus, ?)) = ?', ['qc', $campus])
             ->orderBy('name')
