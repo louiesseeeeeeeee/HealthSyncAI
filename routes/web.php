@@ -1350,31 +1350,35 @@ Route::get('/medical-records', MedicalRecords::class)
 
     $roleItems = collect();
 
+    try {
         if ($isAdminOrStaff) {
-            $roleItems = \App\Models\PatientCheckIn::withoutGlobalScopes()
+            $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
+                ? \App\Models\PatientCheckIn::class
+                : \App\Models\CheckIn::class;
+
+            $pendingRows = $checkInClass::query()
                 ->whereIn('status', ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'])
-                ->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); })
                 ->latest()
                 ->limit(15)
-                ->get()
-                ->map(function ($ci) use ($seenIds) {
-                    $notifId = 'pending-checkin-' . $ci->id;
-                    $name = trim(($ci->first_name ?? '') . ' ' . ($ci->last_name ?? '')) ?: 'Patient';
-                    $type = $ci->visit_type === 'online_appointment' ? 'online appointment request' : 'walk-in check-in';
-                    return [
-                        'id' => $notifId,
-                        'title' => 'New Patient Check-In (Needs Review)',
-                        'message' => "{$name} submitted a {$type}.",
-                        'url' => url('/check-ins?highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#check-in-' . $ci->id),
-                        'is_read' => in_array($notifId, $seenIds, true),
-                        'created_at' => $ci->created_at?->diffForHumans(),
-                    ];
-                });
+                ->get();
+
+            $roleItems = $pendingRows->map(function ($ci) use ($seenIds) {
+                $notifId = 'pending-checkin-' . $ci->id;
+                $name = trim(($ci->first_name ?? '') . ' ' . ($ci->last_name ?? '')) ?: ($ci->patient?->full_name ?? 'Patient');
+                $type = ($ci->visit_type ?? '') === 'online_appointment' ? 'online appointment request' : 'walk-in check-in';
+                return [
+                    'id' => $notifId,
+                    'title' => 'New Patient Check-In (Needs Review)',
+                    'message' => "{$name} submitted a {$type}.",
+                    'url' => url('/check-ins?highlightCheckIn=' . $ci->id . '&markNotif=' . urlencode($notifId) . '#checkin-' . $ci->id),
+                    'is_read' => in_array($notifId, $seenIds, true),
+                    'created_at' => $ci->created_at?->diffForHumans() ?? 'Just now',
+                ];
+            });
         } elseif ($isPhysician) {
             $roleItems = \App\Models\Appointment::query()
                 ->with('patient:id,first_name,middle_name,last_name,patient_number')
                 ->where('physician_user_id', $user->id)
-                ->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); })
                 ->whereNotIn('status', ['cancelled', 'completed'])
                 ->latest()
                 ->limit(15)
@@ -1382,19 +1386,22 @@ Route::get('/medical-records', MedicalRecords::class)
                 ->map(function ($appt) use ($seenIds) {
                     $notifId = 'assigned-appt-' . $appt->id;
                     $patientName = $appt->patient?->full_name ?: 'Student/Patient';
-                    $sched = $appt->scheduled_at?->format('M d, Y · h:i A') ?? '';
+                    $sched = $appt->scheduled_at?->format('M d, Y h:i A') ?? '';
                     return [
                         'id' => $notifId,
                         'title' => 'Assigned Consultation',
                         'message' => "{$patientName} ({$appt->appointment_type}) scheduled on {$sched}.",
                         'url' => url('/physician/consultations?highlight=appt-' . $appt->id . '&markNotif=' . urlencode($notifId)),
                         'is_read' => in_array($notifId, $seenIds, true),
-                        'created_at' => $appt->updated_at?->diffForHumans() ?? $appt->created_at?->diffForHumans(),
+                        'created_at' => $appt->updated_at?->diffForHumans() ?? $appt->created_at?->diffForHumans() ?? 'Just now',
                     ];
                 });
         }
+    } catch (\Throwable $e) {
+        \Illuminate\Support\Facades\Log::warning('Notification feed roleItems fallback: ' . $e->getMessage());
+    }
 
-        $seenDedupKeys = [];
+    $seenDedupKeys = [];
     $seenDedupKeys = [];
     $merged = $roleItems->concat($dbItems)
         ->filter(fn ($item) => !($item['is_read'] ?? false))
