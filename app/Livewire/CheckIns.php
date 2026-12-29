@@ -1238,17 +1238,15 @@ public function markTimeOut(int $checkInId): void
             'pendingCount' => PatientCheckIn::query()->where('status', 'pending')->count(),
             'todayQueueCount' => ClinicTime::whereBusinessDate(
                 PatientCheckIn::query()->when(trim($this->search) !== '', function ($query) {
-                $term = '%' . mb_strtolower(trim($this->search)) . '%';
-                $query->where(function ($sub) use ($term) {
-                    $sub->whereRaw("LOWER(COALESCE(first_name, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(middle_name, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(last_name, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')))) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(email, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(student_id_number, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(reason_for_visit, '')) LIKE ?", [$term])
-                        ->orWhereRaw("LOWER(COALESCE(symptom_summary, '')) LIKE ?", [$term]);
+                $term = '%' . trim($this->search) . '%';
+                $op = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $query->where(function ($sub) use ($term, $op) {
+                    $sub->where('first_name', $op, $term)
+                        ->orWhere('last_name', $op, $term)
+                        ->orWhere('email', $op, $term)
+                        ->orWhere('phone', $op, $term)
+                        ->orWhere('reason_for_visit', $op, $term)
+                        ->orWhere('symptom_summary', $op, $term);
                 });
             })
             ->whereIn('status', ['registered', 'in_consultation']),
