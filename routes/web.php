@@ -176,7 +176,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                             $cursor->addHour();
                         }
                     }
-                    $rawSlots = $candidateTimes->sortKeys()->map(function ($dt, $t) use ($dailyAll, $lStart, $lEnd) {
+                    $rawSlots = $candidateTimes->sortKeys()->map(function ($dt, $t) use ($dailyAll, $lStart, $lEnd, $date) {
                         if ($t >= $lStart && $t < $lEnd) return null;
                         $nowManilaSlot = \Carbon\Carbon::now('Asia/Manila');
                         $slotManila = \Carbon\Carbon::parse($date . ' ' . $t, 'Asia/Manila');
