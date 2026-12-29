@@ -300,7 +300,7 @@
                 async handleNotificationClick(n) {
             if (!n) return;
             const notifId = String(n.id || '');
-            const targetUrl = String(n.url || '');
+            let targetUrl = String(n.url || '');
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || config.csrf || '';
 
             this.saveLocalReadId(notifId);
@@ -324,10 +324,18 @@
                     const check = await res.json();
                     if (check && check.available === false) {
                         this.bellOpen = false;
-                        if (window.showWccNotifToast) {
-                            window.showWccNotifToast(check.title || 'Notification Expired or Handled', check.message || 'This item has already been catered or rejected.');
+                        const box = document.getElementById('wcc-notif-status-toast');
+                        if (box) {
+                            document.getElementById('wcc-notif-toast-title').textContent = check.title || 'Notification Expired';
+                            document.getElementById('wcc-notif-toast-msg').textContent = check.message || 'This notification has expired or was already handled.';
+                            box.style.setProperty('display', 'block', 'important');
+                            clearTimeout(window.__wccNotifToastTimer);
+                            window.__wccNotifToastTimer = setTimeout(() => { box.style.display = 'none'; }, 7000);
                         }
                         return;
+                    }
+                    if (check && check.redirect_url) {
+                        targetUrl = check.redirect_url;
                     }
                 }
             } catch (e) {}
