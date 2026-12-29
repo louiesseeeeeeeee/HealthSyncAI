@@ -388,9 +388,9 @@
 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                         <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for visit / symptoms</p>
                         <?php
-        $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
+        $revAiSummary = trim((string) ($reviewData['ai_intake_summary'] ?? ''));
         $revAiSummary = strcasecmp($revAiSummary, 'Not provided') === 0 ? '' : $revAiSummary;
-        $revTypedReason = trim((string) ($reviewData['reason_for_visit'] ?? ''));
+        $revTypedReason = trim((string) ($reviewData['ai_intake_summary'] ?? ''));
         $revConcern = is_array($reviewData['symptom_concern'] ?? null) ? $reviewData['symptom_concern'] : [];
         $revConcernFields = [
             'Main complaint' => 'main_complaint',
