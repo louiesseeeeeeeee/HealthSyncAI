@@ -582,25 +582,28 @@ html, body {
     box-sizing: border-box;
 }
 @media (max-width: 1340px), (pointer: coarse) {
+    header {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        z-index: 50 !important;
+        background: rgba(255, 255, 255, 0.98) !important;
+        backdrop-filter: blur(8px) !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+        padding: 0.5rem 0.75rem !important;
+        margin: 0 !important;
+    }
     .public-checkin-scroll-root {
         height: 100dvh !important;
         max-height: 100dvh !important;
-        padding-top: 6.25rem !important;
-        scroll-padding-top: 6.25rem !important;
         scroll-snap-type: y mandatory !important;
         scroll-behavior: smooth !important;
         box-sizing: border-box !important;
     }
-    header {
-        padding: 0.55rem 0.75rem !important;
-        gap: 0.45rem !important;
-    }
-    header > div {
-        flex-wrap: wrap !important;
-        gap: 0.45rem !important;
-    }
     .ai-hero-snap {
-        min-height: calc(100dvh - 6.75rem) !important;
+        min-height: 100dvh !important;
         height: auto !important;
         display: flex !important;
         flex-direction: column !important;
@@ -609,7 +612,7 @@ html, body {
         gap: 0.6rem !important;
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        padding: 6.25rem 0 1rem 0 !important;
+        padding: 7.25rem 0 1.5rem 0 !important;
     }
     .healthsync-side-float {
         position: static !important;
@@ -646,8 +649,8 @@ html, body {
     .form-section-snap {
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
-        min-height: calc(100dvh - 6.75rem) !important;
-        padding-top: 0.75rem !important;
+        min-height: 100dvh !important;
+        padding-top: 7.25rem !important;
     }
 }
 </style>
