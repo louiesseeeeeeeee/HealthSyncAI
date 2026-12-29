@@ -386,8 +386,7 @@
 </div>
 </div>
 <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for Visit / Symptoms</p>
-                        <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-800">{{ $reviewData['ai_intake_summary'] ?? $reviewData['symptom_summary'] ?? $reviewData['reason_for_visit'] ?? 'No symptoms or visit reason provided.' }}</p>
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Reason for visit / symptoms</p>
                         <?php
         $revAiSummary = trim((string) ($reviewData['symptom_summary'] ?? ''));
         $revAiSummary = strcasecmp($revAiSummary, 'Not provided') === 0 ? '' : $revAiSummary;
