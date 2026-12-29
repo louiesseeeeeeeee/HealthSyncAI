@@ -235,7 +235,14 @@ class CheckIns extends Component
 
     public function openReviewModal(int $checkInId): void
     {
-        $checkIn = PatientCheckin::withoutGlobalScopes()->with(['patient.identity', 'appointment'])->findOrFail($checkInId);
+        $checkIn = PatientCheckin::withoutGlobalScopes()->with(['patient.identity', 'appointment'])->find($checkInId);
+        if (! $checkIn || (isset($checkIn->status) && strtolower((string) $checkIn->status) !== 'pending')) {
+            $this->showReviewModal = false;
+            $this->reviewCheckInId = null;
+            $this->reviewData = [];
+            $this->dispatch('wcc-notif-toast', title: 'Notification Already Handled', message: 'This check-in request has already been catered or rejected.');
+            return;
+        }
         $card = is_array($checkIn->health_examination_card) ? $checkIn->health_examination_card : [];
         $sid = strtoupper(trim((string) ($checkIn->identity_number ?? ($card['student_id'] ?? ''))));
         if ($sid === '' && preg_match('/\\b\\d{2}-(?:QC|AC)\\d{5}\\b/i', (string) ($checkIn->symptom_summary ?? '') . ' ' . (string) ($checkIn->reason_for_visit ?? ''), $sidM)) { $sid = strtoupper($sidM[0]); }
@@ -412,7 +419,14 @@ class CheckIns extends Component
     ): void {
         $checkIn = PatientCheckIn::query()
             ->where('status', 'pending')
-            ->findOrFail($checkInId);
+            ->find($checkInId);
+        if (! $checkIn || (isset($checkIn->status) && strtolower((string) $checkIn->status) !== 'pending')) {
+            $this->showReviewModal = false;
+            $this->reviewCheckInId = null;
+            $this->reviewData = [];
+            $this->dispatch('wcc-notif-toast', title: 'Notification Already Handled', message: 'This check-in request has already been catered or rejected.');
+            return;
+        }
         abort_unless($checkIn->consent_given, 422);
         abort_if($createNewPatient && $checkIn->patient_id !== null, 422);
 
@@ -807,7 +821,14 @@ class CheckIns extends Component
     {
         $checkIn = PatientCheckIn::query()
             ->where('status', 'pending')
-            ->findOrFail($checkInId);
+            ->find($checkInId);
+        if (! $checkIn || (isset($checkIn->status) && strtolower((string) $checkIn->status) !== 'pending')) {
+            $this->showReviewModal = false;
+            $this->reviewCheckInId = null;
+            $this->reviewData = [];
+            $this->dispatch('wcc-notif-toast', title: 'Notification Already Handled', message: 'This check-in request has already been catered or rejected.');
+            return;
+        }
 
         $checkIn->forceFill([
             'status' => 'rejected',
@@ -821,6 +842,9 @@ class CheckIns extends Component
             metadata: ['source' => 'check_in_rejected'],
         );
 
+        $this->showReviewModal = false;
+        $this->reviewCheckInId = null;
+        $this->reviewData = [];
         session()->flash('status', 'Check-in request rejected.');
     }
     public ?int $editingCheckInId = null;
