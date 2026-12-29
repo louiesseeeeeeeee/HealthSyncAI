@@ -605,6 +605,8 @@ html, body {
         font-size: 0.75rem !important;
     }
     .public-checkin-scroll-root main,
+    .public-checkin-scroll-root main > div:first-of-type,
+    .public-checkin-scroll-root main section:first-of-type,
     .public-checkin-scroll-root section:first-of-type {
         min-height: auto !important;
         padding-top: 0.65rem !important;
