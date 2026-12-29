@@ -588,7 +588,7 @@ footer {
 }
 @media (max-width: 1340px), (pointer: coarse) {
     .public-checkin-scroll-root {
-        scroll-snap-type: y mandatory !important;
+        scroll-snap-type: y proximity !important;
         -webkit-overflow-scrolling: touch !important;
         scroll-behavior: smooth !important;
         padding-bottom: 3rem !important;
