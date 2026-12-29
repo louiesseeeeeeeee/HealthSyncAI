@@ -48,6 +48,13 @@ class ProviderSchedules extends Component
     public string $filterProviderTypeInput = '';
     public string $filterDateFromInput = '';
     public string $filterProviderType = '';
+
+    public string $scheduleTab = 'upcoming';
+
+    public function updatedScheduleTab(): void
+    {
+        $this->resetPage();
+    }
     public string $filterDateFrom = '';
 
     public function applyFilters(): void
@@ -412,6 +419,17 @@ class ProviderSchedules extends Component
             });
 
         $allSchedules = $rawSchedules
+            ->when(! $isSuperAdmin, function ($col) {
+                $todayStr = ClinicTime::today()->toDateString();
+                if ($this->scheduleTab === 'past') {
+                    return $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() < $todayStr)
+                        ->sortByDesc(fn ($s) => $s->scheduled_date->toDateString() . ' ' . $s->start_time)
+                        ->values();
+                }
+                return $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() >= $todayStr)
+                    ->sortBy(fn ($s) => $s->scheduled_date->toDateString() . ' ' . $s->start_time)
+                    ->values();
+            })
             ->when($this->filterDateFrom !== '', fn ($col) => $col->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() === $this->filterDateFrom))
             ->when($this->filterProviderType !== '', fn ($col) => $col->filter(fn ($s) => strtolower((string) ($s->clinicProvider?->provider_type ?? '')) === strtolower($this->filterProviderType)))
             ->values();
@@ -436,6 +454,9 @@ class ProviderSchedules extends Component
         return view('livewire.admin.provider-schedules', [
             'providers' => $providers,
             'schedules' => $schedules,
+            'isSuperAdmin' => $isSuperAdmin,
+            'upcomingCount' => $rawSchedules->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() >= ClinicTime::today()->toDateString())->count(),
+            'pastCount' => $rawSchedules->filter(fn ($s) => $s->scheduled_date && $s->scheduled_date->toDateString() < ClinicTime::today()->toDateString())->count(),
             'campusDoctorAccounts' => $campusDoctorAccounts,
         ]);
     }

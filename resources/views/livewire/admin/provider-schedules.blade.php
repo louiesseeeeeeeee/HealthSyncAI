@@ -294,7 +294,19 @@
             <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/70 px-6 py-4">
                     <div>
+                        <div class="flex flex-wrap items-center gap-3">
                         <h2 class="text-base font-semibold text-slate-900">Posted duty schedules</h2>
+                        @if (empty($isSuperAdmin))
+                            <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs">
+                                <button type="button" wire:click="$set('scheduleTab', 'upcoming')" class="rounded-lg px-3 py-1 font-semibold transition {{ ($scheduleTab ?? 'upcoming') === 'upcoming' ? 'bg-[#0b2545] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    Upcoming &amp; Latest ({{ $upcomingCount ?? 0 }})
+                                </button>
+                                <button type="button" wire:click="$set('scheduleTab', 'past')" class="rounded-lg px-3 py-1 font-semibold transition {{ ($scheduleTab ?? 'upcoming') === 'past' ? 'bg-[#0b2545] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
+                                    Past Schedules ({{ $pastCount ?? 0 }})
+                                </button>
+                            </div>
+                        @endif
+                    </div>
                         <p class="mt-0.5 text-xs text-slate-500">
                             {{ $schedules->total() }} schedule(s) found
                             @if($filterDateFrom !== '' || $filterProviderType !== '')
