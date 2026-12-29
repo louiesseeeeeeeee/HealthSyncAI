@@ -1290,6 +1290,17 @@ public function markTimeOut(int $checkInId): void
             ->whereIn('status', $statusFilter === 'queue'
                 ? ['registered', 'in_consultation']
                 : [$statusFilter])
+            ->when(trim($this->search) !== '', function ($query) {
+                $term = '%' . trim($this->search) . '%';
+                $op = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $query->where(function ($sub) use ($term, $op) {
+                    $sub->where('first_name', $op, $term)
+                        ->orWhere('last_name', $op, $term)
+                        ->orWhere('phone', $op, $term)
+                        ->orWhere('reason_for_visit', $op, $term)
+                        ->orWhere('symptom_summary', $op, $term);
+                });
+            })
             ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->orderBy('queue_number')
             ->orderByDesc('created_at');
