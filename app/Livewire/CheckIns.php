@@ -378,6 +378,7 @@ class CheckIns extends Component
                     ];
                 }
             })(),
+            'symptom_concern' => $checkIn->symptom_concern,
             'ai_intake_summary' => (function () use ($checkIn) {
                 $raw = trim((string) ($checkIn->symptom_summary ?? '')) ?: trim((string) ($checkIn->reason_for_visit ?? ''));
                 $lines = array_values(array_unique(array_filter(array_map('trim', preg_split('/
