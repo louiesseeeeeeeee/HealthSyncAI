@@ -596,12 +596,12 @@ html, body {
         justify-content: flex-start !important;
         gap: 0.55rem !important;
         scroll-snap-align: start !important;
-        padding: 6.15rem 0 4.5rem 0 !important;
+        padding: 4.85rem 0.75rem 3.5rem 0.75rem !important;
     }
     .healthsync-side-float {
         position: static !important;
         display: block !important;
-        width: calc(100% - 1.5rem) !important;
+        width: 100% !important;
         max-width: 48rem !important;
         margin: 0 auto !important;
         padding: 0.55rem 0.8rem !important;
@@ -622,6 +622,13 @@ html, body {
         margin-right: 0.35rem !important;
         margin-bottom: 0 !important;
         font-size: 0.74rem !important;
+    }
+    .public-checkin-layout {
+        width: 100% !important;
+        max-width: 48rem !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        margin: 0 auto !important;
     }
     .healthsync-side-float button {
         display: inline-flex !important;
