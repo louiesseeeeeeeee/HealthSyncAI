@@ -828,7 +828,15 @@ public array $editCardForm = [];
 
 public function openEditHealthCard(int $checkInId): void
 {
-    $checkIn = CheckIn::findOrFail($checkInId);
+    $checkIn = (\App\Models\CheckIn::withoutGlobalScopes()->find($checkInId) ?? (function () {
+            foreach (['showReviewModal', 'reviewingCheckInId', 'selectedCheckInId', 'activeCheckInId', 'showActionModal', 'confirmingAction'] as $prop) {
+                if (property_exists($this, $prop)) {
+                    $this->$prop = is_bool($this->$prop) ? false : null;
+                }
+            }
+            $this->dispatch('wcc-notif-toast', title: 'Request Already Handled', message: 'This check-in request has already been catered or rejected.');
+            throw new \Illuminate\Validation\ValidationException(\Illuminate\Support\Facades\Validator::make([], []));
+        })());
     $this->editingCheckInId = $checkIn->id;
 
     $this->editCardForm = [
@@ -880,7 +888,15 @@ public function saveHealthCard(): void
         'editCardForm.immunization_record' => ['nullable', 'array'],
     ]);
 
-    $checkIn = CheckIn::findOrFail($this->editingCheckInId);
+    $checkIn = (\App\Models\CheckIn::withoutGlobalScopes()->find($this->editingCheckInId) ?? (function () {
+            foreach (['showReviewModal', 'reviewingCheckInId', 'selectedCheckInId', 'activeCheckInId', 'showActionModal', 'confirmingAction'] as $prop) {
+                if (property_exists($this, $prop)) {
+                    $this->$prop = is_bool($this->$prop) ? false : null;
+                }
+            }
+            $this->dispatch('wcc-notif-toast', title: 'Request Already Handled', message: 'This check-in request has already been catered or rejected.');
+            throw new \Illuminate\Validation\ValidationException(\Illuminate\Support\Facades\Validator::make([], []));
+        })());
     $data = $validated['editCardForm'];
     $data['middle_name'] = filled($data['middle_name'] ?? null) ? trim($data['middle_name']) : null;
 
@@ -899,7 +915,15 @@ public function closeEditHealthCard(): void
 
 public function markTimeIn(int $checkInId): void
 {
-    $checkIn = CheckIn::findOrFail($checkInId);
+    $checkIn = (\App\Models\CheckIn::withoutGlobalScopes()->find($checkInId) ?? (function () {
+            foreach (['showReviewModal', 'reviewingCheckInId', 'selectedCheckInId', 'activeCheckInId', 'showActionModal', 'confirmingAction'] as $prop) {
+                if (property_exists($this, $prop)) {
+                    $this->$prop = is_bool($this->$prop) ? false : null;
+                }
+            }
+            $this->dispatch('wcc-notif-toast', title: 'Request Already Handled', message: 'This check-in request has already been catered or rejected.');
+            throw new \Illuminate\Validation\ValidationException(\Illuminate\Support\Facades\Validator::make([], []));
+        })());
     $checkIn->recordTimeIn();
     session()->flash('status', "Time In logged for {$checkIn->full_name} at " . now('Asia/Manila')->format('h:i A'));
     
@@ -907,7 +931,15 @@ public function markTimeIn(int $checkInId): void
 
 public function markTimeOut(int $checkInId): void
 {
-    $checkIn = CheckIn::findOrFail($checkInId);
+    $checkIn = (\App\Models\CheckIn::withoutGlobalScopes()->find($checkInId) ?? (function () {
+            foreach (['showReviewModal', 'reviewingCheckInId', 'selectedCheckInId', 'activeCheckInId', 'showActionModal', 'confirmingAction'] as $prop) {
+                if (property_exists($this, $prop)) {
+                    $this->$prop = is_bool($this->$prop) ? false : null;
+                }
+            }
+            $this->dispatch('wcc-notif-toast', title: 'Request Already Handled', message: 'This check-in request has already been catered or rejected.');
+            throw new \Illuminate\Validation\ValidationException(\Illuminate\Support\Facades\Validator::make([], []));
+        })());
 
     if (is_null($checkIn->time_in_at)) {
         session()->flash('error', 'Record Time In first before Time Out.');
