@@ -464,6 +464,80 @@ class CheckIns extends Component
         $this->reviewAndRegister($id, $events, $patientNumbers, true);
     }
 
+    public function matchToExistingRecordAndOpenProfile(
+        \App\Services\SecurityEventRecorder $events
+    ): void {
+        if ($this->reviewCheckInId === null || empty($this->reviewData['matched_patient']['id'])) {
+            return;
+        }
+        $checkIn = \App\Models\PatientCheckIn::withoutGlobalScopes()->find($this->reviewCheckInId);
+        $patient = \App\Models\Patient::withoutGlobalScopes()->find((int) $this->reviewData['matched_patient']['id']);
+        if (! $checkIn || ! $patient) {
+            $this->closeReviewModal();
+            return;
+        }
+
+        $checkIn->forceFill([
+            'patient_id' => $patient->id,
+            'status' => 'registered',
+            'reviewed_by' => auth()->id(),
+            'reviewed_at' => now('Asia/Manila'),
+        ])->save();
+
+        $events->record('checkin.matched_existing_patient', [
+            'check_in_id' => $checkIn->id,
+            'patient_id' => $patient->id,
+        ]);
+
+        $this->closeReviewModal();
+        session()->flash('status', "Matched submission to existing record {$patient->patient_number} ({$patient->full_name}) and cleared pending check-in.");
+        $this->redirect(route('patients', ['patient' => $patient->id]));
+    }
+
+    public function createSeparateRecordAndTimeIn(
+        \App\Services\SecurityEventRecorder $events,
+        \App\Services\DailyPatientNumberAllocator $patientNumbers
+    ): void {
+        if ($this->reviewCheckInId === null) {
+            return;
+        }
+        $checkIn = \App\Models\PatientCheckIn::withoutGlobalScopes()->find($this->reviewCheckInId);
+        if (! $checkIn) {
+            $this->closeReviewModal();
+            return;
+        }
+
+        $campus = strtoupper((string) ($checkIn->campus ?: 'QC'));
+        $patientNumber = $patientNumbers->nextForCampus($campus, now('Asia/Manila'));
+        $newPatient = \App\Models\Patient::create([
+            'campus' => $campus,
+            'patient_number' => $patientNumber,
+            'first_name' => $checkIn->first_name,
+            'last_name' => $checkIn->last_name,
+            'date_of_birth' => $checkIn->date_of_birth,
+            'gender' => $checkIn->gender,
+            'phone' => $checkIn->phone,
+            'email' => $checkIn->email,
+            'strand_course' => $checkIn->course,
+        ]);
+
+        $checkIn->forceFill([
+            'patient_id' => $newPatient->id,
+            'status' => 'registered',
+            'reviewed_by' => auth()->id(),
+            'reviewed_at' => now('Asia/Manila'),
+        ])->save();
+
+        $events->record('checkin.created_separate_patient', [
+            'check_in_id' => $checkIn->id,
+            'patient_id' => $newPatient->id,
+        ]);
+
+        $this->closeReviewModal();
+        session()->flash('status', "Created separate patient record {$newPatient->patient_number} ({$newPatient->full_name}). Ready for Time In.");
+        $this->redirect(route('dashboard') . '?highlightCounterLog=' . $checkIn->id . '#clinic-counter-log-section');
+    }
+
     public function confirmAndAcceptReview(
         \App\Services\SecurityEventRecorder $events,
         \App\Services\DailyPatientNumberAllocator $patientNumbers

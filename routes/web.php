@@ -2763,3 +2763,19 @@ Route::post('/dashboard/queue/{checkIn}/time-in', function (\App\Models\CheckIn 
     })->name('dashboard.queue.no-show');
 
 });
+
+Route::get('/workspace/check-ins/undo-test-match', function () {
+    $ci = \App\Models\PatientCheckIn::withoutGlobalScopes()
+        ->where('first_name', 'like', '%Dannielle%')
+        ->latest('id')
+        ->first();
+    if ($ci) {
+        $ci->forceFill([
+            'status' => 'pending',
+            'patient_id' => null,
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+        ])->save();
+    }
+    return redirect()->route('check-ins')->with('status', 'Restored Ma. Dannielle Louiesse check-in back to Pending for re-testing!');
+})->middleware('auth');

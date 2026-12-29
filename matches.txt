@@ -1,0 +1,9 @@
+routes/web.php:617:        $hasActualSymptoms = (bool) preg_match('/(?<![A-Za-z])(toothache|tootache|toothach|tooth[[:space:]]*ache|cavity|gum|ngipin|pasta|bunot|linis|braces?|fever|fver|headache|headach|migraine|cough|caugh|cold|ubo|sipon|lagnat|sakit|pain|ache|dizzy|hilo|nausea|rash|allergy|flu|sore|stomach|stomache|vomit|diarrhea|injury|wound|sprain|swelling|chills|bp|check-?up|consult(?:ation)?|med[[:space:]]*cert|clearance|extraction|cleaning)(?![A-Za-z])/i', $allUserText);
+routes/web.php:622:        $pickedOneSpecialist = ($latestDental xor $latestMedical) || ($mentionsDental xor $mentionsMedical) || $hasActualSymptoms;
+routes/web.php:713:        $hasPickedDateOrTime = ! $latestDayInvalid && $latestTimeInvalidMsg === '' && count($mentionedDays) > 0 && $hasTimePicked;
+routes/web.php:753:        } elseif (! $hasActualSymptoms) {
+routes/web.php:755:        } elseif (! $hasActualSymptoms) {
+routes/web.php:757:        } elseif ($hasActualSymptoms && ! $hasPickedDateOrTime) {
+routes/web.php:819:            $prefixBio = ($hasDob || $hasGen || $hasCiv) ? "Got that, {$firstName}! Could you also share your " : "Noted on your schedule, {$firstName}! Next, could you share your ";
+routes/web.php:841:            || ($hasPickedDateOrTime && preg_match('/(?<![A-Za-z])(dentist|dental|physician|doctor)(?![A-Za-z])/i', $latestMsg))
+resources/views/check-ins/guided-intake.blade.php:130:                let replyText = data.reply || 'Noted on your schedule! Next, could you share your Date of Birth (e.g., May 11, 2007), Gender (Male/Female), and Civil Status (Single/Married)?';

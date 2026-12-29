@@ -459,9 +459,18 @@
                             </button>
                         <?php endif; ?>
                     <?php else: ?>
-                        <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">
-                            Confirm &amp; Accept Student
-                        </button>
+                        @if (!empty($reviewData['matched_patient']))
+                            <button type="button" wire:click="matchToExistingRecordAndOpenProfile" class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700">
+                                Match to Existing Record
+                            </button>
+                            <button type="button" wire:click="createSeparateRecordAndTimeIn" class="rounded-xl bg-[#192f52] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">
+                                Make Separate Record
+                            </button>
+                        @else
+                            <button type="button" wire:click="confirmAndAcceptReview" class="rounded-xl bg-[#192f52] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-900">
+                                Confirm &amp; Accept Student
+                            </button>
+                        @endif
                     <?php endif; ?>
                 </div>
 </div>
