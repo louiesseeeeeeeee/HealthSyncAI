@@ -1352,7 +1352,7 @@ Route::get('/medical-records', MedicalRecords::class)
 
         if ($isAdminOrStaff) {
             $roleItems = \App\Models\PatientCheckIn::withoutGlobalScopes()
-                ->where('status', 'pending')
+                ->whereIn('status', ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'])
                 ->when(! $isSuperAdmin, function ($q) use ($campusUpper) { $q->where(function ($sub) use ($campusUpper) { $sub->whereRaw('UPPER(COALESCE(campus, ?)) = ?', ['QC', $campusUpper])->orWhereRaw('UPPER(COALESCE(campus, ?)) LIKE ?', ['QC', '%' . $campusUpper . '%']); }); })
                 ->latest()
                 ->limit(15)
