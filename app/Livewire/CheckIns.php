@@ -235,6 +235,7 @@ class CheckIns extends Component
 
     public function openReviewModal(int $checkInId): void
     {
+        try {
         $checkIn = PatientCheckin::withoutGlobalScopes()->with(['patient.identity', 'appointment'])->find($checkInId);
         if (! $checkIn || (isset($checkIn->status) && strtolower((string) $checkIn->status) !== 'pending')) {
             $this->showReviewModal = false;
@@ -383,6 +384,10 @@ class CheckIns extends Component
         })(),
         ];
         $this->showReviewModal = true;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('openReviewModal failed: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+            $this->dispatch('wcc-notif-toast', title: 'Review Modal Error', message: $e->getMessage() . ' (line ' . $e->getLine() . ')');
+        }
     }
 
     public function closeReviewModal(): void
