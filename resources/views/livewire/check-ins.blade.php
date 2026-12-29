@@ -132,7 +132,7 @@
                                     @if ($checkIn->symptom_summary)
                                         <div class="mt-2 rounded-lg border border-slate-200 bg-white p-3">
                             <p class="text-[11px] font-bold text-slate-700">HealthSyncAI Intake Summary</p>
-                            <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{{ $reviewData['ai_intake_summary'] ?? 'No symptoms or visit reason provided.' }}</p>
+                            <p class="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">{{ $checkIn->symptom_summary }}</p>
                         </div>
                                     @endif
                                     @if ($checkIn->symptom_concern)

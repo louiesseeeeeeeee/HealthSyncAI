@@ -579,7 +579,7 @@
 </div>
 
 @if (auth()->user()?->isClinicStaff())
-<div id="wcc-counter-log-dock" style="position: fixed; left: 17.5rem; bottom: 1.5rem; z-index: 9990; font-family: Inter, system-ui, -apple-system, sans-serif; transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);">
+<div id="wcc-counter-log-dock" style="position: fixed; left: 17.5rem; bottom: 1.5rem; z-index: 40; font-family: Inter, system-ui, -apple-system, sans-serif; transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);">
     <button
         type="button"
         onclick="window.wccJumpToCounterLog()"
