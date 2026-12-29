@@ -581,15 +581,11 @@ html, body {
 @media (max-width: 1340px), (pointer: coarse) {
     .healthsync-side-float {
         position: static !important;
+        display: block !important;
         width: calc(100% - 1.5rem) !important;
         max-width: 48rem !important;
-        margin: 0.75rem auto 0 auto !important;
-        padding: 0.55rem 0.85rem !important;
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        gap: 0.75rem !important;
+        margin: 0.65rem auto 0 auto !important;
+        padding: 0.65rem 0.85rem !important;
         right: auto !important;
         top: auto !important;
         left: auto !important;
@@ -597,10 +593,8 @@ html, body {
     }
     .healthsync-side-float p {
         display: block !important;
-        flex: 1 1 auto !important;
-        min-width: 0 !important;
-        width: auto !important;
-        margin: 0 !important;
+        width: 100% !important;
+        margin: 0 0 0.5rem 0 !important;
         font-size: 0.72rem !important;
         line-height: 1.35 !important;
     }
@@ -612,9 +606,7 @@ html, body {
     }
     .healthsync-side-float button {
         display: inline-flex !important;
-        flex: 0 0 auto !important;
-        width: auto !important;
-        white-space: nowrap !important;
+        width: 100% !important;
         padding: 0.42rem 0.85rem !important;
         font-size: 0.74rem !important;
         animation: none !important;
