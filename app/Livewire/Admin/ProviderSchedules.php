@@ -387,8 +387,8 @@ class ProviderSchedules extends Component
             ->filter(fn ($p) => !$p->user || empty($p->user->campus) || $this->normalizeCampus($p->user->campus) === $adminCampus)
             ->values();
 
-        $rawSchedules = ProviderSchedule::query()
-            ->with('clinicProvider')
+        $rawSchedules = ProviderSchedule::withoutGlobalScopes()
+            ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()])
             ->orderBy('scheduled_date')
             ->orderBy('start_time')
             ->get();
@@ -415,28 +415,10 @@ class ProviderSchedules extends Component
             ->filter(fn ($u) => empty($u->campus) || $this->normalizeCampus($u->campus) === $adminCampus)
             ->values();
 
-        try {
-            $v = view('livewire.admin.provider-schedules', [
-                'providers' => $providers,
-                'schedules' => $schedules,
-                'campusDoctorAccounts' => $campusDoctorAccounts,
-            ]);
-            $v->render();
-            return $v;
-        } catch (\Throwable $renEx) {
-            session()->flash('status_error', 'View render error: ' . $renEx->getMessage() . ' @ ' . basename($renEx->getFile()) . ':' . $renEx->getLine());
-            return view('livewire.admin.provider-schedules', [
-                'providers' => $providers,
-                'schedules' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15),
-                'campusDoctorAccounts' => $campusDoctorAccounts,
-            ]);
-        }
-    }
-
-    public function exception(\Throwable $e, $stopPropagation): void
-    {
-        \Illuminate\Support\Facades\Log::error("ProviderSchedules error", ["msg" => $e->getMessage(), "file" => $e->getFile(), "line" => $e->getLine()]);
-        session()->flash("status_error", "Error: " . $e->getMessage() . " (" . basename($e->getFile()) . ":" . $e->getLine() . ")");
-        $stopPropagation();
+        return view('livewire.admin.provider-schedules', [
+            'providers' => $providers,
+            'schedules' => $schedules,
+            'campusDoctorAccounts' => $campusDoctorAccounts,
+        ]);
     }
 }
