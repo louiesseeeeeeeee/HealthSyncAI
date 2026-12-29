@@ -612,13 +612,15 @@ html, body {
     .healthsync-side-float {
         scroll-snap-align: start !important;
         scroll-snap-stop: always !important;
+        scroll-margin-top: 4.5rem !important;
+        margin: 4.25rem auto 0.75rem auto !important;
     }
     .ai-hero-snap {
-        min-height: calc(100dvh - 10.5rem) !important;
+        min-height: calc(100dvh - 15.5rem) !important;
         height: auto !important;
-        justify-content: flex-start !important;
-        padding-top: 0.75rem !important;
-        padding-bottom: 2.5rem !important;
+        justify-content: center !important;
+        padding-top: 0 !important;
+        padding-bottom: 3.5rem !important;
     }
     .form-section-snap {
         scroll-snap-align: start !important;
