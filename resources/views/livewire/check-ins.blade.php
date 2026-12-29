@@ -416,8 +416,9 @@
                         @endif
 
                         <?php if ($hasRevConcern): ?>
-                            <div class="mt-2 rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-xs leading-relaxed text-slate-800 shadow-xs">
-                                <span class="block font-bold text-slate-900 mb-1">Patient-reported concern</span>
+                            <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs leading-relaxed text-slate-800 space-y-0.5">
+                                <span class="block font-bold text-slate-900">Patient-reported concern</span>
+                            <span class="block text-[11px] text-slate-500 mb-1.5">No AI summary was generated. Review the patient's original responses:</span>
                                 <?php foreach ($revConcernFields as $label => $field): ?>
                                     <?php $revFieldVal = data_get($revConcern, $field); ?>
                                     <?php if (filled($revFieldVal)): ?>
@@ -427,10 +428,7 @@
                         </ul>
                     </div>
                 <?php endif; ?>
-                        <?php $revMismatches = is_array($reviewData['mismatches'] ?? null) ? $reviewData['mismatches'] : []; ?>
-                <?php if (count($revMismatches) !== 0): ?>
-                    <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-                        <div class="font-bold text-amber-900 mb-1.5">Record Verification Notice — Unmatched Information</div>
+                        
                         <ul class="space-y-1">
                             <?php foreach ($revMismatches as $mm): ?>
                                 <li><strong>{{ $mm['field'] }}:</strong> Submitted <span class="underline">{{ $mm['submitted'] }}</span> vs. Record on file <span class="font-semibold">{{ $mm['official'] }}</span></li>
