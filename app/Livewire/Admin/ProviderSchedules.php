@@ -381,7 +381,7 @@ class ProviderSchedules extends Component
 
         $schedules = ProviderSchedule::withoutGlobalScopes()
             ->with(['clinicProvider' => fn ($q) => $q->withoutGlobalScopes()->select('id','name','provider_type')])
-            ->whereIn('clinic_provider_id', $providers->pluck('id'))
+            
             ->when($this->filterDateFrom !== '', fn ($q) => $q->whereDate('scheduled_date', '=', $this->filterDateFrom))
             ->when($this->filterProviderType !== '', fn ($q) => $q->whereHas('clinicProvider', fn ($p) => $p->where('provider_type', $this->filterProviderType)))
             ->orderBy('scheduled_date')
