@@ -512,7 +512,7 @@ html, body {
     x-transition:leave-end="opacity-0 translate-x-10"
     class="healthsync-side-float"
     aria-label="Direct to Check-In Form"
-    style="position: fixed !important; right: 1.5rem !important; top: calc(52% - 5.25rem) !important; z-index: 40 !important; width: 15.5rem !important; padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
+    style="padding: 0.95rem 1.05rem !important; border-radius: 1rem !important; background: rgba(255, 255, 255, 0.97) !important; backdrop-filter: blur(8px) !important; border: 1.5px solid #cbd5e1 !important; box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.18) !important;"
 >
     <p style="margin: 0 0 0.7rem 0 !important; font-size: 0.76rem !important; line-height: 1.45 !important; color: #334155 !important;">
         <strong style="color: #0f172a !important; display: block !important; margin-bottom: 0.25rem !important; font-size: 0.8rem !important;">Why chat first?</strong>
