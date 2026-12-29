@@ -404,7 +404,7 @@
         $hasRevConcern = collect($revConcernFields)->contains(fn ($key) => filled(data_get($revConcern, $key)));
     ?>
 
-                        @if ($revAiSummary !== '')
+                        @if ($revAiSummary !== '' && $revAiSummary !== 'No symptoms or visit reason provided.')
                             <div class="mt-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-relaxed text-slate-800 whitespace-pre-line">
                                 <span class="block font-bold text-slate-900 mb-1">HealthSyncAI Intake Summary</span>
                                 {{ $revAiSummary }}
@@ -416,7 +416,7 @@
                         @endif
 
                         <?php if ($hasRevConcern): ?>
-                            <div class="mt-2 rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 text-xs leading-relaxed text-slate-700">
+                            <div class="mt-2 rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-xs leading-relaxed text-slate-800 shadow-xs">
                                 <span class="block font-bold text-slate-900 mb-1">Patient-reported concern</span>
                                 <?php foreach ($revConcernFields as $label => $field): ?>
                                     <?php $revFieldVal = data_get($revConcern, $field); ?>
