@@ -1316,39 +1316,87 @@ Route::get('/medical-records', MedicalRecords::class)
         || (method_exists($user, 'isDentist') && $user->isDentist())
         || in_array($roleStr, ['physician', 'dentist', 'doctor'], true);
 
-    $dbItems = $user->notifications()->latest()->limit(25)->get()->map(function ($n) use ($seenIds, $isSuperAdmin, $isClinicStaff, $isPhysician) {
-        $data = (array) ($n->data ?? []);
-        $type = (string) $n->type;
-        $rawUrl = trim((string) ($data['url'] ?? ''));
-        $targetId = $data['highlight'] ?? $data['checkin_id'] ?? $data['check_in_id'] ?? $data['appointment_id'] ?? $data['patient_id'] ?? $data['user_id'] ?? $data['schedule_id'] ?? null;
+    $checkInClass = class_exists(\App\Models\PatientCheckIn::class)
+        ? \App\Models\PatientCheckIn::class
+        : \App\Models\CheckIn::class;
 
-        if (! $targetId && preg_match('/(?:check-?in|highlightCheckIn|appt|appointment)[#=-](\d+)/i', $rawUrl . ' ' . ($data['message'] ?? ''), $tm)) {
-            $targetId = (str_contains(strtolower($tm[0]), 'appt') || str_contains(strtolower($tm[0]), 'appoint') ? 'appt-' : 'check-in-') . $tm[1];
-        }
+    $dbItems = $user->notifications()
+        ->whereNull('read_at')
+        ->where('created_at', '>=', now()->subDays(2))
+        ->latest()
+        ->limit(25)
+        ->get()
+        ->filter(function ($n) use ($seenIds, $checkInClass) {
+            if (in_array((string) $n->id, $seenIds, true)) {
+                return false;
+            }
+            $data = (array) ($n->data ?? []);
+            $rawUrl = (string) ($data['url'] ?? '');
+            if (str_starts_with($rawUrl, '/admin/users')) {
+                return false;
+            }
+            $linkedCheckInId = $data['checkin_id'] ?? $data['check_in_id'] ?? null;
+            if (! $linkedCheckInId && preg_match('/(?:check-?in|highlightCheckIn)[#=-](\d+)/i', json_encode($data) . ' ' . $rawUrl, $cm)) {
+                $linkedCheckInId = (int) $cm[1];
+            }
+            if ($linkedCheckInId) {
+                $ci = $checkInClass::withoutGlobalScopes()->find((int) $linkedCheckInId);
+                if (! $ci) {
+                    $n->markAsRead();
+                    return false;
+                }
+                $status = strtolower((string) ($ci->status ?? ''));
+                if ($status !== '' && ! in_array($status, ['pending', 'submitted', 'needs_review', 'pending_review', 'unreviewed', 'waiting'], true)) {
+                    $n->markAsRead();
+                    return false;
+                }
+            }
+            $linkedApptId = $data['appointment_id'] ?? null;
+            if (! $linkedApptId && preg_match('/(?:assigned-appt|appt|appointment)[#=-](\d+)/i', json_encode($data) . ' ' . $rawUrl, $am)) {
+                $linkedApptId = (int) $am[1];
+            }
+            if ($linkedApptId) {
+                $appt = \App\Models\Appointment::withoutGlobalScopes()->find((int) $linkedApptId);
+                if (! $appt || in_array(strtolower((string) ($appt->status ?? '')), ['completed', 'cancelled', 'rejected', 'declined', 'no_show'], true)) {
+                    $n->markAsRead();
+                    return false;
+                }
+            }
+            return true;
+        })
+        ->map(function ($n) use ($isSuperAdmin, $isClinicStaff, $isPhysician) {
+            $data = (array) ($n->data ?? []);
+            $type = (string) $n->type;
+            $rawUrl = trim((string) ($data['url'] ?? ''));
+            $targetId = $data['highlight'] ?? $data['checkin_id'] ?? $data['check_in_id'] ?? $data['appointment_id'] ?? $data['patient_id'] ?? $data['user_id'] ?? $data['schedule_id'] ?? null;
 
-        if ($rawUrl === '' || $rawUrl === '#' || str_starts_with($rawUrl, '/admin/users')) {
-            $rawUrl = match (true) {
-                str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => ($isClinicStaff || $isSuperAdmin) ? url('/check-ins') : url('/dashboard'),
-                str_contains($type, 'StudentIdentit') => ($isClinicStaff || $isSuperAdmin) ? url('/patient-identities') : url('/dashboard'),
-                str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => $isSuperAdmin ? url('/super-admin/accounts') : url('/dashboard'),
-                str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => $isPhysician ? url('/physician/consultations') : ($isClinicStaff ? url('/check-ins') : url('/dashboard')),
-                default => url('/dashboard'),
-            };
-        }
+            if (! $targetId && preg_match('/(?:check-?in|highlightCheckIn|appt|appointment)[#=-](\d+)/i', $rawUrl . ' ' . ($data['message'] ?? ''), $tm)) {
+                $targetId = (str_contains(strtolower($tm[0]), 'appt') || str_contains(strtolower($tm[0]), 'appoint') ? 'appt-' : 'check-in-') . $tm[1];
+            }
 
-        $sep = str_contains($rawUrl, '?') ? '&' : '?';
-        $hlParam = $targetId ? 'highlight=' . urlencode((string) $targetId) . '&' : '';
-        $finalUrl = $rawUrl . $sep . $hlParam . 'markNotif=' . urlencode((string) $n->id);
+            if ($rawUrl === '' || $rawUrl === '#') {
+                $rawUrl = match (true) {
+                    str_contains($type, 'CheckIn') || str_contains($type, 'QueueTurn') => ($isClinicStaff || $isSuperAdmin) ? url('/check-ins') : url('/dashboard'),
+                    str_contains($type, 'StudentIdentit') => ($isClinicStaff || $isSuperAdmin) ? url('/patient-identities') : url('/dashboard'),
+                    str_contains($type, 'AccountProfileChange') || str_contains($type, 'AccountDecision') || str_contains($type, 'StaffPassword') => $isSuperAdmin ? url('/super-admin/accounts') : url('/dashboard'),
+                    str_contains($type, 'Appointment') || str_contains($type, 'Consultation') => $isPhysician ? url('/physician/consultations') : ($isClinicStaff ? url('/check-ins') : url('/dashboard')),
+                    default => url('/dashboard'),
+                };
+            }
 
-        return [
-            'id' => (string) $n->id,
-            'title' => $data['title'] ?? 'Clinic Notification',
-            'message' => $data['message'] ?? ($data['body'] ?? ''),
-            'url' => $finalUrl,
-            'is_read' => $n->read_at !== null || in_array((string) $n->id, $seenIds, true),
-            'created_at' => $n->created_at?->diffForHumans(),
-        ];
-    });
+            $sep = str_contains($rawUrl, '?') ? '&' : '?';
+            $hlParam = $targetId ? 'highlight=' . urlencode((string) $targetId) . '&' : '';
+            $finalUrl = $rawUrl . $sep . $hlParam . 'markNotif=' . urlencode((string) $n->id);
+
+            return [
+                'id' => (string) $n->id,
+                'title' => $data['title'] ?? 'Clinic Notification',
+                'message' => $data['message'] ?? ($data['body'] ?? ''),
+                'url' => $finalUrl,
+                'is_read' => false,
+                'created_at' => $n->created_at?->diffForHumans(),
+            ];
+        });
 
     $roleItems = collect();
     try {
