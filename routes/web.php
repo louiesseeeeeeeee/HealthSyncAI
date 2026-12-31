@@ -976,7 +976,6 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         return response()->json(['reply' => $aiReply ?: 'How can I help you with your clinic visit today?']);
     }
 
-    if (($data['action'] ?? '') === 'summarize') {
         $doc = [
             'first_name' => '', 'middle_name' => '', 'last_name' => '',
             'student_id' => '', 'date_of_birth' => '', 'age' => '',
@@ -986,7 +985,26 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             'emergency_contact_number' => '', 'provider_type' => 'physician',
             'date' => '', 'time' => '', 'should_book_online' => true,
         ];
-        $pMsgs = collect($data['messages'] ?? [])
+        $doc = [
+            'first_name' => '', 'middle_name' => '', 'last_name' => '',
+            'student_id' => '', 'date_of_birth' => '', 'age' => '',
+            'gender' => '', 'civil_status' => '', 'strand_course' => '',
+            'phone' => '', 'email' => '', 'address' => '',
+            'emergency_contact_name' => '', 'emergency_contact_relationship' => '',
+            'emergency_contact_number' => '', 'provider_type' => 'physician',
+            'date' => '', 'time' => '', 'should_book_online' => true,
+        ];
+        if (($data['action'] ?? '') === 'summarize') {
+        $doc = [
+            'first_name' => '', 'middle_name' => '', 'last_name' => '',
+            'student_id' => '', 'date_of_birth' => '', 'age' => '',
+            'gender' => '', 'civil_status' => '', 'strand_course' => '',
+            'phone' => '', 'email' => '', 'address' => '',
+            'emergency_contact_name' => '', 'emergency_contact_relationship' => '',
+            'emergency_contact_number' => '', 'provider_type' => 'physician',
+            'date' => '', 'time' => '', 'should_book_online' => true,
+        ];
+    $pMsgs = collect($data['messages'] ?? [])
             ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
             ->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))
             ->filter()
@@ -1138,9 +1156,9 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             . "• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
 
 
-return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
-    } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
+        return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($doc, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
+} catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
     return response()->json(['reply' => $aiReply ?? 'How can I help you with your clinic visit today?']);
 })->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class, \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])->name('patient-check-in.ai-intake');
 
