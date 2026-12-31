@@ -12,7 +12,19 @@ function healthSyncGuidedIntake() {
         campusMismatch: null,
         pendingSummaryData: null,
         pendingTransferCampus: null,
-        campusHours: { qc: '8:00 AM - 5:00 PM', antipolo: '8:00 AM - 5:00 PM' },
+        @php
+            $formatCampusHours = function (string $code): string {
+                try {
+                    $row = \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $code)->first();
+                    $ws = \Carbon\Carbon::parse((string) ($row->weekday_start ?? '08:00'))->format('g:i A');
+                    $we = \Carbon\Carbon::parse((string) ($row->weekday_end ?? '17:00'))->format('g:i A');
+                    return "{$ws} - {$we}";
+                } catch (\Throwable) {
+                    return '8:00 AM - 5:00 PM';
+                }
+            };
+        @endphp
+        campusHours: @js(['qc' => $formatCampusHours('QC'), 'antipolo' => $formatCampusHours('ANTIPOLO')]),
         _presenceSnapshot: {},
         _presenceBootstrapped: false,
         startLivePresenceWatcher() {
@@ -248,8 +260,9 @@ function healthSyncGuidedIntake() {
             if (shouldTransfer && mismatch) {
                 if (!data) {
                     this.pendingTransferCampus = mismatch;
+                    this.applyCampusTransfer(mismatch);
                     const targetHrs = mismatch.targetCampus === 'Antipolo' ? this.campusHours.antipolo : this.campusHours.qc;
-                    this.addMessage('assistant', `Confirmed! I will transfer your record to ${mismatch.targetLabel} once you finish and submit your appointment. By the way, the clinic hours at ${mismatch.targetLabel} are ${targetHrs}. Please tell me your symptoms or preferred appointment date so we can continue.`);
+                    this.addMessage('assistant', `Confirmed! I have switched your active campus and will transfer your record to ${mismatch.targetLabel} when you submit your appointment. By the way, the clinic hours at ${mismatch.targetLabel} are ${targetHrs}. Please tell me your symptoms or preferred appointment date so we can continue.`);
                     return;
                 }
                 this.applyCampusTransfer(mismatch);
