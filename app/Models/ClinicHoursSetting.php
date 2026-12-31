@@ -11,12 +11,16 @@ class ClinicHoursSetting extends Model
         'weekday_open',
         'weekday_start',
         'weekday_end',
+        'saturday_open',
+        'saturday_start',
+        'saturday_end',
         'lunch_start',
         'lunch_end',
     ];
 
     protected $casts = [
         'weekday_open' => 'boolean',
+        'saturday_open' => 'boolean',
     ];
 
     public static function forCampus(string $campus = 'qc'): self
