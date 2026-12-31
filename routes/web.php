@@ -903,7 +903,27 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             $aiReply = "Thank you, {$fName}! All your confirmed details are locked in. Click **Finish & Fill Form** below to populate your form, complete the optional medical history, and submit!";
         } elseif (preg_match('/\\b(bring|face\\s*mask|mask|wear|need\\s+to\\s+bring|requirements?)\\b/i', $latestMsg)) {
             $aiReply = "Before entering the clinic, please **always bring and wear a face mask** and bring your **WCC Student ID**, {$firstName}. Whenever you're ready, tap **Finish & Fill Form** below to populate your form and submit!";
-            $aiReply = $pickUnique(["Thank you, {$firstName}! All your confirmed details are locked in. Tap **Finish & Fill Form** below—you'll only need to review your pre-filled boxes, answer the optional medical questions, and submit!", "You're all set, {$firstName}! Click **Finish & Fill Form** below to populate your form, complete the optional medical history, and submit."]);
+            $revSched = '';
+            $allAsstMsgs = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))->values();
+            foreach ($allAsstMsgs->reverse() as $am) {
+                if (preg_match('/Great! I have selected \*\*([^*]+)\*\* for your \*\*([^*]+)\*\* appointment\./i', $am, $mSel)) {
+                    $revSched = $mSel[1] . ' (' . $mSel[2] . ')';
+                    break;
+                }
+            }
+            $revName = $detectedName !== '' ? $detectedName : 'Provided';
+            $revReviewLines = array_filter([
+                "• **Full Name:** {$revName}",
+                "• **Student ID:** {$revId}",
+                $revSched !== '' ? "• **Schedule:** {$revSched}" : null,
+                "• **Date of Birth:** {$revDob}",
+                "• **Gender & Civil Status:** {$revGen}, {$revCiv}",
+                "• **Course / Strand:** {$revCr}",
+                "• **Mobile & Email:** {$revMob} | {$revEm}",
+                "• **Address:** " . ($hasAddr ? 'Provided' : 'Not provided'),
+                "• **Emergency Contact:** " . ($hasEmg ? 'Provided' : 'Not provided'),
+            ]);
+            $aiReply = "Before we lock everything in, {$firstName}, please review your details for any typos:\n\n" . implode("\n", $revReviewLines) . "\n\nAre all of these details correct? (Reply **Yes** to confirm, or tell me what to fix.)";
         } else {
             $revId = preg_match('/\b(2\d-[A-Za-z]{2}\d{4,6})\b/i', $allUserText, $rmId) ? strtoupper($rmId[1]) : 'Provided';
             $revDob = preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $allUserText, $rmDob) ? $rmDob[0] : 'Provided';
@@ -954,8 +974,13 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         if (preg_match_all('/(?<![A-Za-z])(male|female)(?![A-Za-z])/i', $allTxt, $mGens)) $dec['gender'] = ucfirst(strtolower(end($mGens[1])));
         if (preg_match_all('/(?<![A-Za-z])(single|married|widowed)(?![A-Za-z])/i', $allTxt, $mCivs)) $dec['civil_status'] = ucfirst(strtolower(end($mCivs[1])));
         if (preg_match_all('/(?<![A-Za-z])(BS[A-Z]{1,6}|AB[A-Z]{1,5}|BSED|BEED|STEM|ABM|HUMSS|GAS|TVL|ICT)(?![A-Za-z])/i', $allTxt, $mCrs)) $dec['strand_course'] = strtoupper(end($mCrs[1]));
-        if (preg_match('/(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9])|(?<![0-9])\d{1,2}\/\d{1,2}\/\d{4}(?![0-9])|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+\d{4}/i', $allTxt, $mDob)) {
-            try { $dobObj = \Carbon\Carbon::parse($mDob[0]); $dec['date_of_birth'] = $dobObj->toDateString(); $dec['age'] = (string) $dobObj->age; } catch (\Throwable) {}
+        if (preg_match('/(?<![0-9])(\d{4}-\d{2}-\d{2}|(?:0?[1-9]|1[0-2])[\/-](?:0?[1-9]|[12]\d|3[01])[\/-]\d{4}|(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2},?\s+\d{4})/i', $allTxt, $mDob)) {
+            try {
+                $dobClean = preg_replace('/\s+/', ' ', trim(str_replace('.', '', $mDob[1])));
+                $dobObj = \Carbon\Carbon::parse($dobClean);
+                $doc['date_of_birth'] = $dobObj->toDateString();
+                $doc['age'] = (string) $dobObj->age;
+            } catch (\Throwable) {}
         }
         foreach ($pMsgs as $cm) {
             if (preg_match('/(?<![A-Za-z])(street|st\.?|brgy|barangay|ave|avenue|blvd|subd|village|city|manila|quezon|antipolo|marikina|pasig|makati|taguig|caloocan|rizal|cainta|taytay)(?![A-Za-z])/i', $cm) && ! preg_match('/(09\d{9}|@|\b2\d-)/', $cm)) $dec['address'] = trim($cm);
@@ -970,7 +995,22 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
 
         $hasDen = (bool) preg_match($dentalRegex, $allTxt);
         $hasMed = (bool) preg_match($medicalRegex, $allTxt);
-        $dec['provider_type'] = $hasDen ? 'dentist' : 'physician';
+        $doc['provider_type'] = $hasMed ? 'physician' : ($hasDen ? 'dentist' : 'physician');
+        $asstMsgsSum = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))->values();
+        foreach ($asstMsgsSum->reverse() as $am) {
+            if (preg_match('/Great! I have selected \*\*([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)\*\* for your \*\*(Physician|Dentist)\*\* appointment\./i', $am, $mAppt)) {
+                try {
+                    $doc['date'] = \Carbon\Carbon::parse($mAppt[1])->toDateString();
+                    $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
+                    $doc['provider_type'] = strtolower($mAppt[3]);
+                } catch (\Throwable) {}
+                break;
+            }
+            if (preg_match('/switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSw)) {
+                $doc['provider_type'] = strtolower($mSw[1]);
+                break;
+            }
+        }
 
         $specLabel = $dec['provider_type'] === 'dentist' ? 'Dentist' : 'Physician';
         $fullSummaryName = trim(implode(' ', array_filter([$dec['first_name'], $dec['middle_name'], $dec['last_name']]))) ?: 'Visitor';
