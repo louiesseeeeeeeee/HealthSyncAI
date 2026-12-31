@@ -225,7 +225,12 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         $tomorrowStr = $nowManila->copy()->addDay()->format('l, F j, Y');
         $activeCampusName = $activeCampusKey === 'antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
         $activeHours = $activeCampusKey === 'antipolo' ? $antipoloHoursText : $qcHoursText;
-        $activeCampusContext = $buildCampusContext($activeCampusKey, $activeCampusUpper);
+        $todayScheduleNote = $nowManila->isSunday()
+            ? "TODAY ({$todayStr}): Clinic is CLOSED on Sundays."
+            : ($nowManila->isSaturday()
+                ? "TODAY ({$todayStr}): Today is Saturday — Saturday clinic working hours apply today."
+                : "TODAY ({$todayStr}): Today is {$nowManila->format('l')} (Weekday) — Mon–Fri weekday clinic working hours apply today (NOT Saturday).");
+        $activeCampusContext = $todayScheduleNote . "\n" . $buildCampusContext($activeCampusKey, $activeCampusUpper);
 
         $dbProviders = \App\Models\User::withoutGlobalScopes()
             ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
