@@ -122,7 +122,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         }
 
         $today = \App\Support\ClinicTime::today();
-        $endOfWeek = $today->copy()->endOfWeek(\Carbon\Carbon::SATURDAY);
+        $endOfWeek = $today->copy()->addDays(14);
         if ($endOfWeek->lt($today)) {
             $endOfWeek = $today->copy();
         }
