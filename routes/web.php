@@ -533,6 +533,21 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     'reply' => "That time is outside our **{$activeCampusName}** clinic hours (**{$openLabel} – {$closeLabel}**). Please choose a time within clinic hours and the **{$preType}** schedule!",
                 ]);
             }
+            if (! preg_match('/\\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|\\d{1,2}[\\/-]\\d{1,2})\\b/i', $latestPatientMsg)) {
+                $prevPatMsg = (string) ($patientMsgs->count() >= 2 ? $patientMsgs->get($patientMsgs->count() - 2) : '');
+                if (preg_match('/\\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b/i', $prevPatMsg, $mPrevDay)) {
+                    $rday = strtolower($mPrevDay[1]);
+                } elseif (preg_match('/\\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?)\\b/i', $prevPatMsg, $mPrevDate)) {
+                    try {
+                        $cleanPrevDate = preg_replace('/\\s+/', ' ', trim(str_replace('.', '', $mPrevDate[1])));
+                        if (! preg_match('/\\b20\\d{2}\\b/', $cleanPrevDate)) {
+                            $cleanPrevDate .= ', ' . ($nowManila->month === 12 && str_starts_with(strtolower($cleanPrevDate), 'jan') ? ($nowManila->year + 1) : $nowManila->year);
+                        }
+                        $rday = strtolower(\Carbon\Carbon::parse($cleanPrevDate)->format('l'));
+                    } catch (\Throwable) {}
+                }
+            }
+
             if ($rday !== '') {
                 $nowMnlCheck = \Carbon\Carbon::now('Asia/Manila');
                 $todayNameMnl = strtolower($nowMnlCheck->format('l'));
