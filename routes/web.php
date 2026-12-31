@@ -1006,7 +1006,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/(?<![A-Za-z])(street|st\.?|brgy|barangay|ave|avenue|blvd|subd|village|city|manila|quezon|antipolo|marikina|pasig|makati|taguig|caloocan|rizal|cainta|taytay)(?![A-Za-z])/i', $cm) && ! preg_match('/(09\d{9}|@|\b2\d-)/', $cm)) $dec['address'] = trim($cm);
             if (preg_match('/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', $cm, $mRel)) {
                 $dec['emergency_contact_relationship'] = ucfirst(strtolower($mRel[1]));
-                $ecClean = trim((string) preg_replace(['/\+?639\d{8,10}/', '/\b09\d{8,10}\b/', '/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', '/\s*[,\-|]+\s*/'], ['', '', '', ' '], $cm), ' ,-|');
+                $ecClean = trim((string) preg_replace(['/\+?639\d{8,10}/', '/\b09\d{8,10}\b/', '/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', '/\s*[,\-|•]+\s*/'], ['', '', '', ' '], $cm), ' ,-|•');
                 if ($ecClean !== '') $dec['emergency_contact_name'] = $ecClean;
             }
         }
@@ -1018,7 +1018,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $doc['provider_type'] = $hasMed ? 'physician' : ($hasDen ? 'dentist' : 'physician');
         $asstMsgsSum = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))->values();
         foreach ($asstMsgsSum->reverse() as $am) {
-            if (($doc['date'] ?? '') === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
+            if ($doc['date'] === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
                 try {
                     $doc['date'] = \Carbon\Carbon::parse($mAppt[1])->toDateString();
                     $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
@@ -1027,7 +1027,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/Specialist(?:\s*&\s*Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
                 $doc['provider_type'] = strtolower($mSp[1]);
             } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
-                $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
+                $doc['provider_type'] = strtolower($mSp2[1] !== '' ? $mSp2[1] : $mSp2[2]);
             }
             if (preg_match('/Full Name:\s*\*{0,2}([^\n*]+)/i', $am, $mFn)) {
                 $fnParts = preg_split('/\s+/', trim($mFn[1]));
@@ -1037,14 +1037,14 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                     $doc['middle_name'] = count($fnParts) > 2 ? implode(' ', array_slice($fnParts, 1, -1)) : '';
                 }
             }
-            if (preg_match('/Date of Birth:\s*\*{0,2}([^\n*|]+)/i', $am, $mRevDob)) {
+            if ($doc['date_of_birth'] === '' && preg_match('/Date of Birth:\s*\*{0,2}([^\n*]+)/i', $am, $mRevDob)) {
                 try {
                     $dobObj2 = \Carbon\Carbon::parse(trim($mRevDob[1]));
                     $doc['date_of_birth'] = $dobObj2->toDateString();
                     $doc['age'] = (string) $dobObj2->age;
                 } catch (\Throwable) {}
             }
-            if (preg_match('/Emergency Contact:\s*\*{0,2}([^(\n*]+)\(([^)]+)\)\s*(?:\x{2014}|\x{2013}|-)\s*(09\d{9}|\+639\d{9})/iu', $am, $mRevEc)) {
+            if (preg_match('/Emergency Contact:\s*\*{0,2}([^(\n*]+)\(([^)]+)\)\s*[—\-]\s*(09\d{9}|\+639\d{9})/i', $am, $mRevEc)) {
                 $doc['emergency_contact_name'] = trim($mRevEc[1], ' ,-');
                 $doc['emergency_contact_relationship'] = ucfirst(strtolower(trim($mRevEc[2])));
                 $doc['emergency_contact_number'] = trim($mRevEc[3]);
@@ -1063,6 +1063,27 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $chiefConcernText = $concernTerms !== [] ? implode(', ', $concernTerms) : ($specLabel === 'Dentist' ? 'Dental consultation' : 'General medical consultation');
         $formattedTime = $dec['time'] !== '' ? \Carbon\Carbon::parse($dec['time'])->format('g:i A') : '';
         $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern: {$chiefConcernText}\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($formattedTime !== '' ? " at {$formattedTime}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
+        $asstMsgsSum = collect($data['messages'] ?? [])
+            ->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')
+            ->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))
+            ->values();
+        foreach ($asstMsgsSum->reverse() as $am) {
+            if (($doc['date'] ?? '') === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
+                try {
+                    $doc['date'] = \Carbon\Carbon::parse($mAppt[1])->toDateString();
+                    $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
+                } catch (\Throwable) {}
+            }
+            if (preg_match('/Specialist(?:\s*&\s*Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
+                $doc['provider_type'] = strtolower($mSp[1]);
+            } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
+                $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
+            }
+            if (($doc['date'] ?? '') !== '' || str_contains($am, 'Are all of these details correct?')) {
+                break;
+            }
+        }
+
         return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
