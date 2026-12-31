@@ -15,12 +15,16 @@ function healthSyncGuidedIntake() {
         @php
             $formatCampusHours = function (string $code): string {
                 try {
-                    $row = \Illuminate\Support\Facades\DB::table('clinic_hours_settings')->where('campus', $code)->first();
-                    $ws = \Carbon\Carbon::parse((string) ($row->weekday_start ?? '08:00'))->format('g:i A');
-                    $we = \Carbon\Carbon::parse((string) ($row->weekday_end ?? '17:00'))->format('g:i A');
-                    return "{$ws} - {$we}";
+                    $row = \App\Models\ClinicHoursSetting::forCampus(strtolower($code));
+                    $wd = ($row->weekday_open ?? true)
+                        ? 'Mon–Fri: ' . \Carbon\Carbon::parse((string) ($row->weekday_start ?? '08:00'))->format('g:i A') . ' - ' . \Carbon\Carbon::parse((string) ($row->weekday_end ?? '17:00'))->format('g:i A')
+                        : 'Mon–Fri: Closed';
+                    $sat = ($row->saturday_open ?? true)
+                        ? 'Sat: ' . \Carbon\Carbon::parse((string) ($row->saturday_start ?? '08:00'))->format('g:i A') . ' - ' . \Carbon\Carbon::parse((string) ($row->saturday_end ?? '12:00'))->format('g:i A')
+                        : 'Sat: Closed';
+                    return "{$wd} | {$sat}";
                 } catch (\Throwable) {
-                    return '8:00 AM - 5:00 PM';
+                    return 'Mon–Fri: 8:00 AM - 5:00 PM';
                 }
             };
         @endphp
@@ -37,6 +41,14 @@ function healthSyncGuidedIntake() {
                         cache: 'no-store'
                     });
                     if (!res.ok) return;
+                    const hrsHdr = res.headers.get('X-Campus-Hours');
+                    if (hrsHdr) {
+                        try {
+                            const parsedHrs = JSON.parse(hrsHdr);
+                            if (parsedHrs && parsedHrs.qc) this.campusHours.qc = parsedHrs.qc;
+                            if (parsedHrs && parsedHrs.antipolo) this.campusHours.antipolo = parsedHrs.antipolo;
+                        } catch (_) {}
+                    }
                     const list = await res.json();
                     if (!Array.isArray(list)) return;
 
