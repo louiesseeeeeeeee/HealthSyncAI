@@ -991,7 +991,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/(?<![A-Za-z])(street|st\.?|brgy|barangay|ave|avenue|blvd|subd|village|city|manila|quezon|antipolo|marikina|pasig|makati|taguig|caloocan|rizal|cainta|taytay)(?![A-Za-z])/i', $cm) && ! preg_match('/(09\d{9}|@|\b2\d-)/', $cm)) $dec['address'] = trim($cm);
             if (preg_match('/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', $cm, $mRel)) {
                 $dec['emergency_contact_relationship'] = ucfirst(strtolower($mRel[1]));
-                $ecClean = trim((string) preg_replace(['/\+?639\d{8,10}/', '/\b09\d{8,10}\b/', '/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', '/\s*[,\-|•]+\s*/'], ['', '', '', ' '], $cm), ' ,-|•');
+                $ecClean = trim((string) preg_replace(['/\+?639\d{8,10}/', '/\b09\d{8,10}\b/', '/(?<![A-Za-z])(mother|father|parent|guardian|aunt|uncle|sister|brother|sibling|spouse|wife|husband|cousin|friend)(?![A-Za-z])/i', '/\s*[,\-|]+\s*/'], ['', '', '', ' '], $cm), ' ,-|');
                 if ($ecClean !== '') $dec['emergency_contact_name'] = $ecClean;
             }
         }
