@@ -1061,6 +1061,22 @@ Route::get('/patient-check-in/live-providers', function () {
         ->get()
         ->keyBy('user_id');
 
+    $fmtCampusHrs = function (string $c): string {
+        try {
+            $h = \App\Models\ClinicHoursSetting::forCampus($c);
+            $wd = ($h->weekday_open ?? true)
+                ? 'Mon–Fri: ' . \Carbon\Carbon::parse((string) ($h->weekday_start ?? '08:00'))->format('g:i A') . ' - ' . \Carbon\Carbon::parse((string) ($h->weekday_end ?? '17:00'))->format('g:i A')
+                : 'Mon–Fri: Closed';
+            $sat = ($h->saturday_open ?? true)
+                ? 'Sat: ' . \Carbon\Carbon::parse((string) ($h->saturday_start ?? '08:00'))->format('g:i A') . ' - ' . \Carbon\Carbon::parse((string) ($h->saturday_end ?? '12:00'))->format('g:i A')
+                : 'Sat: Closed';
+            return "{$wd} | {$sat}";
+        } catch (\Throwable) {
+            return 'Mon–Fri: 8:00 AM - 5:00 PM';
+        }
+    };
+    $liveCampusHrsHeader = json_encode(['qc' => $fmtCampusHrs('qc'), 'antipolo' => $fmtCampusHrs('antipolo')]);
+
     return response()->json($providers->map(function ($u) use ($cpByUser) {
         $rawCampus = strtoupper(trim((string) ($u->campus ?? 'QC')));
         $cp = $cpByUser->get($u->id);
@@ -1071,7 +1087,7 @@ Route::get('/patient-check-in/live-providers', function () {
             'campus' => in_array($rawCampus, ['AC', 'ANTIPOLO'], true) ? 'Antipolo' : 'QC',
             'in_clinic' => (bool) ($cp?->is_present_in_clinic ?? false),
         ];
-    })->values());
+    })->values())->header('X-Campus-Hours', (string) $liveCampusHrsHeader);
 })->name('patient-check-in.live-providers');
 
 Route::get('/patient-appointments/availability', [PatientCheckInController::class, 'availableSlots'])
