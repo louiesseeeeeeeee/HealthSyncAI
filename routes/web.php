@@ -1055,7 +1055,38 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             }
         } catch (\Throwable) {}
 
-        return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
+                $specLabel = $dec['provider_type'] === 'dentist' ? 'Dentist' : 'Physician';
+        $fullSummaryName = trim(implode(' ', array_filter([$dec['first_name'], $dec['middle_name'], $dec['last_name']]))) ?: 'Visitor';
+        $concernTerms = [];
+        if (preg_match_all('/(?<![A-Za-z])(toothache|broken\s*tooth|chipped\s*tooth|wisdom\s*tooth|impacted\s*tooth|cavity|cavities|gum\s*pain|bleeding\s*gums|swollen\s*gums|dental\s*cleaning|extraction|bunot|pasta|filling|root\s*canal|braces\s*pain|jaw\s*pain|tmj|dental\s*abscess|mouth\s*ulcer|canker\s*sore|singaw|tooth\s*sensitivity|dental\s*clearance|fever|lagnat|headache|migraine|cough|ubo|cold|colds|sipon|flu|sore\s*throat|stomachache|abdominal\s*pain|nausea|vomiting|diarrhea|dizziness|hilo|rash|allergy|body\s*pain|back\s*pain|chest\s*pain|shortness\s*of\s*breath|asthma|sprain|injury|wound|earache|eye\s*irritation|uti|fatigue|check-?up|medical\s*certificate|clearance)(?![A-Za-z])/i', $allTxt, $cMatches)) {
+            $concernTerms = array_values(array_unique(array_map(fn ($m) => ucfirst(strtolower(trim($m))), $cMatches[1])));
+        }
+        $chiefConcernText = $concernTerms !== [] ? implode(', ', $concernTerms) : ($specLabel === 'Dentist' ? 'Dental consultation' : 'General medical consultation');
+        $formattedTime = $dec['time'] !== '' ? \Carbon\Carbon::parse($dec['time'])->format('g:i A') : '';
+        $summary = "• Patient: {$fullSummaryName} (" . ($dec['student_id'] ?: 'Student ID Provided') . ")\n• Chief Concern: {$chiefConcernText}\n• Recommended Specialist: {$specLabel} (" . ($dec['date'] ?: 'Scheduled Visit') . ($formattedTime !== '' ? " at {$formattedTime}" : '') . ")\n• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
+        $asstMsgsSum = collect($data['messages'] ?? [])
+            ->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')
+            ->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))
+            ->values();
+        foreach ($asstMsgsSum->reverse() as $am) {
+            if (($doc['date'] ?? '') === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
+                try {
+                    $doc['date'] = \Carbon\Carbon::parse($mAppt[1])->toDateString();
+                    $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
+                } catch (\Throwable) {}
+            }
+            if (preg_match('/Specialist(?:\s*&\s*Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
+                $doc['provider_type'] = strtolower($mSp[1]);
+            } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
+                $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
+            }
+            if (($doc['date'] ?? '') !== '' || str_contains($am, 'Are all of these details correct?')) {
+                break;
+            }
+        }
+
+        
+return response()->json(['summary' => $summary, 'smart_appointment' => array_merge($dec, ['has_health_card' => false, 'has_existing_record' => false, 'is_emergency_qr_completion' => false])]);
     }
     } catch (\Throwable $ex) { return response()->json(["reply" => "ERR: " . $ex->getMessage() . " @ " . basename($ex->getFile()) . ":" . $ex->getLine()]); }
     return response()->json(['reply' => $aiReply ?? 'How can I help you with your clinic visit today?']);
