@@ -1018,7 +1018,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         $doc['provider_type'] = $hasMed ? 'physician' : ($hasDen ? 'dentist' : 'physician');
         $asstMsgsSum = collect($data['messages'] ?? [])->filter(fn ($m) => ($m['speaker'] ?? '') === 'assistant')->map(fn ($m) => (string) ($m['content'] ?? $m['text'] ?? ''))->values();
         foreach ($asstMsgsSum->reverse() as $am) {
-            if ($doc['date'] === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
+            if (($doc['date'] ?? '') === '' && preg_match('/([A-Za-z]+,\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})\s+at\s+(\d{1,2}:\d{2}\s*[AP]M)/i', $am, $mAppt)) {
                 try {
                     $doc['date'] = \Carbon\Carbon::parse($mAppt[1])->toDateString();
                     $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
