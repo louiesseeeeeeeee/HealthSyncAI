@@ -1007,7 +1007,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/Specialist(?:\s*&\s*Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
                 $doc['provider_type'] = strtolower($mSp[1]);
             } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
-                $doc['provider_type'] = strtolower($mSp2[1] !== '' ? $mSp2[1] : $mSp2[2]);
+                $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
             }
             if (preg_match('/Full Name:\s*\*{0,2}([^\n*]+)/i', $am, $mFn)) {
                 $fnParts = preg_split('/\s+/', trim($mFn[1]));
