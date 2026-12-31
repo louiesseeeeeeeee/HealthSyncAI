@@ -977,6 +977,15 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
     }
 
     if (($data['action'] ?? '') === 'summarize') {
+        $doc = [
+            'first_name' => '', 'middle_name' => '', 'last_name' => '',
+            'student_id' => '', 'date_of_birth' => '', 'age' => '',
+            'gender' => '', 'civil_status' => '', 'strand_course' => '',
+            'phone' => '', 'email' => '', 'address' => '',
+            'emergency_contact_name' => '', 'emergency_contact_relationship' => '',
+            'emergency_contact_number' => '', 'provider_type' => 'physician',
+            'date' => '', 'time' => '', 'should_book_online' => true,
+        ];
         $pMsgs = collect($data['messages'] ?? [])
             ->filter(fn ($m) => ($m['speaker'] ?? '') === 'patient')
             ->map(fn ($m) => trim((string) ($m['content'] ?? $m['text'] ?? '')))
