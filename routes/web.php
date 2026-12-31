@@ -1037,14 +1037,14 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                     $doc['middle_name'] = count($fnParts) > 2 ? implode(' ', array_slice($fnParts, 1, -1)) : '';
                 }
             }
-            if ($doc['date_of_birth'] === '' && preg_match('/Date of Birth:\s*\*{0,2}([^\n*]+)/i', $am, $mRevDob)) {
+            if (preg_match('/Date of Birth:\s*\*{0,2}([^\n*|]+)/i', $am, $mRevDob)) {
                 try {
                     $dobObj2 = \Carbon\Carbon::parse(trim($mRevDob[1]));
                     $doc['date_of_birth'] = $dobObj2->toDateString();
                     $doc['age'] = (string) $dobObj2->age;
                 } catch (\Throwable) {}
             }
-            if (preg_match('/Emergency Contact:\s*\*{0,2}([^(\n*]+)\(([^)]+)\)\s*[—\-]\s*(09\d{9}|\+639\d{9})/i', $am, $mRevEc)) {
+            if (preg_match('/Emergency Contact:\s*\*{0,2}([^(\n*]+)\(([^)]+)\)\s*(?:\x{2014}|\x{2013}|-)\s*(09\d{9}|\+639\d{9})/iu', $am, $mRevEc)) {
                 $doc['emergency_contact_name'] = trim($mRevEc[1], ' ,-');
                 $doc['emergency_contact_relationship'] = ucfirst(strtolower(trim($mRevEc[2])));
                 $doc['emergency_contact_number'] = trim($mRevEc[3]);
