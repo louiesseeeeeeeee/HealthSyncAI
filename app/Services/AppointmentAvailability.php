@@ -225,6 +225,7 @@ class AppointmentAvailability
                 'past' => $past,
                 'closed' => $lunchBreak,
                 'provider_available' => $providerAvailable,
+                'cutoff_reserved' => $cutoffBlocked,
                 'available' => ! $past
                     && ! $lunchBreak
                     && $providerAvailable

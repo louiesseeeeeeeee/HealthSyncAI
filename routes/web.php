@@ -206,7 +206,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                 if ($rawSlots->isEmpty()) return null;
                 $timesOnly = $rawSlots->pluck('label')->implode(', ');
                 $timesWithCounts = $rawSlots->map(function ($slot) {
-                    $lbl = $slot['label'] ?? '';
+                    $lbl = ($slot['label'] ?? '') . (! empty($slot['cutoff_reserved']) ? ' [Reserved for Staff Review — Cutoff Rule]' : '');
                     $rem = $slot['remaining'] ?? ($slot['slots_left'] ?? null);
                     return $rem !== null ? "{$lbl} ({$rem} slot" . ((int) $rem === 1 ? '' : 's') . " left)" : $lbl;
                 })->implode(', ');
