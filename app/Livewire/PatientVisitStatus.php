@@ -91,7 +91,7 @@ class PatientVisitStatus extends Component
             'verified' => $verified,
             'checkIn' => $checkIn,
             'liveQueue' => $liveQueue,
-            'liveQueueUrl' => $verified ? URL::signedRoute('patient-visits.show', ['checkIn' => $this->checkInId]) : null,
+            'liveQueueUrl' => $verified ? URL::signedRoute('patient-visits.status', ['checkIn' => $this->checkInId]) : null,
             'statusMessage' => $checkIn === null ? null : match ($checkIn->status) {
                 'pending' => 'Your request is being reviewed by clinic staff.',
                 'rejected' => 'Your request was not accepted. Please contact the clinic if you need help.',
