@@ -561,9 +561,25 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                             $targetDayChk->addDay();
                         } while ($targetDayChk->isSunday() || ($targetDayChk->isSaturday() ? ! ($chCutChk->saturday_open ?? true) : ! ($chCutChk->weekday_open ?? true)));
                     }
-                    $targetDayNameChk = strtolower($targetDayChk->format('l'));
-                    $reqDayChk = $rday !== '' ? $rday : $targetDayNameChk;
-                    if ($reqDayChk === $targetDayNameChk) {
+                    $reqDateChk = $targetDayChk->toDateString();
+                    if (preg_match('/\btomorrow\b/i', $latestPatientMsg)) {
+                        $reqDateChk = $nowCutChk->copy()->addDay()->toDateString();
+                    } elseif (preg_match('/\btoday\b/i', $latestPatientMsg)) {
+                        $reqDateChk = $nowCutChk->toDateString();
+                    } elseif (preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?)\b/i', $latestPatientMsg, $mExactDt)) {
+                        try {
+                            $cleanDt = preg_replace('/\s+/', ' ', trim(str_replace('.', '', $mExactDt[1])));
+                            if (! preg_match('/\b20\d{2}\b/', $cleanDt)) {
+                                $cleanDt .= ', ' . ($nowCutChk->month === 12 && str_starts_with(strtolower($cleanDt), 'jan') ? ($nowCutChk->year + 1) : $nowCutChk->year);
+                            }
+                            $reqDateChk = \Carbon\Carbon::parse($cleanDt, 'Asia/Manila')->toDateString();
+                        } catch (\Throwable) {}
+                    } elseif (in_array($rday, ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'], true)) {
+                        $reqDateChk = strtolower($nowCutChk->format('l')) === $rday
+                            ? $nowCutChk->toDateString()
+                            : $nowCutChk->copy()->next($rday)->toDateString();
+                    }
+                    if ($reqDateChk === $targetDayChk->toDateString()) {
                         $nextHourLabel = date('g:i A', mktime(0, $openM + 60));
                         return response()->json([
                             'reply' => "Under the **Clinic Scheduling Cutoff Rule**, the first opening hour (**{$openLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review because you are booking off-shift or within 1 hour before closing. The earliest available slot is **{$nextHourLabel}**—please choose **{$nextHourLabel}** or another open time from the schedule!",
