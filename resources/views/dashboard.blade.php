@@ -15,7 +15,7 @@
             @include('livewire.partials.workspace-topbar', ['section' => auth()->user()->isAdmin() ? 'Administration / Clinic overview' : (auth()->user()->isPhysician() ? (auth()->user()->role === \App\Models\User::ROLE_DENTIST ? 'Dentist / Overview' : 'Physician / Overview') : 'Clinic / Overview')])
         @else
             <header class="pending-header">
-                <a href="{{ route('login') }}" class="pending-brand"><x-wcc-logo image-class="h-7 w-7" /> HealthSyncAI</a>
+                <a href="{{ route('login') }}" class="pending-brand"><x-wcc-logo image-class="h-10 w-10" /> HealthSyncAI</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit" class="small-outline-button destructive-action">Sign out</button>

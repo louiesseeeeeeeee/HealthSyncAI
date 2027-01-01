@@ -1,1 +1,1 @@
-<x-wcc-logo image-class="h-7 w-7" />
+<x-wcc-logo image-class="h-10 w-10" />
