@@ -7,6 +7,7 @@ use App\Services\PatientAppointmentAccess;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\URL;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -31,22 +32,19 @@ class PatientVisitStatus extends Component
 
         if ($checkIn !== null) {
             $campus = strtoupper(trim((string) ($checkIn->campus ?? ($checkIn->patient?->campus ?? 'QC'))));
-            $targetDt = $checkIn->scheduled_at ?? $checkIn->requested_at ?? $checkIn->created_at ?? ClinicTime::now();
+            $targetDt = $checkIn->appointment?->scheduled_at ?? $checkIn->requested_at ?? $checkIn->created_at ?? ClinicTime::now();
             $targetDate = Carbon::parse($targetDt)->timezone('Asia/Manila')->toDateString();
 
             $activeForDate = CheckIn::withoutGlobalScopes()
                 ->where('campus', $campus)
                 ->whereIn('status', ['registered', 'in_consultation', 'scheduled', 'pending', 'completed'])
                 ->where(function ($q) use ($targetDate) {
-                    $q->whereDate('scheduled_at', $targetDate)
+                    $q->whereDate('requested_at', $targetDate)
                         ->orWhere(function ($q2) use ($targetDate) {
-                            $q2->whereNull('scheduled_at')->whereDate('requested_at', $targetDate);
-                        })
-                        ->orWhere(function ($q3) use ($targetDate) {
-                            $q3->whereNull('scheduled_at')->whereNull('requested_at')->whereDate('created_at', $targetDate);
+                            $q2->whereNull('requested_at')->whereDate('created_at', $targetDate);
                         });
                 })
-                ->orderByRaw('COALESCE(scheduled_at, requested_at, created_at) ASC')
+                ->orderByRaw('COALESCE(requested_at, created_at) ASC')
                 ->orderBy('id', 'ASC')
                 ->get();
 
@@ -93,7 +91,7 @@ class PatientVisitStatus extends Component
             'verified' => $verified,
             'checkIn' => $checkIn,
             'liveQueue' => $liveQueue,
-            'liveQueueUrl' => $verified ? app(PatientAppointmentAccess::class)->verifiedRoute('check_in', $this->checkInId) : null,
+            'liveQueueUrl' => $verified ? URL::signedRoute('patient-visits.show', ['checkIn' => $this->checkInId]) : null,
             'statusMessage' => $checkIn === null ? null : match ($checkIn->status) {
                 'pending' => 'Your request is being reviewed by clinic staff.',
                 'rejected' => 'Your request was not accepted. Please contact the clinic if you need help.',
