@@ -34,7 +34,7 @@
                             <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $liveQueue['campus'] ?? 'Clinic' }} Campus</span>
                         </div>
                         @if ($liveQueue)
-                            <span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                                 <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></span>Live · {{ $liveQueue['updated_at'] }}
                             </span>
                         @endif
@@ -50,43 +50,48 @@
                 </div>
 
                 @if ($liveQueue && ! in_array($checkIn->status, ['rejected', 'cancelled'], true))
-                    <div class="border-y border-slate-100 py-5 space-y-4">
-                        <div class="grid grid-cols-3 divide-x divide-slate-200/80 text-center">
-                            <div class="px-2">
-                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your Queue</p>
-                                <p class="mt-1 text-xl font-extrabold tracking-tight text-[#192f52] sm:text-2xl">{{ $liveQueue['my_number'] }}</p>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#192f52] to-blue-800 p-4 text-white shadow-sm">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-blue-200">Your Queue</p>
+                                <p class="mt-1.5 text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $liveQueue['my_number'] }}</p>
+                                <p class="mt-1 text-[11px] text-blue-200/90">Assigned slot rank</p>
                             </div>
-                            <div class="px-2">
-                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Now Serving</p>
-                                <p class="mt-1 text-xl font-extrabold tracking-tight text-emerald-600 sm:text-2xl">{{ $liveQueue['serving_number'] }}</p>
+
+                            <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-4">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Now Serving</p>
+                                <p class="mt-1.5 text-2xl font-extrabold tracking-tight text-emerald-900 sm:text-3xl">{{ $liveQueue['serving_number'] }}</p>
+                                <p class="mt-1 text-[11px] text-emerald-700/80">Current consultation</p>
                             </div>
-                            <div class="px-2">
-                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ahead / Wait</p>
-                                <p class="mt-1 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+
+                            <div class="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Ahead / Wait</p>
+                                <p class="mt-1.5 text-2xl font-extrabold tracking-tight text-amber-950 sm:text-3xl">
                                     {{ $liveQueue['ahead_count'] }}
-                                    <span class="block text-xs font-medium text-slate-400 sm:inline">(~{{ $liveQueue['estimated_wait'] }}m)</span>
+                                    <span class="text-sm font-semibold text-amber-800">(~{{ $liveQueue['estimated_wait'] }}m)</span>
                                 </p>
+                                <p class="mt-1 text-[11px] text-amber-800/80">Estimated wait</p>
                             </div>
                         </div>
 
-                        <p class="border-l-2 border-blue-500 pl-3.5 text-xs leading-relaxed text-slate-600">
+                        <p class="rounded-xl bg-blue-50/70 px-4 py-3 text-xs leading-relaxed text-slate-700 ring-1 ring-inset ring-blue-100">
                             {{ $liveQueue['ai_insight'] }}
                         </p>
                     </div>
                 @endif
 
-                <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div class="rounded-2xl bg-slate-50/90 px-4 py-3.5">
+                <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div class="rounded-2xl border border-slate-200/70 bg-slate-50/70 px-4 py-3.5">
                         <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Visit Type</dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $checkIn->visit_type === 'online_appointment' ? 'Online Appointment' : 'Walk-In Consultation' }}</dd>
                     </div>
                     @if ($checkIn->appointment?->status === 'scheduled')
-                        <div class="rounded-2xl bg-slate-50/90 px-4 py-3.5">
+                        <div class="rounded-2xl border border-slate-200/70 bg-slate-50/70 px-4 py-3.5">
                             <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Confirmed Schedule</dt>
                             <dd class="mt-1 text-sm font-semibold text-slate-900">{{ \App\Support\ClinicTime::formatAppointment($checkIn->appointment->scheduled_at, 'l, F j · g:i A') }}</dd>
                         </div>
                     @elseif ($checkIn->requested_at && $checkIn->status === 'pending')
-                        <div class="rounded-2xl bg-slate-50/90 px-4 py-3.5">
+                        <div class="rounded-2xl border border-slate-200/70 bg-slate-50/70 px-4 py-3.5">
                             <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Requested Schedule</dt>
                             <dd class="mt-1 text-sm font-semibold text-slate-900">{{ \App\Support\ClinicTime::formatAppointment($checkIn->requested_at, 'l, F j · g:i A') }}</dd>
                         </div>
