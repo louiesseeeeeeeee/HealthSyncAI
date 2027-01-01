@@ -192,7 +192,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                             $cClose = \Carbon\Carbon::parse($date . ' ' . ($chRow->weekday_end ?? '21:00'), 'Asia/Manila');
                         }
                         if ($slotManila->lt($cOpen) || $slotManila->gte($cClose)) return null;
-                    if ($availability->isFirstOpeningHourBlockedByCutoff($slotManila, $chRow)) return null;
+                    if (app(\App\Services\AppointmentAvailability::class)->isFirstOpeningHourBlockedByCutoff($slotManila, $chRow)) return null;
                         if ($slotManila->lessThanOrEqualTo($nowManilaSlot->copy()->addMinutes(30))) return null;
                         $existing = $dailyAll->get($t);
                         if ($existing && isset($existing['remaining']) && (int) $existing['remaining'] <= 0) return null;
