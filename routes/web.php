@@ -582,7 +582,9 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     if ($reqDateChk === $targetDayChk->toDateString()) {
                         $nextHourLabel = date('g:i A', mktime(0, $openM + 60));
                         return response()->json([
-                            'reply' => "Under the **Clinic Scheduling Cutoff Rule**, the first opening hour (**{$openLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review because you are booking off-shift or within 1 hour before closing. The earliest available slot is **{$nextHourLabel}**—please choose **{$nextHourLabel}** or another open time from the schedule!",
+                            'reply' => "Under the **Clinic Scheduling Cutoff Rule**, the first opening hour (**{$origOpenLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review because you are booking off-shift or within 1 hour before closing, so bookings are moved starting to the next hour (**{$nextHourLabel}**).
+
+What is your preferred appointment time on **{$targetDayChk->format('l, M j, Y')}** (starting from **{$nextHourLabel}** onward)?",
                         ]);
                     }
                 }
