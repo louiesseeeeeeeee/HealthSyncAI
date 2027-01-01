@@ -547,7 +547,7 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             $adw = count($preDays) > 0 ? end($preDays) : '';
             $rday = $adw === 'today' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->format('l'))
                 : ($adw === 'tomorrow' ? strtolower(\Carbon\Carbon::now('Asia/Manila')->addDay()->format('l')) : $adw);
-            if ($rday === '' && preg_match('/\\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?)\\b/i', $preAllText, $mPreDt)) {
+            if ($rday === '' && preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?)\b/i', $preAllText, $mPreDt)) {
                 try {
                     $nowPre = \Carbon\Carbon::now('Asia/Manila');
                     $clPre = preg_replace('/\\s+/', ' ', trim(str_replace('.', '', $mPreDt[1])));
