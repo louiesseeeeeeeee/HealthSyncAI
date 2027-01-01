@@ -1,19 +1,20 @@
 <x-guest-layout>
-    <main class="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
-        <div class="mx-auto max-w-2xl space-y-6">
-            <header class="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                <x-wcc-logo image-class="h-10 w-auto sm:h-12" />
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold text-slate-900">HealthSyncAI</p>
-                    <p class="text-sm text-slate-500">Patient visit status</p>
+    <main class="min-h-screen bg-slate-50 px-4 py-8 sm:px-6">
+        <div class="mx-auto max-w-2xl space-y-4">
+            <header class="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+                <div class="flex items-center gap-3 min-w-0">
+                    <x-wcc-logo image-class="h-10 w-10" />
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold tracking-tight text-slate-900">HealthSyncAI</p>
+                        <p class="text-xs text-slate-500">Patient Visit Status</p>
+                    </div>
                 </div>
+                <a href="{{ route('patient-check-in') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                    Back to Check-in
+                </a>
             </header>
 
-            @if (session('status'))
-                <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900" role="status">{{ session('status') }}</p>
-            @endif
-
-            <livewire:patient-visit-status :check-in-id="$checkInId" />
+            @livewire('patient-visit-status', ['checkInId' => $checkInId])
         </div>
     </main>
 </x-guest-layout>
