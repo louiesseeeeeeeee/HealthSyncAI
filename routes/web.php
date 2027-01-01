@@ -1105,15 +1105,24 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                     $restWords = preg_split('/\s+/', $restPart, -1, PREG_SPLIT_NO_EMPTY);
                     if ($lnPart !== '' && ! empty($restWords)) {
                         $doc['last_name'] = $lnPart;
-                        $doc['first_name'] = $restWords[0];
-                        $doc['middle_name'] = count($restWords) > 1 ? implode(' ', array_slice($restWords, 1)) : '';
+                        if (count($restWords) >= 3) {
+                            $doc['first_name'] = implode(' ', array_slice($restWords, 0, -1));
+                            $doc['middle_name'] = $restWords[count($restWords) - 1];
+                        } else {
+                            $doc['first_name'] = $restWords[0];
+                            $doc['middle_name'] = count($restWords) === 2 ? $restWords[1] : '';
+                        }
                     }
                 } else {
                     $fnParts = preg_split('/\s+/', $rawFn, -1, PREG_SPLIT_NO_EMPTY);
-                    if (count($fnParts) >= 2) {
+                    if (count($fnParts) >= 4) {
+                        $doc['last_name'] = $fnParts[count($fnParts) - 1];
+                        $doc['middle_name'] = $fnParts[count($fnParts) - 2];
+                        $doc['first_name'] = implode(' ', array_slice($fnParts, 0, -2));
+                    } elseif (count($fnParts) >= 2) {
                         $doc['first_name'] = $fnParts[0];
                         $doc['last_name'] = $fnParts[count($fnParts) - 1];
-                        $doc['middle_name'] = count($fnParts) > 2 ? implode(' ', array_slice($fnParts, 1, -1)) : '';
+                        $doc['middle_name'] = count($fnParts) === 3 ? $fnParts[1] : '';
                     }
                 }
             }
