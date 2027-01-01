@@ -546,6 +546,31 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 return response()->json([
                     'reply' => "That time is outside our **{$activeCampusName}** clinic hours (**{$openLabel} – {$closeLabel}**). Please choose a time within clinic hours and the **{$preType}** schedule!",
                 ]);
+            if ($pm >= $openM && $pm < ($openM + 60)) {
+                $nowCutChk = \Carbon\Carbon::now('Asia/Manila');
+                $chCutChk = \App\Models\ClinicHoursSetting::forCampus($activeCampusKey);
+                $isSatNowChk = $nowCutChk->isSaturday();
+                $todayOpenChk = ! $nowCutChk->isSunday() && ($isSatNowChk ? (bool) ($chCutChk->saturday_open ?? true) : (bool) ($chCutChk->weekday_open ?? true));
+                $openTodayChk = \Carbon\Carbon::parse($nowCutChk->toDateString() . ' ' . ($isSatNowChk ? ($chCutChk->saturday_start ?? '09:00') : ($chCutChk->weekday_start ?? '08:00')), 'Asia/Manila');
+                $closeTodayChk = \Carbon\Carbon::parse($nowCutChk->toDateString() . ' ' . ($isSatNowChk ? ($chCutChk->saturday_end ?? '18:00') : ($chCutChk->weekday_end ?? '21:00')), 'Asia/Manila');
+                $inCutoffWindow = ! $todayOpenChk || $nowCutChk->lt($openTodayChk) || $nowCutChk->gte($closeTodayChk->copy()->subHour());
+                if ($inCutoffWindow) {
+                    $targetDayChk = $nowCutChk->copy()->startOfDay();
+                    if (! $todayOpenChk || $nowCutChk->gte($closeTodayChk->copy()->subHour())) {
+                        do {
+                            $targetDayChk->addDay();
+                        } while ($targetDayChk->isSunday() || ($targetDayChk->isSaturday() ? ! ($chCutChk->saturday_open ?? true) : ! ($chCutChk->weekday_open ?? true)));
+                    }
+                    $targetDayNameChk = strtolower($targetDayChk->format('l'));
+                    $reqDayChk = $rday !== '' ? $rday : $targetDayNameChk;
+                    if ($reqDayChk === $targetDayNameChk) {
+                        $nextHourLabel = date('g:i A', mktime(0, $openM + 60));
+                        return response()->json([
+                            'reply' => "Under the **Clinic Scheduling Cutoff Rule**, the first opening hour (**{$openLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review because you are booking off-shift or within 1 hour before closing. The earliest available slot is **{$nextHourLabel}**—please choose **{$nextHourLabel}** or another open time from the schedule!",
+                        ]);
+                    }
+                }
+            }
             }
             if (! preg_match('/\\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|\\d{1,2}[\\/-]\\d{1,2})\\b/i', $latestPatientMsg)) {
                 foreach ($patientMsgs->slice(0, max(0, $patientMsgs->count() - 1))->reverse() as $prevPatMsg) {
