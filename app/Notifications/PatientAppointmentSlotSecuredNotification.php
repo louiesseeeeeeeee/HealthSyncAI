@@ -55,6 +55,7 @@ class PatientAppointmentSlotSecuredNotification extends Notification
             'APPOINTMENT_TIME' => $this->appointmentTime,
             'STATUS_URL' => $this->statusUrl,
             'LIVE_QUEUE_URL' => $this->statusUrl,
+            'LIVE_QUEUE_URL' => $this->statusUrl,
         ];
     }
 
