@@ -1336,6 +1336,12 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 break;
             }
         }
+        foreach ($aMsgs->reverse() as $am) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mFinalSp)) {
+                $doc['provider_type'] = strtolower($mFinalSp[1]);
+                break;
+            }
+        }
         $recSpec = ucfirst($doc['provider_type']);
         $summary = "• Patient: {$patientDisplay}{$idDisplay}\n"
             . "• Chief Concern: {$concernLine}\n"
