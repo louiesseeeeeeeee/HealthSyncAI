@@ -224,6 +224,14 @@ class AppointmentAvailability
             $past = $slot->lessThanOrEqualTo(ClinicTime::now());
             $providerAvailable = true;
             $lunchBreak = $lunchStart !== '' && $lunchEnd !== '' && $time >= $lunchStart && $time < $lunchEnd;
+            if ($slot->isSunday()) continue;
+            $dayOpenStr = $slot->isSaturday() ? ($hours?->saturday_start ?? '09:00') : ($hours?->weekday_start ?? '08:00');
+            $dayCloseStr = $slot->isSaturday() ? ($hours?->saturday_end ?? '18:00') : ($hours?->weekday_end ?? '21:00');
+            $dayIsOpen = $slot->isSaturday() ? (bool) ($hours?->saturday_open ?? true) : (bool) ($hours?->weekday_open ?? true);
+            if (! $dayIsOpen) continue;
+            $dayOpenDt = ClinicTime::parseAppointment($slot->toDateString() . ' ' . $dayOpenStr);
+            $dayCloseDt = ClinicTime::parseAppointment($slot->toDateString() . ' ' . $dayCloseStr);
+            if ($slot->lt($dayOpenDt) || $slot->gte($dayCloseDt)) continue;
             $cutoffBlocked = $this->isFirstOpeningHourBlockedByCutoff($slot, $hours);
 
             $slots[] = [

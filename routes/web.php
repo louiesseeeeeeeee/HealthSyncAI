@@ -1216,8 +1216,11 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                     $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
                 } catch (\Throwable) {}
             }
-            if (preg_match('/Specialist(?:\s*&\s*Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
                 $doc['provider_type'] = strtolower($mSp[1]);
+            }
+            if (preg_match('/Home\s*Address:\s*\*{0,2}([^\n*]+)/i', $am, $mRevAddr)) {
+                $doc['address'] = trim($mRevAddr[1]);
             } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
                 $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
             }
@@ -1292,31 +1295,28 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
         }
 
         $concernLine = '';
-        $symptomStatements = [];
-        foreach ($pMsgs as $cm) {
-            if (preg_match('/^i\s+want\s+to\s+book\s+an\s+appointment/i', trim($cm))) {
-                continue;
+        foreach ($aMsgs->reverse() as $am) {
+            if (preg_match('/Symptoms(?:\s*\/\s*Reason\s*for\s*Visit)?\s*:\s*\*{0,2}([^\n*]+)/i', $am, $mSym)) {
+                $concernLine = trim($mSym[1]);
+                break;
             }
-            if (preg_match($medicalRegex, $cm) || preg_match($dentalRegex, $cm)) {
-                $cleanSym = trim((string) preg_replace([
-                    '/\b\d{2}-[A-Za-z]{2}\d{4,6}\b/i',
-                    '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
-                    '/(?:\+?639\d{7,10}|\b09\d{7,10}\b)/',
-                ], '', $cm), ' ,.-');
-                $cleanSym = trim((string) preg_replace('/\s+/', ' ', $cleanSym));
-                if ($cleanSym !== '' && ! in_array($cleanSym, $symptomStatements, true)) {
-                    $symptomStatements[] = $cleanSym;
-                }
-            }
-        }
-        if (! empty($symptomStatements)) {
-            $concernLine = implode('; ', $symptomStatements);
         }
         if ($concernLine === '') {
-            foreach ($aMsgs->reverse() as $am) {
-                if (preg_match('/Symptoms(?:\s*\/\s*Reason\s*for\s*Visit)?\s*:\s*\*{0,2}([^\n*]+)/i', $am, $mSym)) {
-                    $concernLine = trim($mSym[1]);
-                    break;
+            foreach ($pMsgs as $cm) {
+                if (preg_match('/^i\s+want\s+to\s+book\s+an\s+appointment/i', trim($cm))) {
+                    continue;
+                }
+                if (preg_match($medicalRegex, $cm) || preg_match($dentalRegex, $cm)) {
+                    $cleanSym = trim((string) preg_replace([
+                        '/\b\d{2}-[A-Za-z]{2}\d{4,6}\b/i',
+                        '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/',
+                        '/(?:\+?639\d{7,10}|\b09\d{7,10}\b)/',
+                    ], '', $cm), ' ,.-');
+                    $cleanSym = trim((string) preg_replace('/\s+/', ' ', $cleanSym));
+                    if ($cleanSym !== '') {
+                        $concernLine = $cleanSym;
+                        break;
+                    }
                 }
             }
         }

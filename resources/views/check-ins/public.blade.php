@@ -229,6 +229,7 @@ html, body {
                     selectedTime: @js(old('requested_time', '')),
                     availableSlots: [],
                     loadingSlots: false,
+        aiLockedSchedule: false,
                     slotError: '',
                     async loadAvailableSlots() {
                         this.availableSlots = [];
@@ -248,7 +249,7 @@ html, body {
                     }
                 }"
                 x-init="if (visitType === 'online_appointment') loadAvailableSlots()"
-            @healthsync-autofill-appointment.window="async (e) => { const d = e.detail || {}; if (d.has_health_card) { hasHealthCard = true; } if (d.should_book_online || d.date || d.time) { visitType = 'online_appointment'; if (d.date) { selectedDate = d.date; } await loadAvailableSlots(); } if (d.time) { await $nextTick(); const norm = String(d.time).trim().slice(0, 5); const match = (availableSlots || []).find(s => String(s.time).startsWith(norm)); selectedTime = match ? match.time : norm; } }"
+            @healthsync-autofill-appointment.window="async (e) => { const d = e.detail || {}; if (d.has_health_card) { hasHealthCard = true; } if (d.should_book_online || d.date || d.time) { visitType = 'online_appointment'; aiLockedSchedule = true; if (d.date) { selectedDate = d.date; } await loadAvailableSlots(); } if (d.time) { await $nextTick(); const norm = String(d.time).trim().slice(0, 5); const match = (availableSlots || []).find(s => String(s.time).startsWith(norm)); selectedTime = match ? match.time : norm; } }"
             >
         
 
@@ -297,26 +298,28 @@ html, body {
                             x-model="selectedDate"
                             min="{{ \App\Support\ClinicTime::today()->toDateString() }}"
                             max="{{ \App\Support\ClinicTime::today()->addDays(90)->toDateString() }}"
-                            @change="loadAvailableSlots()"
+                            @change="loadAvailableSlots()" :disabled="aiLockedSchedule"
                             :required="visitType === 'online_appointment'"
                             class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm"
                         >
-                        @error('requested_date') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                        <template x-if="aiLockedSchedule"><input type="hidden" name="requested_date" :value="selectedDate"></template>
+                                    @error('requested_date') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <label class="text-sm font-medium text-slate-700">Time
                         <select
                             name="requested_time"
                             x-model="selectedTime"
                             :required="visitType === 'online_appointment'"
-                            :disabled="loadingSlots || availableSlots.length === 0"
+                            :disabled="aiLockedSchedule || loadingSlots || availableSlots.length === 0"
                             class="mt-2 block min-h-11 w-full rounded-xl border-slate-300 text-sm disabled:bg-slate-100"
                         >
                             <option value="" x-text="loadingSlots ? 'Checking availability…' : (availableSlots.length ? 'Select an open time' : 'No times available')"></option>
                             <template x-for="slot in availableSlots" :key="slot.time">
-                                <option :value="slot.time" x-text="`${slot.label} — ${slot.remaining} available`"></option>
+                                <option :value="slot.time" :disabled="!aiLockedSchedule && !!slot.cutoff_blocked" x-text="slot.cutoff_blocked && !aiLockedSchedule ? `${slot.label} — Reserved for Staff Review (Cutoff Rule)` : `${slot.label} — ${slot.remaining} available`"></option>
                             </template>
                         </select>
-                        @error('requested_time') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
+                        <template x-if="aiLockedSchedule"><input type="hidden" name="requested_time" :value="selectedTime"></template>
+                                    @error('requested_time') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                     </label>
                     <p class="text-xs leading-5 text-slate-600 sm:col-span-2" x-show="!loadingSlots && availableSlots.length === 0">No appointment times are available on this date. Choose another weekday. Requests remain subject to clinic staff review.</p>
                     <p class="text-xs text-rose-700 sm:col-span-2" x-show="slotError" x-text="slotError"></p>
