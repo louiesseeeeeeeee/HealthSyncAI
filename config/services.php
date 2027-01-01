@@ -24,7 +24,7 @@ return [
         'key' => env('RESEND_API_KEY'),
         'queue_template_id' => env('RESEND_QUEUE_TEMPLATE_ID'),
         'templates' => [
-            'appointment_slot_secured' => env('RESEND_TEMPLATE_APPOINTMENT_SLOT_SECURED') ?: '127da623-24fb-428a-9a01-9b2343524825',
+            'appointment_slot_secured' => env('RESEND_TEMPLATE_APPOINTMENT_SLOT_SECURED') ?: '186e0d75-abe7-49bd-b323-8a2cb0d97353',
             'appointment_schedule_confirmed' => env('RESEND_TEMPLATE_APPOINTMENT_SCHEDULE_CONFIRMED') ?: 'f1793457-727e-4525-96a0-0db9b3ce538f',
             'appointment_details_resent' => env('RESEND_TEMPLATE_APPOINTMENT_DETAILS_RESENT', '36a6139c-efb8-45c1-8a79-89c81c4bb0e3'),
             'appointment_no_show' => env('RESEND_TEMPLATE_APPOINTMENT_NO_SHOW', 'cdb76fb7-fbd7-456c-b4f2-ca39ae77fd7b'),
