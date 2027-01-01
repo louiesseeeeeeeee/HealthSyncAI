@@ -80,8 +80,8 @@ class PatientVisitStatus extends Component
                     'in_consultation' => 'It is your turn now! Please proceed directly to the clinic consultation area with your face mask on.',
                     'completed' => 'Your consultation has been completed. Thank you for visiting WCC Clinic.',
                     default => ($ahead === 0
-                        ? "You are currently 1st in line for {$targetDate}. Always wear a face mask when entering the clinic. Note: Your queue position is based on your scheduled appointment time and is not constant—it adjusts automatically if earlier bookings or urgent walk-ins are accommodated. You can also view your official live queue anytime via the link sent to your email."
-                        : "There are {$ahead} patient(s) scheduled ahead of you (you are currently {$ordinal} in queue for {$targetDate}). Always wear a face mask when entering the clinic. Note: Your queue position is based on your scheduled appointment time and is not constant—it updates automatically if earlier bookings or urgent walk-ins are accommodated. You can also view your official live queue anytime via the link sent to your email."),
+                        ? "You are 1st in line for {$targetDate}. Wear a face mask on arrival. Queue order adjusts dynamically by scheduled time and walk-ins—track updates via your email link."
+                        : "{$ahead} ahead of you ({$ordinal} in queue for {$targetDate}). Wear a face mask on arrival. Queue order adjusts dynamically by scheduled time and walk-ins—track updates via your email link."),
                 },
                 'updated_at' => ClinicTime::now()->format('g:i A'),
             ];
