@@ -328,7 +328,8 @@ html, body {
 
                 <label class="block text-sm font-medium text-slate-700">Reason for visit <span class="font-normal text-slate-400">Optional</span>
                     <input type="hidden" name="symptom_summary" id="ai-symptom-summary-input" value="{{ old('symptom_summary') }}">
-                    <textarea name="reason_for_visit" rows="4" maxlength="4000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
+                    <textarea name="reason_for_visit" x-ref="reasonForVisit" :disabled="aiLockedSchedule" rows="4" maxlength="4000" class="mt-2 block w-full rounded-xl border-slate-300 text-sm">{{ old('reason_for_visit') }}</textarea>
+                                <template x-if="aiLockedSchedule"><input type="hidden" name="reason_for_visit" :value="$refs.reasonForVisit ? $refs.reasonForVisit.value : ''"></template>
                     @error('reason_for_visit') <span class="mt-1 block text-sm text-rose-600">{{ $message }}</span> @enderror
                 </label>
                 <details class="rounded-2xl border border-slate-200 p-4">

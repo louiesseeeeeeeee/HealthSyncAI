@@ -1236,7 +1236,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                     $doc['time'] = \Carbon\Carbon::parse($mAppt[2])->format('H:i');
                 } catch (\Throwable) {}
             }
-            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:[^\n]*?\b(Physician|Dentist)\b/i', $am, $mSp)) {
                 $doc['provider_type'] = strtolower($mSp[1]);
             }
             if (preg_match('/(?:Mobile\s*&\s*)?Email(?:\s*Address)?:[^\n]*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i', $am, $mRevEm)) {
@@ -1351,13 +1351,13 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             : '';
 
         foreach ($aMsgs->reverse() as $am) {
-            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mFinalSp)) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:[^\n]*?\b(Physician|Dentist)\b/i', $am, $mFinalSp)) {
                 $doc['provider_type'] = strtolower($mFinalSp[1]);
                 break;
             }
         }
         foreach ($aMsgs->reverse() as $am) {
-            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mFinalSp)) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:[^\n]*?\b(Physician|Dentist)\b/i', $am, $mFinalSp)) {
                 $doc['provider_type'] = strtolower($mFinalSp[1]);
                 break;
             }
