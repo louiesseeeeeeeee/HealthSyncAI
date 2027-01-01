@@ -180,6 +180,18 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                         if ($t >= $lStart && $t < $lEnd) return null;
                         $nowManilaSlot = \Carbon\Carbon::now('Asia/Manila');
                         $slotManila = \Carbon\Carbon::parse($date . ' ' . $t, 'Asia/Manila');
+                        if ($slotManila->isSunday()) return null;
+                        $chRow = \App\Models\ClinicHoursSetting::forCampus($cKey);
+                        if ($slotManila->isSaturday()) {
+                            if (! ($chRow->saturday_open ?? true)) return null;
+                            $cOpen = \Carbon\Carbon::parse($date . ' ' . ($chRow->saturday_start ?? '09:00'), 'Asia/Manila');
+                            $cClose = \Carbon\Carbon::parse($date . ' ' . ($chRow->saturday_end ?? '18:00'), 'Asia/Manila');
+                        } else {
+                            if (! ($chRow->weekday_open ?? true)) return null;
+                            $cOpen = \Carbon\Carbon::parse($date . ' ' . ($chRow->weekday_start ?? '08:00'), 'Asia/Manila');
+                            $cClose = \Carbon\Carbon::parse($date . ' ' . ($chRow->weekday_end ?? '21:00'), 'Asia/Manila');
+                        }
+                        if ($slotManila->lt($cOpen) || $slotManila->gte($cClose)) return null;
                         if ($slotManila->lessThanOrEqualTo($nowManilaSlot->copy()->addMinutes(30))) return null;
                         $existing = $dailyAll->get($t);
                         if ($existing && isset($existing['remaining']) && (int) $existing['remaining'] <= 0) return null;
@@ -340,6 +352,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             . "2. CLINIC HOURS: When asked about clinic hours TODAY (or a specific day like tomorrow/Saturday), state ONLY that specific day's hours for {$activeCampusName} (do NOT list other days unless asked for weekly hours). Use **bold** text and • bullets (NEVER use * asterisks). DO NOT list provider schedules or slots unless asked about booking or available schedules.\n"
             . "3. ASK PROVIDER TYPE FIRST: When asked about booking or available schedules WITHOUT specifying Physician or Dentist, ask first whether they need a Physician (Medical) or a Dentist (Dental).\n"
             . "4. CLEAN SCANNABLE SCHEDULE TEMPLATE (THIS WEEK ONLY): Once they specify Physician or Dentist, format the response using this exact clean template (do NOT repeat the shift range alongside the open times, and exclude any fully booked hours):
+                4B. CLINIC SCHEDULING CUTOFF RULE: Booking within 1 hour before clinic closing or off-shift (current Manila time: {$nowManila->format('g:i A')}) reserves the first opening hour (e.g., 8:00 AM on weekdays, 9:00 AM on Saturdays) on the current/next clinic day for staff review. Booking during clinic hours at least 1 hour before closing allows the opening slot if available. Whenever a visitor books off-shift or within 1 hour of closing, explicitly note in your confirmation reply that their opening slot is reserved for clinic staff review.
 **[Physician or Dentist] — [Provider Name]** ([Campus Name])
 • **[Day, Date]**
   Open times: [comma-separated available hours]
