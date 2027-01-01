@@ -1219,6 +1219,9 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mSp)) {
                 $doc['provider_type'] = strtolower($mSp[1]);
             }
+            if (preg_match('/(?:Mobile\s*&\s*)?Email(?:\s*Address)?:[^\n]*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i', $am, $mRevEm)) {
+                $doc['email'] = strtolower(trim($mRevEm[1]));
+            }
             if (preg_match('/Home\s*Address:\s*\*{0,2}([^\n*]+)/i', $am, $mRevAddr)) {
                 $doc['address'] = trim($mRevAddr[1]);
             } elseif (preg_match('/for your \*\*(Physician|Dentist)\*\* appointment|switched your (?:appointment request|booking) to a \*\*(Physician|Dentist)\*\*/i', $am, $mSp2)) {
@@ -1327,9 +1330,10 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             ? ' on ' . \Carbon\Carbon::parse($doc['date'])->format('l, M j, Y') . ' at ' . \Carbon\Carbon::parse($doc['time'])->format('g:i A')
             : '';
 
+        $recSpec = ucfirst($doc['provider_type']);
         $summary = "• Patient: {$patientDisplay}{$idDisplay}\n"
             . "• Chief Concern: {$concernLine}\n"
-            . "• Recommended Specialist: {$specLabel} (Scheduled Visit{$schedDisplay})\n"
+            . "• Recommended Specialist: {$recSpec} (Scheduled Visit{$schedDisplay})\n"
             . "• Clinic Reminder: Always bring and wear a face mask before entering the clinic and bring your WCC Student ID.";
 
 
