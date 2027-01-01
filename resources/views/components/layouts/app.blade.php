@@ -21,8 +21,10 @@
         };
     }
 @endphp
-<link rel="icon" type="image/svg+xml" href="{{ asset('healthsyncai-favicon.svg?v=2') }}">
-<title>{{ $pageLabel }} · HealthSyncAI</title>
+<link rel="icon" type="image/svg+xml" href="{{ asset('healthsyncai-favicon.svg?v=3') }}">
+<link rel="icon" type="image/png" href="{{ asset('images/healthsyncai-favicon.png?v=3') }}">
+<link rel="shortcut icon" href="{{ asset('favicon.ico?v=3') }}">
+        <title>{{ $pageLabel }} · HealthSyncAI</title>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles

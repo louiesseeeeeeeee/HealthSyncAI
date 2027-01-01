@@ -78,6 +78,12 @@ class ProvisionAccount
                 metadata: ['source' => 'super_admin'],
             );
 
+            if (! $user->isStudent()) {
+                try {
+                    $user->notify(new \App\Notifications\StaffAccountCreatedNotification((string) $validated['password']));
+                } catch (\Throwable) {}
+            }
+
             return $user;
         });
     }

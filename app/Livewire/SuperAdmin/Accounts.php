@@ -465,12 +465,12 @@ class Accounts extends Component
 
         $deliveryFailed = false;
         try {
-            $user->notify(new AccountDecisionNotification(
+            if ($user->isStudent()) { $user->notify(new AccountDecisionNotification(
                 'accepted',
                 'Your HealthSyncAI application was accepted. Your approved workspace is now available.',
                 role: $user->roleLabel(),
             ));
-        } catch (ResendDeliveryException) {
+        } } catch (ResendDeliveryException) {
             $deliveryFailed = true;
         }
 
@@ -492,12 +492,12 @@ class Accounts extends Component
         // 1. Send the rejection email BEFORE deleting the user record
         $deliveryFailed = false;
         try {
-            $user->notify(new AccountDecisionNotification(
+            if ($user->isStudent()) { $user->notify(new AccountDecisionNotification(
                 'rejected',
                 'Your HealthSyncAI application was not accepted. You may reapply using this email address or contact the clinic administrator if you believe this decision was made in error.',
                 $user->roleLabel(),
             ));
-        } catch (ResendDeliveryException) {
+        } } catch (ResendDeliveryException) {
             $deliveryFailed = true;
         }
 
