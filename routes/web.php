@@ -181,7 +181,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                         $nowManilaSlot = \Carbon\Carbon::now('Asia/Manila');
                         $slotManila = \Carbon\Carbon::parse($date . ' ' . $t, 'Asia/Manila');
                         if ($slotManila->isSunday()) return null;
-                        $chRow = \App\Models\ClinicHoursSetting::forCampus($cKey);
+                        $chRow = \App\Models\ClinicHoursSetting::forCampus($cKey ?? $activeCampusKey ?? 'qc');
                         if ($slotManila->isSaturday()) {
                             if (! ($chRow->saturday_open ?? true)) return null;
                             $cOpen = \Carbon\Carbon::parse($date . ' ' . ($chRow->saturday_start ?? '09:00'), 'Asia/Manila');
