@@ -3,7 +3,7 @@
 <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
 <p class="text-xs font-semibold uppercase tracking-wide text-blue-700">Private visit status</p>
 <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Verify to view your status</h1>
-<div class="mt-5"></div>
+<div class="mt-5">@livewire('patient-identity-verification-challenge', ['subjectType' => 'check_in', 'subjectId' => $checkInId])</div>
 </section>
 @else
 <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
