@@ -1330,6 +1330,12 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             ? ' on ' . \Carbon\Carbon::parse($doc['date'])->format('l, M j, Y') . ' at ' . \Carbon\Carbon::parse($doc['time'])->format('g:i A')
             : '';
 
+        foreach ($aMsgs->reverse() as $am) {
+            if (preg_match('/Specialist(?:\s*&\s*(?:Selected\s*)?Schedule)?:\s*\*{0,2}(Physician|Dentist)/i', $am, $mFinalSp)) {
+                $doc['provider_type'] = strtolower($mFinalSp[1]);
+                break;
+            }
+        }
         $recSpec = ucfirst($doc['provider_type']);
         $summary = "• Patient: {$patientDisplay}{$idDisplay}\n"
             . "• Chief Concern: {$concernLine}\n"
