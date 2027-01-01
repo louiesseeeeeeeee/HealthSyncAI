@@ -3,9 +3,7 @@
         <div class="mx-auto max-w-2xl space-y-5">
             <header class="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
                 <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-1.5">
-                        <x-wcc-logo image-class="h-10 w-10" />
-                    </div>
+                    <x-wcc-logo image-class="h-10 w-10" />
                     <div class="min-w-0">
                         <p class="text-base font-bold tracking-tight text-slate-900">HealthSyncAI</p>
                         <p class="text-xs font-medium text-slate-500">Patient Visit &amp; Live Queue Tracker</p>
