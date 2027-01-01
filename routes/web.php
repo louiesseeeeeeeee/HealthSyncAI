@@ -275,6 +275,62 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
             ->pluck('text')
             ->values();
         $latestPatientMsg = (string) ($patientMsgs->last() ?? '');
+        if ($latestPatientMsg !== '' && preg_match('/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i', $latestPatientMsg, $mTopT)) {
+            $topH = (int) $mTopT[1];
+            $topMin = isset($mTopT[2]) && $mTopT[2] !== '' ? (int) $mTopT[2] : 0;
+            $topMer = strtolower($mTopT[3]);
+            if ($topMer === 'pm' && $topH < 12) $topH += 12;
+            if ($topMer === 'am' && $topH === 12) $topH = 0;
+            $topPm = $topH * 60 + $topMin;
+
+            $nowTop = \Carbon\Carbon::now('Asia/Manila');
+            $chTop = \App\Models\ClinicHoursSetting::forCampus($activeCampusKey);
+            $isSatTop = $nowTop->isSaturday();
+            $todayOpenTop = ! $nowTop->isSunday() && ($isSatTop ? (bool) ($chTop->saturday_open ?? true) : (bool) ($chTop->weekday_open ?? true));
+            $openTodayTop = \Carbon\Carbon::parse($nowTop->toDateString() . ' ' . ($isSatTop ? ($chTop->saturday_start ?? '09:00') : ($chTop->weekday_start ?? '08:00')), 'Asia/Manila');
+            $closeTodayTop = \Carbon\Carbon::parse($nowTop->toDateString() . ' ' . ($isSatTop ? ($chTop->saturday_end ?? '18:00') : ($chTop->weekday_end ?? '21:00')), 'Asia/Manila');
+            $isOffShiftTop = ! $todayOpenTop || $nowTop->lt($openTodayTop) || $nowTop->gte($closeTodayTop);
+
+            if ($isOffShiftTop) {
+                $targetTop = $nowTop->copy()->startOfDay();
+                if (! $todayOpenTop || $nowTop->gte($closeTodayTop)) {
+                    do {
+                        $targetTop->addDay();
+                    } while ($targetTop->isSunday() || ($targetTop->isSaturday() ? ! ($chTop->saturday_open ?? true) : ! ($chTop->weekday_open ?? true)));
+                }
+                $reqTopDate = $targetTop->toDateString();
+                if (preg_match('/\btomorrow\b/i', $latestPatientMsg)) {
+                    $reqTopDate = $nowTop->copy()->addDay()->toDateString();
+                } elseif (preg_match('/\btoday\b/i', $latestPatientMsg)) {
+                    $reqTopDate = $nowTop->toDateString();
+                } elseif (preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?)\b/i', $latestPatientMsg, $mTopDt)) {
+                    try {
+                        $clTopDt = preg_replace('/\s+/', ' ', trim(str_replace('.', '', $mTopDt[1])));
+                        if (! preg_match('/\b20\d{2}\b/', $clTopDt)) {
+                            $clTopDt .= ', ' . ($nowTop->month === 12 && str_starts_with(strtolower($clTopDt), 'jan') ? ($nowTop->year + 1) : $nowTop->year);
+                        }
+                        $reqTopDate = \Carbon\Carbon::parse($clTopDt, 'Asia/Manila')->toDateString();
+                    } catch (\Throwable) {}
+                } elseif (preg_match('/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i', $latestPatientMsg, $mTopWd)) {
+                    $wdLow = strtolower($mTopWd[1]);
+                    $reqTopDate = strtolower($nowTop->format('l')) === $wdLow
+                        ? $nowTop->toDateString()
+                        : $nowTop->copy()->next($wdLow)->toDateString();
+                }
+
+                $tOpenStr = $targetTop->isSaturday() ? ($chTop->saturday_start ?? '09:00') : ($chTop->weekday_start ?? '08:00');
+                $tOpenObj = \Carbon\Carbon::parse($targetTop->toDateString() . ' ' . $tOpenStr, 'Asia/Manila');
+                $tOpenM = ((int) $tOpenObj->format('H')) * 60 + ((int) $tOpenObj->format('i'));
+
+                if ($reqTopDate === $targetTop->toDateString() && $topPm >= $tOpenM && $topPm < ($tOpenM + 60)) {
+                    $origLbl = $tOpenObj->format('g:i A');
+                    $nextLbl = $tOpenObj->copy()->addHour()->format('g:i A');
+                    return response()->json([
+                        'reply' => "Because you are booking off-shift (current time: **{$nowTop->format('g:i A')}**), the first opening hour (**{$origLbl}**) on **{$targetTop->format('l, M j, Y')}** is reserved for clinic staff review and is unavailable—so bookings move starting to the next hour (**{$nextLbl}**).\n\nWhat is your preferred appointment time on **{$targetTop->format('l, M j, Y')}** (from **{$nextLbl}** onward)?",
+                    ]);
+                }
+            }
+        }
         $patientMsgText = $latestPatientMsg !== '' ? ($latestPatientMsg . ' ' . $patientMsgs->implode(' ')) : '';
         $extractedSid = null;
         if (preg_match('/\b\d{2}[[:space:]]*-?[[:space:]]*(?:QC|AC|ANT)[[:space:]]*-?[[:space:]]*\d{4,6}\b/i', $patientMsgText, $sidMatch)) {
