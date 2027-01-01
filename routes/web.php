@@ -557,6 +557,16 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                     $rday = strtolower(\Carbon\Carbon::parse($clPre, 'Asia/Manila')->format('l'));
                 } catch (\Throwable) {}
             }
+            if ($rday === '' && preg_match('/\\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?)\\b/i', $preAllText, $mPreDt)) {
+                try {
+                    $nowPre = \Carbon\Carbon::now('Asia/Manila');
+                    $clPre = preg_replace('/\\s+/', ' ', trim(str_replace('.', '', $mPreDt[1])));
+                    if (! preg_match('/\\b20\\d{2}\\b/', $clPre)) {
+                        $clPre .= ', ' . ($nowPre->month === 12 && str_starts_with(strtolower($clPre), 'jan') ? ($nowPre->year + 1) : $nowPre->year);
+                    }
+                    $rday = strtolower(\Carbon\Carbon::parse($clPre, 'Asia/Manila')->format('l'));
+                } catch (\Throwable) {}
+            }
             $isSat = $rday === 'saturday';
 
             $safeTime = function (mixed $rawVal, string $fallback): \Carbon\Carbon {
