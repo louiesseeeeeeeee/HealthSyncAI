@@ -174,7 +174,7 @@ function healthSyncGuidedIntake() {
                     const extractedId = idMatch[0].toUpperCase();
                     const idCampus = extractedId.includes('-AC') ? 'Antipolo' : 'QC';
                     const campusInput = document.querySelector('#patient-check-in-form input[name="campus"]');
-                    const currentCampusRaw = String(campusInput?.value || '').trim();
+                    const currentCampusRaw = String(window.__healthsyncActiveCampus || campusInput?.value || '').trim();
                     const currentCampus = currentCampusRaw.toLowerCase().includes('anti') ? 'Antipolo' : (currentCampusRaw !== '' ? 'QC' : null);
 
                     if (currentCampus && idCampus !== currentCampus) {
@@ -272,9 +272,23 @@ function healthSyncGuidedIntake() {
             if (shouldTransfer && mismatch) {
                 if (!data) {
                     this.pendingTransferCampus = mismatch;
+                    this._skipNextSwitchNotice = true;
                     this.applyCampusTransfer(mismatch);
                     const targetHrs = mismatch.targetCampus === 'Antipolo' ? this.campusHours.antipolo : this.campusHours.qc;
-                    this.addMessage('assistant', `Confirmed! I have switched your active campus and will transfer your record to ${mismatch.targetLabel} when you submit your appointment. By the way, the clinic hours at ${mismatch.targetLabel} are ${targetHrs}. Please tell me your symptoms or preferred appointment date so we can continue.`);
+                    const lastPat = [...this.messages].reverse().find(m => m.speaker === 'patient');
+                    if (lastPat && lastPat.text) {
+                        this.addMessage('assistant', `Confirmed! Switched to ${mismatch.targetLabel} (Clinic Hours: ${targetHrs}).`);
+                        this.loading = true;
+                        fetch('{{ route('patient-check-in.ai-intake') }}', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                            body: JSON.stringify({ action: 'chat', messages: this.messages, campus: mismatch.targetCampus }),
+                        }).then(r => r.json()).then(d => {
+                            if (d && d.reply) this.addMessage('assistant', d.reply);
+                        }).finally(() => { this.loading = false; });
+                    } else {
+                        this.addMessage('assistant', `Confirmed! I have switched your active campus and will transfer your record to ${mismatch.targetLabel} when you submit your appointment. By the way, the clinic hours at ${mismatch.targetLabel} are ${targetHrs}. Please tell me your symptoms or preferred appointment date so we can continue.`);
+                    }
                     return;
                 }
                 this.applyCampusTransfer(mismatch);
@@ -423,6 +437,7 @@ function healthSyncGuidedIntake() {
             const label = norm === 'Antipolo' ? 'WCC Antipolo Campus' : 'WCC Quezon City (QC) Campus';
             const hrs = norm === 'Antipolo' ? (this.campusHours?.antipolo || '8:00 AM – 5:00 PM') : (this.campusHours?.qc || '8:00 AM – 5:00 PM');
             this.started = true;
+            if (this._skipNextSwitchNotice) { this._skipNextSwitchNotice = false; return; }
             this.addMessage('assistant', `Campus Switched: You are now viewing and booking under ${label} (Clinic Hours: ${hrs}). Any guided intake or form you submit below will be submitted directly to ${label}.`);
         },
         handlePresenceChange(detail) {
