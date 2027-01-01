@@ -63,16 +63,27 @@ class AppointmentAvailability
     public function isFirstOpeningHourBlockedByCutoff(Carbon $slotStart, ?ClinicHoursSetting $hours): bool
     {
         $now = ClinicTime::now();
-        if ($slotStart->toDateString() <= $now->toDateString()) return false;
-        $openStr = $slotStart->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
+        if ($slotStart->toDateString() < $now->toDateString()) return false;
+        $openStr = $slotStart->isSaturday() ? ($hours?->saturday_start ?? '09:00') : ($hours?->weekday_start ?? '08:00');
         if ((int) $slotStart->format('G') !== (int) explode(':', $openStr)[0]) return false;
-        $todayOpen = ! $now->isSunday() && ($now->isSaturday() ? (bool) ($hours?->saturday_open ?? false) : (bool) ($hours?->weekday_open ?? true));
-        if (! $todayOpen) return true;
-        $tStart = $now->isSaturday() ? ($hours?->saturday_start ?? '08:00') : ($hours?->weekday_start ?? '08:00');
-        $tEnd = $now->isSaturday() ? ($hours?->saturday_end ?? '12:00') : ($hours?->weekday_end ?? '17:00');
+
+        // Find the immediate upcoming clinic day (today if before today's close, otherwise next open day)
+        $todayOpen = ! $now->isSunday() && ($now->isSaturday() ? (bool) ($hours?->saturday_open ?? true) : (bool) ($hours?->weekday_open ?? true));
+        $tStart = $now->isSaturday() ? ($hours?->saturday_start ?? '09:00') : ($hours?->weekday_start ?? '08:00');
+        $tEnd = $now->isSaturday() ? ($hours?->saturday_end ?? '18:00') : ($hours?->weekday_end ?? '21:00');
         $openAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tStart);
         $closeAt = ClinicTime::parseAppointment($now->toDateString() . ' ' . $tEnd);
-        return $now->lt($openAt) || $now->gte($closeAt->copy()->subHour());
+
+        $isOffShiftOrLastHour = ! $todayOpen || $now->lt($openAt) || $now->gte($closeAt->copy()->subHour());
+        if (! $isOffShiftOrLastHour) return false;
+
+        $targetClinicDay = $now->copy()->startOfDay();
+        if (! $todayOpen || $now->gte($closeAt->copy()->subHour())) {
+            do {
+                $targetClinicDay->addDay();
+            } while ($targetClinicDay->isSunday() || ($targetClinicDay->isSaturday() ? ! ($hours?->saturday_open ?? true) : ! ($hours?->weekday_open ?? true)));
+        }
+        return $slotStart->toDateString() === $targetClinicDay->toDateString();
     }
 
     public function dailySlots(
@@ -226,7 +237,7 @@ class AppointmentAvailability
                 'closed' => $lunchBreak,
                 'provider_available' => $providerAvailable,
                 'cutoff_reserved' => $cutoffBlocked,
-                'available' => ! $past
+                'available' => ! $past && ! $cutoffBlocked
                     && ! $lunchBreak
                     && $providerAvailable
                     && $remaining > 0,
