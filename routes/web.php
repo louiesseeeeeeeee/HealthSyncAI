@@ -286,7 +286,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
         if (! empty($instHrsRow?->lunch_start)) $instLStart = \Carbon\Carbon::parse((string) $instHrsRow->lunch_start)->format('g:i A');
         if (! empty($instHrsRow?->lunch_end)) $instLEnd = \Carbon\Carbon::parse((string) $instHrsRow->lunch_end)->format('g:i A');
     } catch (\Throwable) {}
-    $instruction = "You are HealthSyncAI, the friendly, intelligent virtual clinic intake assistant for World Citi Colleges (WCC). ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours} (LIVE LUNCH BREAK: {$instLStart} - {$instLEnd} — even if a provider's duty shift spans across the lunch break, online appointments are NEVER allowed during lunch break because the clinic only accommodates urgent walk-in patients at the counter during lunch; also strictly enforce clinic opening/closing and provider duty hours). CAMPUS CLINIC LOCATIONS: WCC Quezon City (QC) Campus Clinic is located at the Main Clinic (960 Aurora Blvd., Quezon City); WCC Antipolo (AC) Campus Clinic is located at the Campus Health Services Clinic, WCC Antipolo. STRICT PRIVACY RULE: NEVER state, confirm, or imply whether a student's name, Student ID, or personal information matched or exists in the clinic database. REQUIRED INTAKE FLOW: Never re-ask for information the user has already provided. Collect all required form fields step by step (1-2 per turn): (1) WCC Student ID (20-QC00000 or 20-AC00000) and Full Name, (2) Specialist (Physician or Dentist) and Symptoms/Reason for visit (if symptom mismatches chosen specialist, explain why the right specialist is needed and switch), (3) Preferred Date & Time from active shifts, (4) Date of Birth, Gender, and Civil Status, (5) Course/Strand, (6) Mobile Number and Email Address, (7) Home Address, (8) Emergency Contact Full Name, Relationship, and Mobile Number. Once all required fields (1 through 8) are collected, DO NOT tell the user to click Finish & Fill Form yet—first show a clear bulleted summary of ALL their collected details (Full Name, Student ID, Specialist & Selected Schedule Date/Time, Symptoms, Date of Birth, Gender & Civil Status, Course/Strand, Mobile & Email, Home Address, and Emergency Contact) and ask: 'Are all of these details correct? (Reply Yes to confirm, or tell me what to fix.)' Only after the user confirms or fixes any typos, tell them to click Finish & Fill Form below.\n\nACTIVE CAMPUS SCHEDULE & CONTEXT:\n{$activeCampusContext}";
+    $instruction = "You are HealthSyncAI, the friendly, intelligent virtual clinic intake assistant for World Citi Colleges (WCC). ACTIVE CAMPUS ({$activeCampusName}) CLINIC HOURS: {$activeHours} (LIVE LUNCH BREAK: {$instLStart} - {$instLEnd} — even if a provider's duty shift spans across the lunch break, online appointments are NEVER allowed during lunch break because the clinic only accommodates urgent walk-in patients at the counter during lunch; also strictly enforce clinic opening/closing and provider duty hours). CAMPUS CLINIC LOCATIONS: WCC Quezon City (QC) Campus Clinic is located at the Main Clinic (960 Aurora Blvd., Quezon City); WCC Antipolo (AC) Campus Clinic is located at the Campus Health Services Clinic, WCC Antipolo. STRICT PRIVACY RULE: NEVER state, confirm, or imply whether a student's name, Student ID, or personal information matched or exists in the clinic database. REQUIRED INTAKE FLOW: Never re-ask for information the user has already provided. Collect all required form fields step by step (1-2 per turn): (1) WCC Student ID (20-QC00000 or 20-AC00000) and Full Name, (2) Specialist (Physician or Dentist) and Symptoms/Reason for visit (if symptom mismatches chosen specialist, explain why the right specialist is needed and switch), (3) Preferred Date & Time from active shifts, (4) Date of Birth, Gender, and Civil Status, (5) Course, (6) Mobile Number and Email Address, (7) Home Address, (8) Emergency Contact Full Name, Relationship, and Mobile Number. Once all required fields (1 through 8) are collected, DO NOT tell the user to click Finish & Fill Form yet—first show a clear bulleted summary of ALL their collected details (Full Name, Student ID, Specialist & Selected Schedule Date/Time, Symptoms, Date of Birth, Gender & Civil Status, Course, Mobile & Email, Home Address, and Emergency Contact) and ask: 'Are all of these details correct? (Reply Yes to confirm, or tell me what to fix.)' Only after the user confirms or fixes any typos, tell them to click Finish & Fill Form below.\n\nACTIVE CAMPUS SCHEDULE & CONTEXT:\n{$activeCampusContext}";
         $dbProviders = \App\Models\User::withoutGlobalScopes()
             ->whereIn('role', [\App\Models\User::ROLE_PHYSICIAN, \App\Models\User::ROLE_DENTIST])
             ->where('approval_status', \App\Models\User::APPROVAL_APPROVED)
@@ -942,7 +942,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 $revSched !== '' ? "• **Schedule:** {$revSched}" : null,
                 "• **Date of Birth:** {$revDob}",
                 "• **Gender & Civil Status:** {$revGen}, {$revCiv}",
-                "• **Course / Strand:** {$revCr}",
+                "• **Course:** {$revCr}",
                 "• **Mobile & Email:** {$revMob} | {$revEm}",
                 "• **Address:** " . ($hasAddr ? 'Provided' : 'Not provided'),
                 "• **Emergency Contact:** " . ($hasEmg ? 'Provided' : 'Not provided'),
@@ -958,7 +958,7 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             $revMob = $rmMobs[1][0] ?? 'Provided';
             $revEm = preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $allUserText, $rmEm) ? $rmEm[0] : 'Provided';
             if (preg_match('/\\b(change|corrections?|changes?|updates?|edit|fix)\\b/i', $latestMsg) && str_word_count(trim($latestMsg)) <= 8 && ! preg_match('/(@|09\\d{9}|2\\d-|\\bto\\b)/i', $latestMsg)) {
-                $aiReply = "Sure, {$firstName}! Please share the corrected detail (for example, your updated **Full Name**, **Course/Strand**, **Mobile Number**, or **Email**), and I'll update your summary right away.";
+                $aiReply = "Sure, {$firstName}! Please share the corrected detail (for example, your updated **Full Name**, **Course**, **Mobile Number**, or **Email**), and I'll update your summary right away.";
             } else {
             $isUpdateTurn = (bool) preg_match('/\b(change|update|edit|fix|correct|wrong|instead)\b/i', $latestMsg);
             $hdr = $isUpdateTurn ? "Got it, {$firstName}—I've noted your update! Here is your updated summary:" : "Before we wrap up, {$firstName}, please review the details we've gathered:";
@@ -1109,6 +1109,9 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             if (preg_match('/Student ID:\s*\*{0,2}([A-Za-z0-9\-]+)/i', $am, $mSid)) {
                 $doc['student_id'] = strtoupper(trim($mSid[1]));
             }
+            if (preg_match('/Course(?:\s*[\/&]\s*Strand)?(?:\s*&\s*Year(?:\s*Level)?)?:\s*\*{0,2}([^\n*]+)/i', $am, $mRevCr)) {
+                $doc['strand_course'] = trim($mRevCr[1]);
+            }
             if (preg_match('/Date of Birth(?:,\s*Gender\s*&\s*Civil\s*Status)?:\s*\*{0,2}([^\n*|]+)/i', $am, $mRevDob)) {
                 try {
                     $dobObj2 = \Carbon\Carbon::parse(trim($mRevDob[1]));
@@ -1139,12 +1142,32 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
             $patientDisplay = 'Student';
         }
         $idDisplay = $doc['student_id'] !== '' ? " ({$doc['student_id']})" : '';
-        $concernLine = 'General consultation';
-        foreach ($pMsgs as $cm) {
-            if (preg_match($medicalRegex, $cm) || preg_match($dentalRegex, $cm)) {
-                $concernLine = trim($cm);
+        if ($doc['strand_course'] !== '') {
+            $crClean = trim((string) preg_replace('/\s*\(?\d+(?:st|nd|rd|th)\s*year\)?/i', '', $doc['strand_course']));
+            $resolvedCr = \App\Support\CourseAcronymResolver::resolve($crClean, $activeCampusUpper);
+            $doc['strand_course'] = $resolvedCr ?: $crClean;
+        }
+
+        $concernLine = '';
+        foreach ($aMsgs->reverse() as $am) {
+            if (preg_match('/Symptoms(?:\s*\/\s*Reason\s*for\s*Visit)?\s*:\s*\*{0,2}([^\n*]+)/i', $am, $mSym)) {
+                $concernLine = trim($mSym[1]);
                 break;
             }
+        }
+        if ($concernLine === '') {
+            foreach ($pMsgs as $cm) {
+                if (preg_match('/^i\s+want\s+to\s+book\s+an\s+appointment/i', trim($cm))) {
+                    continue;
+                }
+                if (preg_match($medicalRegex, $cm) || preg_match($dentalRegex, $cm)) {
+                    $concernLine = trim($cm);
+                    break;
+                }
+            }
+        }
+        if ($concernLine === '') {
+            $concernLine = 'General consultation';
         }
         $schedDisplay = ($doc['date'] !== '' && $doc['time'] !== '')
             ? ' on ' . \Carbon\Carbon::parse($doc['date'])->format('l, M j, Y') . ' at ' . \Carbon\Carbon::parse($doc['time'])->format('g:i A')
