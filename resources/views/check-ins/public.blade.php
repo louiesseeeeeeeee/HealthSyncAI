@@ -123,7 +123,7 @@ html, body {
 
 <div class="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
                 <a href="{{ route('patient-check-in') }}" class="flex min-w-0 items-center gap-3 font-semibold tracking-tight text-slate-900">
-                    <x-wcc-logo image-class="h-8 w-auto" />
+                    <x-wcc-logo image-class="h-7 w-7" />
                     <span>HealthSyncAI <span class="ml-2 text-[10px] font-medium uppercase tracking-wide text-slate-500">Clinic portal</span></span>
                 </a>
                 <div class="public-portal-pills flex flex-wrap items-center gap-3">

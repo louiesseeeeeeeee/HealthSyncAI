@@ -159,7 +159,7 @@
     aria-label="{{ $sidebar['ariaLabel'] }}"
 >
     <div class="brand">
-        <x-wcc-logo image-class="h-9 w-auto" class="shrink-0" />
+        <x-wcc-logo image-class="h-7 w-7" class="shrink-0" />
         <div>
             <h2>HealthSyncAI</h2>
             <p>{{ $sidebar['subtitle'] }}</p>
