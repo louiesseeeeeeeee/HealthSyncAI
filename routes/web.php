@@ -1099,11 +1099,22 @@ Which **date and time** works best for you?" : "{$spiel}There are currently no a
                 $doc['provider_type'] = strtolower(($mSp2[1] ?? '') !== '' ? $mSp2[1] : ($mSp2[2] ?? 'physician'));
             }
             if (preg_match('/Full Name:\s*\*{0,2}([^\n*]+)/i', $am, $mFn)) {
-                $fnParts = preg_split('/\s+/', trim($mFn[1]));
-                if (count($fnParts) >= 2) {
-                    $doc['first_name'] = $fnParts[0];
-                    $doc['last_name'] = $fnParts[count($fnParts) - 1];
-                    $doc['middle_name'] = count($fnParts) > 2 ? implode(' ', array_slice($fnParts, 1, -1)) : '';
+                $rawFn = trim($mFn[1]);
+                if (str_contains($rawFn, ',')) {
+                    [$lnPart, $restPart] = array_map('trim', explode(',', $rawFn, 2));
+                    $restWords = preg_split('/\s+/', $restPart, -1, PREG_SPLIT_NO_EMPTY);
+                    if ($lnPart !== '' && ! empty($restWords)) {
+                        $doc['last_name'] = $lnPart;
+                        $doc['first_name'] = $restWords[0];
+                        $doc['middle_name'] = count($restWords) > 1 ? implode(' ', array_slice($restWords, 1)) : '';
+                    }
+                } else {
+                    $fnParts = preg_split('/\s+/', $rawFn, -1, PREG_SPLIT_NO_EMPTY);
+                    if (count($fnParts) >= 2) {
+                        $doc['first_name'] = $fnParts[0];
+                        $doc['last_name'] = $fnParts[count($fnParts) - 1];
+                        $doc['middle_name'] = count($fnParts) > 2 ? implode(' ', array_slice($fnParts, 1, -1)) : '';
+                    }
                 }
             }
             if (preg_match('/Student ID:\s*\*{0,2}([A-Za-z0-9\-]+)/i', $am, $mSid)) {
