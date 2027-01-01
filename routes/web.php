@@ -299,11 +299,21 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                     } while ($targetTop->isSunday() || ($targetTop->isSaturday() ? ! ($chTop->saturday_open ?? true) : ! ($chTop->weekday_open ?? true)));
                 }
                 $reqTopDate = $targetTop->toDateString();
-                if (preg_match('/\btomorrow\b/i', $latestPatientMsg)) {
+                $dateSourceText = $latestPatientMsg;
+                if (! preg_match('/\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/i', $latestPatientMsg)) {
+                    $allTurns = collect($data['messages'])->pluck('text')->reverse();
+                    foreach ($allTurns as $turnTxt) {
+                        if (preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i', (string) $turnTxt)) {
+                            $dateSourceText = (string) $turnTxt;
+                            break;
+                        }
+                    }
+                }
+                if (preg_match('/\btomorrow\b/i', $dateSourceText)) {
                     $reqTopDate = $nowTop->copy()->addDay()->toDateString();
-                } elseif (preg_match('/\btoday\b/i', $latestPatientMsg)) {
+                } elseif (preg_match('/\btoday\b/i', $dateSourceText)) {
                     $reqTopDate = $nowTop->toDateString();
-                } elseif (preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?)\b/i', $latestPatientMsg, $mTopDt)) {
+                } elseif (preg_match('/\b((?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}(?:,?\s+\d{4})?)\b/i', $dateSourceText, $mTopDt)) {
                     try {
                         $clTopDt = preg_replace('/\s+/', ' ', trim(str_replace('.', '', $mTopDt[1])));
                         if (! preg_match('/\b20\d{2}\b/', $clTopDt)) {
@@ -311,7 +321,7 @@ Route::post('/patient-check-in', [PatientCheckInController::class, 'storePublic'
                         }
                         $reqTopDate = \Carbon\Carbon::parse($clTopDt, 'Asia/Manila')->toDateString();
                     } catch (\Throwable) {}
-                } elseif (preg_match('/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i', $latestPatientMsg, $mTopWd)) {
+                } elseif (preg_match('/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i', $dateSourceText, $mTopWd)) {
                     $wdLow = strtolower($mTopWd[1]);
                     $reqTopDate = strtolower($nowTop->format('l')) === $wdLow
                         ? $nowTop->toDateString()
