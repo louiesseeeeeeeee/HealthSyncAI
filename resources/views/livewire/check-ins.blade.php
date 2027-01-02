@@ -95,7 +95,55 @@
 
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>{{ match ($statusFilter) { 'queue' => 'Live queue', 'scheduled' => 'Scheduled appointments', 'cancelled' => 'Cancelled appointments', default => 'Check-in submissions' } }}</strong><small>{{ $statusFilter === 'scheduled' ? 'Appointments stay scheduled until the patient arrives. Register arrival only after the patient checks in at the clinic.' : ($statusFilter === 'cancelled' ? 'Cancelled appointments remain visible for staff reference.' : 'Review submitted information against the patient’s record before registering in queue.') }}</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
-            <div class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
+            <style>
+        .checkins-top-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            height: 14px;
+            margin-bottom: 6px;
+            border-radius: 9999px;
+            background: #f1f5f9;
+        }
+        .checkins-top-scroll::-webkit-scrollbar {
+            height: 10px;
+        }
+        .checkins-top-scroll::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        .checkins-top-scroll::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .checkins-table-wrap .health-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding-top: 0.75rem;
+            padding-bottom: 0.75rem;
+            white-space: nowrap;
+        }
+        .checkins-table-wrap .health-table tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        .checkins-table-wrap .health-table tbody tr:hover {
+            background-color: #f8fafc;
+        }
+    </style>
+    <div x-data="{
+        syncFromTop() { $refs.mainScroll.scrollLeft = $refs.topScroll.scrollLeft; },
+        syncFromMain() { $refs.topScroll.scrollLeft = $refs.mainScroll.scrollLeft; },
+        updateWidth() {
+            if ($refs.mainScroll && $refs.topInner) {
+                $refs.topInner.style.width = $refs.mainScroll.scrollWidth + 'px';
+            }
+        }
+    }" x-init="$nextTick(() => { updateWidth(); new ResizeObserver(() => updateWidth()).observe($refs.mainScroll); })" class="checkins-table-wrap">
+        <div x-ref="topScroll" @scroll="syncFromTop()" class="checkins-top-scroll" aria-label="Top horizontal table scrollbar">
+            <div x-ref="topInner" style="height: 1px;"></div>
+        </div>
+        <div x-ref="mainScroll" @scroll="syncFromMain()" class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
                 <table class="health-table">
                     <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
@@ -267,6 +315,7 @@
                     </tbody>
                 </table>
             </div>
+    </div>
             @error('appointmentArrival')
                 <p class="clinical-notice" role="alert">{{ $message }}</p>
             @enderror
