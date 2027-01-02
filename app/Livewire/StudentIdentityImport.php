@@ -291,6 +291,33 @@ class StudentIdentityImport extends Component
                 }
             }
 
+            $progRaw = trim((string) ($row['program'] ?? ''));
+            if ($progRaw !== '') {
+                $progNorm = strtolower((string) preg_replace('/[^a-z0-9]+/', ' ', $progRaw));
+                $qcOnlyKeys = ['radiologic technology', 'bsrt', 'entertainment and multimedia', 'bsemc', 'aviation', 'aeronautical', 'aircraft maintenance', 'avionics', 'flight operation'];
+                $antipoloOnlyKeys = ['biology', 'bs bio', 'pharmacy', 'bs pharm', 'physical therapy', 'bspt', 'nutrition and dietetics', 'bsnd', 'psychology', 'bs psych', 'accountancy', 'bsa', 'business administration', 'bsba', 'real estate', 'bsrem', 'information technology', 'bsit', 'hospitality management', 'bshm', 'tourism management', 'bstm', 'criminology', 'bscrim', 'communication', 'ba comm', 'public administration', 'bpa', 'secondary education', 'elementary education', 'education'];
+                $isQcCampus = in_array($activeCampus, ['qc', 'quezon_city', 'quezon city'], true);
+                $isAntipoloCampus = in_array($activeCampus, ['ac', 'antipolo', 'antipolo_city', 'antipolo city'], true);
+
+                if ($isQcCampus) {
+                    foreach ($antipoloOnlyKeys as $ak) {
+                        if (str_contains($progNorm, $ak)) {
+                            $campusMismatch = true;
+                            $errors[] = 'This course does not belong to WCC Quezon City Campus.';
+                            break;
+                        }
+                    }
+                } elseif ($isAntipoloCampus) {
+                    foreach ($qcOnlyKeys as $qk) {
+                        if (str_contains($progNorm, $qk)) {
+                            $campusMismatch = true;
+                            $errors[] = 'This course does not belong to WCC Antipolo Campus.';
+                            break;
+                        }
+                    }
+                }
+            }
+
             if ($schoolId !== '' && ($idCounts[$schoolId] ?? 0) > 1) {
                 $errors[] = 'This student ID appears more than once in the file.';
             } elseif ($schoolId !== '' && isset($existingIds[$schoolId])) {
