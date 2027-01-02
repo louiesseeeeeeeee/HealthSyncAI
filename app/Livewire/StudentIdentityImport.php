@@ -42,6 +42,12 @@ class StudentIdentityImport extends Component
      */
     public array $previewRows = [];
 
+    public function updatedUpload(): void
+    {
+        $this->previewRows = [];
+        $this->resetValidation();
+    }
+
     public function preview(StudentIdentityImportParser $parser, GeminiService $gemini): void
     {
         $validated = $this->validate([

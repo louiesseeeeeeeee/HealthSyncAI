@@ -89,7 +89,7 @@
                 </div>
 
                 <div class="clinical-form-actions" style="margin-top: 0.25rem; padding-top: 0.5rem; display: flex; align-items: center; gap: 0.75rem;">
-                    <button class="primary-button" type="submit" wire:loading.attr="disabled" wire:target="upload,preview" style="padding: 0.7rem 1.35rem; font-weight: 700;">
+                    <button class="primary-button" type="submit" wire:loading.attr="disabled" wire:target="upload,preview" style="padding: 0.7rem 1.35rem; font-weight: 700;" wire:loading.attr=\"disabled\" wire:target=\"upload,preview\">
                         <span wire:loading.remove wire:target="preview">Preview import</span>
                         <span wire:loading wire:target="preview">Reading file...</span>
                     </button>
