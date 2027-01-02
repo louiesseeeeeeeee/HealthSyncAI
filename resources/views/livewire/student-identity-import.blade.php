@@ -3,12 +3,19 @@
     .wcc-import-preview-table tbody tr {
         transition: background-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .wcc-import-preview-table tbody tr:hover {
-        background-color: #dbeafe !important;
+    table.wcc-import-preview-table tbody tr:hover,
+    table.wcc-import-preview-table tbody tr:focus-within {
+        background-color: #bfdbfe !important;
         box-shadow: inset 4px 0 0 #1d4ed8;
     }
-    .wcc-import-preview-table tbody tr:hover td {
-        background-color: transparent !important;
+    table.wcc-import-preview-table tbody tr:hover td,
+    table.wcc-import-preview-table tbody tr:focus-within td {
+        background-color: #bfdbfe !important;
+    }
+    table.wcc-import-preview-table tbody tr:hover input,
+    table.wcc-import-preview-table tbody tr:focus-within input {
+        border-color: #3b82f6 !important;
+        background-color: #eff6ff !important;
     }
 </style>
 
