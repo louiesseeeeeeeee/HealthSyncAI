@@ -18,7 +18,7 @@
         </div>
     @endif
         </div>
-        
+        @if (session()->has('status')) <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><div wire:key="status-{{ md5((string) session('status') . microtime(true)) }}" x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-transition.opacity.duration.300ms><p class="clinical-notice" role="status">{{ session('status') }}</p></div></div> @endif
         <div role="note" style="display:flex;align-items:center;gap:0.65rem;margin-bottom:1rem;padding:0.75rem 1rem;border-radius:0.75rem;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #0284c7;color:#334155;font-size:0.82rem;"><strong style="color:#0f172a;">Workflow Note:</strong> Queue waiting times are estimates for workflow planning only, not medical judgments. Review patients who may need urgent care using your clinical procedures.</div>
         <section class="directory-panel mb-4" style="padding: 1.35rem 1.5rem;">
             <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem;">
@@ -50,46 +50,42 @@
             </div>
         </div>
 
-        <div class="checkins-filter-bar">
-            <div class="checkins-filter-controls">
-                <div class="checkins-filter-group">
-                    <label for="checkin-status-filter" class="checkins-filter-label">Show:</label>
-                    <select id="checkin-status-filter" wire:model.live="statusFilter" class="filter-select checkins-filter-input">
-                        <option value="pending">Needs review</option>
-                        <option value="scheduled">Scheduled appointments</option>
-                        <option value="queue">Today's queue</option>
-                        <option value="rejected">Rejected requests</option>
-                        <option value="cancelled">Cancelled appointments</option>
-                    </select>
-                </div>
-
-                <div class="checkins-filter-group checkins-search-group">
-                    <label for="checkin-search-input" class="checkins-filter-label">Search:</label>
-                    <div class="checkins-search-box">
-                        <input
-                            id="checkin-search-input"
-                            type="text"
-                            wire:model.live.debounce.300ms="search"
-                            placeholder="Name, email, phone, ID, or reason..."
-                            class="filter-select checkins-filter-input"
-                            style="padding-right: 2rem;"
-                        />
-                        @if (trim($search) !== '')
-                            <button
-                                type="button"
-                                wire:click="$set('search', '')"
-                                aria-label="Clear search"
-                                style="position: absolute; right: 0.65rem; background: none; border: none; color: #64748b; font-weight: 700; cursor: pointer;"
-                            >&times;</button>
-                        @endif
-                    </div>
-                </div>
+        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 0.9rem; padding: 0.95rem 1.25rem; margin-bottom: 1.25rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.85rem 1.25rem;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; flex: 1 1 320px; min-width: 0;">
+                <label for="checkin-status-filter" style="font-size: 0.78rem; font-weight: 700; color: #1c3559;">Show:</label>
+                <select id="checkin-status-filter" wire:model.live="statusFilter" class="filter-select" style="flex: 1 1 180px; min-width: 0; background: #f8fafc;">
+                    <option value="pending">Needs review</option>
+                    <option value="scheduled">Scheduled appointments</option>
+                    <option value="queue">Today's queue</option>
+                    <option value="rejected">Rejected requests</option>
+                    <option value="cancelled">Cancelled appointments</option>
+                </select>
+            
+            <label for="checkin-search-input" style="font-size: 0.78rem; font-weight: 700; color: #1e3a5f; margin-left: 0.5rem;">Search:</label>
+            <div style="position: relative; display: inline-flex; align-items: center; flex: 2 1 220px; min-width: 0;">
+                <input
+                    id="checkin-search-input"
+                    type="text"
+                    wire:model.live.debounce.300ms="search"
+                    placeholder="Name, email, phone, ID, or reason..."
+                    class="filter-select"
+                    style="width: 100%; min-width: 0; background: #f8fafc; padding-right: 1.75rem;"
+                />
+                @if (trim($search) !== '')
+                    <button
+                        type="button"
+                        wire:click="$set('search', '')"
+                        aria-label="Clear search"
+                        style="position: absolute; right: 0.5rem; background: none; border: none; color: #64748b; font-weight: 700; cursor: pointer;"
+                    >&times;</button>
+                @endif
             </div>
+        </div>
             @if (in_array($statusFilter, ['pending', 'rejected'], true))
-                <div class="checkins-bulk-actions" aria-label="Bulk check-in actions">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;" aria-label="Bulk check-in actions">
                     <button type="button" wire:click="selectVisibleCheckIns" class="small-outline-button">Select this page</button>
                     <button type="button" wire:click="clearSelectedCheckIns" class="small-outline-button">Clear selection</button>
-                    <button x-on:click.prevent="$dispatch('open-action-confirm', { title: 'Confirm Deletion', message: 'Permanently delete the selected check-in requests? This cannot be undone.', type: 'danger', run: () => $wire.deleteSelectedCheckIns() })" type="button" @disabled(count($selectedCheckInIds) === 0) class="small-outline-button destructive-action disabled:cursor-not-allowed disabled:opacity-50">Delete selected ({{ count($selectedCheckInIds) }})</button>
+                    <button x-on:click.prevent="$dispatch('open-action-confirm', { title: 'Confirm Deletion', message: `Permanently delete the selected check-in requests? This cannot be undone.`, type: 'danger', run: () => $wire.deleteSelectedCheckIns() })" type="button" @disabled(count($selectedCheckInIds) === 0) class="small-outline-button destructive-action disabled:cursor-not-allowed disabled:opacity-50">Delete selected ({{ count($selectedCheckInIds) }})</button>
                 </div>
             @endif
         </div>
@@ -99,131 +95,15 @@
 
         <section class="directory-panel">
             <div class="panel-heading"><div><strong>{{ match ($statusFilter) { 'queue' => 'Live queue', 'scheduled' => 'Scheduled appointments', 'cancelled' => 'Cancelled appointments', default => 'Check-in submissions' } }}</strong><small>{{ $statusFilter === 'scheduled' ? 'Appointments stay scheduled until the patient arrives. Register arrival only after the patient checks in at the clinic.' : ($statusFilter === 'cancelled' ? 'Cancelled appointments remain visible for staff reference.' : 'Review submitted information against the patient’s record before registering in queue.') }}</small></div><span class="record-count">{{ $checkIns->total() }} requests</span></div>
-            <style>
-        .checkins-filter-bar {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 0.9rem;
-            padding: 0.95rem 1.25rem;
-            margin-bottom: 1.25rem;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.85rem 1.25rem;
-        }
-        .checkins-filter-controls {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.75rem 1.15rem;
-            flex: 1 1 420px;
-            min-width: 0;
-        }
-        .checkins-filter-group {
-            display: flex;
-            align-items: center;
-            gap: 0.55rem;
-            flex: 1 1 210px;
-            min-width: 0;
-        }
-        .checkins-search-group {
-            flex: 2 1 260px;
-        }
-        .checkins-filter-label {
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: #1e3a5f;
-            white-space: nowrap;
-            flex-shrink: 0;
-        }
-        .checkins-filter-input {
-            width: 100%;
-            min-width: 0 !important;
-            background: #f8fafc;
-        }
-        .checkins-search-box {
-            position: relative;
-            display: flex;
-            align-items: center;
-            width: 100%;
-            min-width: 0;
-        }
-        .checkins-bulk-actions {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.5rem;
-        }
-        .checkins-top-scroll {
-            overflow-x: auto;
-            overflow-y: hidden;
-            width: 100%;
-            margin-bottom: 4px;
-        }
-        .checkins-table-wrap .table-scroll {
-            overflow-x: auto;
-            border-radius: 0.75rem;
-            border: 1px solid #e2e8f0;
-            background: #ffffff;
-        }
-        .checkins-table-wrap .health-table {
-            min-width: 960px;
-            width: 100%;
-            border-collapse: collapse;
-        }
-        .checkins-table-wrap .health-table thead th {
-            position: sticky;
-            top: 0;
-            z-index: 10;
-            background: #f8fafc;
-            border-bottom: 1px solid #cbd5e1;
-            padding: 0.8rem 0.9rem;
-            font-size: 0.7rem;
-            letter-spacing: 0.05em;
-            color: #475569;
-            white-space: nowrap;
-        }
-        .checkins-table-wrap .health-table tbody td {
-            padding: 0.9rem;
-            vertical-align: top;
-            border-bottom: 1px solid #f1f5f9;
-        }
-        .checkins-table-wrap .health-table tbody tr {
-            transition: background-color 0.15s ease;
-        }
-        .checkins-table-wrap .health-table tbody tr:hover {
-            background-color: #f1f5f9;
-        }
-        @media (max-width: 640px) {
-            .checkins-filter-bar {
-                padding: 0.85rem;
-            }
-            .checkins-filter-group {
-                flex: 1 1 100%;
-            }
-            .checkins-bulk-actions {
-                width: 100%;
-            }
-            .checkins-bulk-actions button {
-                flex: 1 1 auto;
-                justify-content: center;
-            }
-        }
-    </styl
-    <div x-data="{
-        syncFromTop() { $refs.mainScroll.scrollLeft = $refs.topScroll.scrollLeft; },
-        syncFromMain() { $refs.topScroll.scrollLeft = $refs.mainScroll.scrollLeft; },
-        updateWidth() {
-            if ($refs.mainScroll && $refs.topInner) {
-                $refs.topInner.style.width = $refs.mainScroll.scrollWidth + 'px';
-            }
-        }
-    }" x-init="$nextTick(() => { updateWidth(); new ResizeObserver(() => updateWidth()).observe($refs.mainScroll); })" class="checkins-table-wrap">
-        <div x-ref="topScroll" @scroll="syncFromTop()" class="checkins-top-scroll" aria-label="Top horizontal table scrollbar">
-            <div x-ref="topInner" style="height: 1px;"></div>
-        </div>
-        <div x-ref="mainScroll" @scroll="syncFromMain()" class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
+            <div x-data="{
+            syncTop() { $refs.mainTbl.scrollLeft = $refs.topTbl.scrollLeft; },
+            syncMain() { $refs.topTbl.scrollLeft = $refs.mainTbl.scrollLeft; },
+            fit() { if ($refs.mainTbl && $refs.topSpacer) { $refs.topSpacer.style.width = $refs.mainTbl.scrollWidth + 'px'; } }
+        }" x-init="$nextTick(() => { fit(); new ResizeObserver(() => fit()).observe($refs.mainTbl); })">
+            <div x-ref="topTbl" @scroll="syncTop()" style="overflow-x: scroll; overflow-y: hidden; width: 100%; height: 16px; margin-bottom: 4px;" aria-label="Top horizontal table scrollbar">
+                <div x-ref="topSpacer" style="height: 1px;"></div>
+            </div>
+            <div x-ref="mainTbl" @scroll="syncMain()" class="table-scroll" role="region" aria-label="Scrollable patient check-in table" tabindex="0">
                 <table class="health-table">
                     <thead><tr><th><span class="sr-only">SELECT</span></th><th>SUBMITTED</th><th>PATIENT</th><th>CONTACT</th><th>VISIT REASON</th><th>STATUS / QUEUE</th><th>WAIT ESTIMATE</th><th>ACTIONS</th></tr></thead>
                     <tbody>
@@ -395,7 +275,7 @@
                     </tbody>
                 </table>
             </div>
-    </div>
+        </div>
             @error('appointmentArrival')
                 <p class="clinical-notice" role="alert">{{ $message }}</p>
             @enderror
