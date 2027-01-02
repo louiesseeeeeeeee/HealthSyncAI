@@ -84,19 +84,7 @@
             </section>
 
             @if (session()->has('status'))
-        <div
-            wire:key="status-{{ md5((string) session('status') . microtime(true)) }}"
-            x-data="{ show: true }"
-            x-init="setTimeout(() => show = false, 4000)"
-            x-show="show"
-            x-transition.opacity.duration.300ms
-            role="status"
-            style="position: fixed; top: 1.25rem; right: 1.5rem; z-index: 9999; display: flex; align-items: center; gap: 0.75rem; max-width: 28rem; background: #f0f9ff; color: #0c2a47; border: 1px solid #7dd3fc; border-radius: 0.85rem; padding: 0.85rem 1.15rem; box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.06); font-size: 0.85rem; font-weight: 600;"
-        >
-            <span style="width: 8px; height: 8px; border-radius: 9999px; background: #0284c7; flex-shrink: 0;"></span>
-            <span style="flex: 1; line-height: 1.45;">{{ session('status') }}</span>
-            <button type="button" @click="show = false" aria-label="Dismiss notification" style="display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; background: transparent; border: none; border-radius: 0.4rem; color: #075985; font-size: 1.1rem; line-height: 1; cursor: pointer; flex-shrink: 0;">&times;</button>
-        </div>
+        
     @endif
 
             <section id="activity-history-section" style="scroll-margin-top: 1.5rem;" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
