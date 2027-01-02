@@ -21,9 +21,9 @@
         };
     }
 @endphp
-<link rel="icon" type="image/svg+xml" href="{{ asset('healthsyncai-favicon.svg?v=4') }}">
-<link rel="icon" type="image/png" href="{{ asset('images/healthsyncai-favicon.png?v=4') }}">
-<link rel="apple-touch-icon" href="{{ asset('images/healthsyncai-favicon.png?v=4') }}">
+<link rel="icon" type="image/svg+xml" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
+<link rel="icon" type="image/png" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
+<link rel="apple-touch-icon" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
         <title>{{ $pageLabel }} · HealthSyncAI</title>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
