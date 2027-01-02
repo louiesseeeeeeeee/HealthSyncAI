@@ -259,7 +259,7 @@
                                             aria-label="Student ID, row {{ $index + 2 }}"
                                             type="text"
                                             maxlength="50"
-                                            wire:model="previewRows.{{ $index }}.school_id"
+                                            wire:model.live.debounce.300ms=\"previewRows.{{ $index }}.school_id\"
                                             class="w-full rounded-lg border-slate-300 text-sm"
                                         >
                                     </td>
@@ -303,7 +303,7 @@
                                             aria-label="Program, row {{ $index + 2 }}"
                                             type="text"
                                             maxlength="150"
-                                            wire:model="previewRows.{{ $index }}.program"
+                                            wire:model.live.debounce.300ms=\"previewRows.{{ $index }}.program\"
                                             class="w-full rounded-lg border-slate-300 text-sm"
                                         >
                                     </td>
