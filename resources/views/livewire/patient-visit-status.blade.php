@@ -1,13 +1,18 @@
 <div wire:poll.5s class="mx-auto w-full max-w-xl">
     @if (! $verified)
-        <section class="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-8">
-            <span class="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-                Private Visit Verification
-            </span>
-            <h1 class="mt-3 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Verify your identity to view live queue</h1>
-            <p class="mt-1.5 text-sm text-slate-500">Enter the verification code sent to your registered email address.</p>
-            <div class="mt-6 border-t border-slate-100 pt-6">
-                @livewire('patient-identity-verification-challenge', ['subjectType' => 'check_in', 'subjectId' => $checkInId])
+        <section class="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+            <div class="h-1.5 w-full bg-gradient-to-r from-[#192f52] via-blue-600 to-emerald-500"></div>
+            <div class="p-6 sm:p-7 space-y-4">
+                <div>
+                    <span class="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                        Private Visit Verification
+                    </span>
+                    <h1 class="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Verify your identity to view live queue</h1>
+                    <p class="mt-1 text-sm text-slate-500">Request a one-time code to your registered email address to unlock your live queue status.</p>
+                </div>
+                <div class="border-t border-slate-100 pt-4 [&>div]:space-y-3 [&_p]:!mt-0">
+                    @livewire('patient-identity-verification-challenge', ['subjectType' => 'check_in', 'subjectId' => $checkInId])
+                </div>
             </div>
         </section>
     @else
