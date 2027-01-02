@@ -158,20 +158,8 @@
         .checkins-top-scroll {
             overflow-x: auto;
             overflow-y: hidden;
-            height: 14px;
-            margin-bottom: 8px;
-            border-radius: 9999px;
-            background: #e2e8f0;
-        }
-        .checkins-top-scroll::-webkit-scrollbar {
-            height: 10px;
-        }
-        .checkins-top-scroll::-webkit-scrollbar-thumb {
-            background: #64748b;
-            border-radius: 9999px;
-        }
-        .checkins-top-scroll::-webkit-scrollbar-thumb:hover {
-            background: #1e3a5f;
+            width: 100%;
+            margin-bottom: 4px;
         }
         .checkins-table-wrap .table-scroll {
             overflow-x: auto;
@@ -222,7 +210,7 @@
                 justify-content: center;
             }
         }
-    </style>e>
+    </styl
     <div x-data="{
         syncFromTop() { $refs.mainScroll.scrollLeft = $refs.topScroll.scrollLeft; },
         syncFromMain() { $refs.topScroll.scrollLeft = $refs.mainScroll.scrollLeft; },
