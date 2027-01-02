@@ -1,3 +1,15 @@
+<style>
+    .wcc-import-preview-table tbody tr {
+        transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .wcc-import-preview-table tbody tr:hover {
+        background-color: #dbeafe !important;
+        box-shadow: inset 4px 0 0 #1d4ed8;
+    }
+    .wcc-import-preview-table tbody tr:hover td {
+        background-color: transparent !important;
+    }
+</style>
 <div class="healthsync-dashboard student-identity-import-workspace">
     @include('livewire.partials.clinical-navigation', ['active' => 'identity-tracker'])
 
