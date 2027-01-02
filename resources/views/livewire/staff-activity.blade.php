@@ -20,13 +20,6 @@
                 <p class="mt-2 text-sm leading-6 text-slate-600">Navigation and button click history for {{ strtoupper(auth()->user()->campus ?: 'QC') }} campus staff and admins. Patient identifiers and clinical notes are excluded.</p>
             </header>
 
-    @include('livewire.partials.ai-category-overview', [
-                'title' => 'Staff & Admin Navigation & Click Audit Trail',
-                'summary' => 'Here is where Clinic Staff and Admins inspect timestamped sidebar navigation and button click activity across the workspace. Filter by date range or action type, and export a privacy-safe CSV log that excludes all patient identifiers and clinical notes.',
-                'details' => 'Audit scope: ' . $events->total()
-    . ' matching workspace actions recorded within the selected date window.',
-            ])
-
             <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.9rem; align-items: end;">
                     <label class="grid gap-1 text-sm font-medium text-slate-700">From
