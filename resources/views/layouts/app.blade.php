@@ -40,9 +40,9 @@
         };
     }
 @endphp
-<link rel="icon" type="image/svg+xml" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
-<link rel="icon" type="image/png" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
-<link rel="apple-touch-icon" href="{{ asset('images/healthsyncai-favicon.png?v=6') }}">
+<link rel="icon" type="image/svg+xml" href="{{ asset('images/healthsyncai-favicon.png?v=7') }}">
+<link rel="icon" type="image/png" href="{{ asset('images/healthsyncai-favicon.png?v=7') }}">
+<link rel="apple-touch-icon" href="{{ asset('images/healthsyncai-favicon.png?v=7') }}">
         <title>{{ $pageLabel }} · HealthSyncAI</title>
 
         <!-- Fonts -->
