@@ -300,13 +300,40 @@ class StudentIdentityImport extends Component
 
             $progRaw = trim((string) ($row['program'] ?? ''));
             if ($progRaw !== '') {
-                $progNorm = strtolower($progRaw);
-                $qcAllowed = ['nursing', 'bsn', 'medical technology', 'medical laboratory science', 'bsmt', 'bsmls', 'radiologic technology', 'bsrt', 'physical therapy', 'bspt', 'pharmacy', 'bsp', 'nutrition and dietetics', 'bsnd', 'psychology', 'bs psych', 'biology', 'bs bio'];
-                $antipoloAllowed = ['accountancy', 'bsa', 'business administration', 'bsba', 'information technology', 'bsit', 'entertainment and multimedia', 'bsemc', 'hospitality management', 'bshm', 'tourism management', 'bstm', 'nursing', 'bsn', 'criminology', 'bscrim', 'communication', 'ba comm', 'public administration', 'bpa', 'secondary education', 'elementary education', 'bsed', 'beed'];
+                $progNorm = strtolower(trim((string) preg_replace('/\s+/', ' ', $progRaw)));
+                $qcAllowed = [
+                    'bs nursing', 'bachelor of science in nursing', 'bsn',
+                    'bs medical technology', 'bachelor of science in medical technology', 'medical laboratory science', 'bachelor of science in medical laboratory science', 'bsmt', 'bsmls',
+                    'bs radiologic technology', 'bachelor of science in radiologic technology', 'bsrt',
+                    'bs physical therapy', 'bachelor of science in physical therapy', 'bspt',
+                    'bs pharmacy', 'bachelor of science in pharmacy', 'bspharm',
+                    'bs psychology', 'bachelor of science in psychology', 'bspsych',
+                    'bs nutrition and dietetics', 'bachelor of science in nutrition and dietetics', 'bsnd',
+                    'bs biology', 'bachelor of science in biology', 'bsbio',
+                    'bs business administration', 'bachelor of science in business administration', 'bsba-mm', 'bsba',
+                    'bs real estate management', 'bachelor of science in real estate management', 'bsrem',
+                    'bs information technology', 'bachelor of science in information technology', 'bsit',
+                    'bachelor of public administration', 'bpa',
+                    'bs tourism management', 'bachelor of science in tourism management', 'bstm',
+                    'bs hospitality management', 'bachelor of science in hospitality management', 'bshm',
+                ];
+                $antipoloAllowed = [
+                    'bs accountancy', 'bachelor of science in accountancy', 'bsa',
+                    'bs business administration', 'bachelor of science in business administration', 'bsba-mm', 'bsba',
+                    'bs real estate management', 'bachelor of science in real estate management', 'bsrem',
+                    'bs information technology', 'bachelor of science in information technology', 'bsit',
+                    'bs entertainment and multimedia computing', 'bachelor of science in entertainment and multimedia computing', 'bsemc',
+                    'ba communication', 'bachelor of arts in communication', 'bacomm',
+                    'bs criminology', 'bachelor of science in criminology', 'bscrim',
+                    'bs nursing', 'bachelor of science in nursing', 'bsn',
+                    'bs radiologic technology', 'bachelor of science in radiologic technology', 'bsrt',
+                    'bs tourism management', 'bachelor of science in tourism management', 'bstm',
+                    'bs hospitality management', 'bachelor of science in hospitality management', 'bshm',
+                ];
 
                 $matchesAllowed = function (array $list) use ($progNorm): bool {
-                    foreach ($list as $kw) {
-                        if (str_contains($progNorm, $kw)) {
+                    foreach ($list as $course) {
+                        if ($progNorm === $course || str_starts_with($progNorm, $course . ' ') || str_starts_with($progNorm, $course . ' (') || str_contains($progNorm, '(' . $course . ')')) {
                             return true;
                         }
                     }
