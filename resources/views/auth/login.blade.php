@@ -73,7 +73,7 @@
         <section class="relative hidden min-h-screen overflow-hidden bg-[#192f52] p-12 text-white lg:flex lg:flex-col lg:justify-between">
             <div class="absolute -right-28 -top-20 size-96 rounded-full bg-cyan-300/20 blur-3xl"></div>
             <div class="relative flex items-center gap-3">
-                <x-wcc-logo image-class="h-10 w-10" />
+                <x-wcc-logo image-class="h-7 w-7" />
                 <div>
                     <p class="text-xl font-bold tracking-tight">HealthSyncAI</p>
                     <p class="text-sm text-blue-100">Clinic workflow, in sync</p>
@@ -91,7 +91,7 @@
         <section style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2.5rem 1.5rem; background-color: #f8fafc;">
             <div style="width: 100%; max-width: 460px;">
                 <div class="mb-6 lg:hidden" style="display: flex; align-items: center; gap: 0.75rem;">
-                    <x-wcc-logo image-class="h-10 w-10" />
+                    <x-wcc-logo image-class="h-7 w-7" />
                     <div>
                         <p style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #192f52;">HealthSyncAI</p>
                         <p style="margin: 0; font-size: 0.78rem; color: #64748b;">Clinic workflow, in sync</p>
