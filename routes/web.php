@@ -671,7 +671,14 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
                 $targetOpenM = ((int) $targetOpenObj->format('H')) * 60 + ((int) $targetOpenObj->format('i'));
                 if ($reqDateChk === $targetDayChk->toDateString() && $pm >= $targetOpenM && $pm < ($targetOpenM + 60)) {
                     $origOpenLabel = $targetOpenObj->format('g:i A');
-                    $nextHourLabel = $targetOpenObj->copy()->addHour()->format('g:i A');
+                    $availOffSlots = app(\App\Services\AppointmentAvailability::class)->availableSlots($targetDayChk->toDateString(), null, null, null, $activeCampus ?? 'qc');
+                $firstAvailSlot = collect($availOffSlots)->first(fn ($s) => ($s['time'] ?? '') > $targetOpenObj->format('H:i'));
+                if (! $firstAvailSlot) {
+                    return response()->json([
+                        'reply' => "Because you are booking off-shift (current time: **{$nowOutChk->format('g:i A')}**), the first opening hour (**{$origOpenLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review and no later slots remain available on that date. Please pick another date.",
+                    ]);
+                }
+                $nextHourLabel = $firstAvailSlot['label'];
                     return response()->json([
                         'reply' => "Because you are booking off-shift (current time: **{$nowCutChk->format('g:i A')}**), the first opening hour (**{$origOpenLabel}**) on **{$targetDayChk->format('l, M j, Y')}** is reserved for clinic staff review and is unavailable—so bookings move starting to the next hour (**{$nextHourLabel}**).\n\nWhat is your preferred appointment time on **{$targetDayChk->format('l, M j, Y')}** (from **{$nextHourLabel}** onward)?",
                     ]);
@@ -700,16 +707,20 @@ Only include remaining slot counts per hour if the visitor explicitly asks how m
             if ($rday !== '') {
                 $nowMnlCheck = \Carbon\Carbon::now('Asia/Manila');
                 $todayNameMnl = strtolower($nowMnlCheck->format('l'));
-                if ($rday === $todayNameMnl && $pm <= (((int) $nowMnlCheck->format('H')) * 60 + ((int) $nowMnlCheck->format('i')))) {
+                $minLeadMnl = $nowMnlCheck->copy()->addHour();
+            $minLeadMins = ((int) $minLeadMnl->format('H')) * 60 + ((int) $minLeadMnl->format('i'));
+            if ($rday === $todayNameMnl && ($minLeadMnl->toDateString() !== $nowMnlCheck->toDateString() || $pm < $minLeadMins)) {
                     return response()->json([
-                        'reply' => "Today's shift has already passed (it's currently " . $nowMnlCheck->format('g:i A') . "). Please choose an upcoming date and time from the available schedule!",
+                        'reply' => 'Same-day bookings require at least 1 full hour for clinic staff review (current time: ' . $nowMnlCheck->format('g:i A') . '). ' . ((app(\App\Services\AppointmentAvailability::class)->availableSlots($nowMnlCheck->toDateString(), null, null, null, $activeCampus ?? 'qc')[0]['label'] ?? null) ? 'The next available slot today is ' . app(\App\Services\AppointmentAvailability::class)->availableSlots($nowMnlCheck->toDateString(), null, null, null, $activeCampus ?? 'qc')[0]['label'] . '.' : 'No available slots remain today—please choose another upcoming date.')
                     ]);
                 }
                 $nowMnlCheck = \Carbon\Carbon::now('Asia/Manila');
                 $todayNameMnl = strtolower($nowMnlCheck->format('l'));
-                if ($rday === $todayNameMnl && $pm <= (((int) $nowMnlCheck->format('H')) * 60 + ((int) $nowMnlCheck->format('i')))) {
+                $minLeadMnl = $nowMnlCheck->copy()->addHour();
+            $minLeadMins = ((int) $minLeadMnl->format('H')) * 60 + ((int) $minLeadMnl->format('i'));
+            if ($rday === $todayNameMnl && ($minLeadMnl->toDateString() !== $nowMnlCheck->toDateString() || $pm < $minLeadMins)) {
                     return response()->json([
-                        'reply' => "Today's shift has already passed (it's currently " . $nowMnlCheck->format('g:i A') . "). Please choose an upcoming date and time from the available schedule!",
+                        'reply' => 'Same-day bookings require at least 1 full hour for clinic staff review (current time: ' . $nowMnlCheck->format('g:i A') . '). ' . ((app(\App\Services\AppointmentAvailability::class)->availableSlots($nowMnlCheck->toDateString(), null, null, null, $activeCampus ?? 'qc')[0]['label'] ?? null) ? 'The next available slot today is ' . app(\App\Services\AppointmentAvailability::class)->availableSlots($nowMnlCheck->toDateString(), null, null, null, $activeCampus ?? 'qc')[0]['label'] . '.' : 'No available slots remain today—please choose another upcoming date.')
                     ]);
                 }
                 $schedLines = collect(explode("\n", $activeCampusContext))
