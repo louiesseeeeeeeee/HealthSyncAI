@@ -10,7 +10,7 @@
                     <h1 class="mt-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Verify your identity to view live queue</h1>
                     <p class="mt-1 text-sm text-slate-500">Request a one-time code to your registered email address to unlock your live queue status.</p>
                 </div>
-                <div class="border-t border-slate-100 pt-4 [&>div]:space-y-3 [&_p]:!mt-0">
+                <div class="border-t border-slate-100 pt-3 [&>div]:!mt-0 [&>div]:!pt-0 [&>div]:space-y-2.5 [&_p]:!mt-0 [&_form]:!mt-2">
                     @livewire('patient-identity-verification-challenge', ['subjectType' => 'check_in', 'subjectId' => $checkInId])
                 </div>
             </div>
