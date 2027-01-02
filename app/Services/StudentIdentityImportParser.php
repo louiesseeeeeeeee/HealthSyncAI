@@ -37,7 +37,8 @@ class StudentIdentityImportParser
         }
 
         $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent) ?? $rawContent;
-        $firstLine = strtok($rawContent, "\r\n") ?: '';
+        $rawContent = str_replace(["\r\n", "\r"], "\n", $rawContent);
+        $firstLine = strtok($rawContent, "\n") ?: '';
         $delimiter = ',';
         if (substr_count($firstLine, "\t") > substr_count($firstLine, ',')) {
             $delimiter = "\t";
@@ -45,7 +46,11 @@ class StudentIdentityImportParser
             $delimiter = ';';
         }
 
-        $file = fopen($path, 'rb');
+        $file = fopen('php://temp', 'r+b');
+        if ($file !== false) {
+            fwrite($file, $rawContent);
+            rewind($file);
+        }
         if ($file === false) {
             throw new RuntimeException('The uploaded file could not be read.');
         }
@@ -309,8 +314,8 @@ class StudentIdentityImportParser
                     $dob = date('Y-m-d', strtotime($cell));
                 } elseif ($yearLevel === '' && preg_match('/^(?:[1-6]\s*(?:st|nd|rd|th)?\s*(?:yr|year)?|grade\s*\d{1,2}|g\d{1,2})$/i', $cell)) {
                     $yearLevel = $cell;
-                } elseif ($program === '' && preg_match('/^(?:BS|BA|AB|BSED|BEED|STEM|ABM|HUMSS|GAS|TVL|ICT)[A-Z0-9\s-]{0,20}$/i', $cell)) {
-                    $program = strtoupper($cell);
+                } elseif ($program === '' && preg_match('/^(?:Bachelor\s+of\b|BS\b|BA\b|AB\b|BSED\b|BEED\b|STEM\b|ABM\b|HUMSS\b|GAS\b|TVL\b|ICT\b).{0,140}$/i', $cell)) {
+                    $program = trim($cell);
                 } else {
                     $nameCandidates[] = $cell;
                 }
