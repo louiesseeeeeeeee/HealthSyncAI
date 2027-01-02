@@ -300,13 +300,13 @@ class StudentIdentityImport extends Component
 
             $progRaw = trim((string) ($row['program'] ?? ''));
             if ($progRaw !== '') {
-                $progNorm = strtolower((string) preg_replace('/[^a-z0-9]+/', ' ', $progRaw));
+                $progNorm = strtolower($progRaw);
                 $qcAllowed = ['nursing', 'bsn', 'medical technology', 'medical laboratory science', 'bsmt', 'bsmls', 'radiologic technology', 'bsrt', 'physical therapy', 'bspt', 'pharmacy', 'bsp', 'nutrition and dietetics', 'bsnd', 'psychology', 'bs psych', 'biology', 'bs bio'];
                 $antipoloAllowed = ['accountancy', 'bsa', 'business administration', 'bsba', 'information technology', 'bsit', 'entertainment and multimedia', 'bsemc', 'hospitality management', 'bshm', 'tourism management', 'bstm', 'nursing', 'bsn', 'criminology', 'bscrim', 'communication', 'ba comm', 'public administration', 'bpa', 'secondary education', 'elementary education', 'bsed', 'beed'];
 
                 $matchesAllowed = function (array $list) use ($progNorm): bool {
                     foreach ($list as $kw) {
-                        if (str_contains(' ' . $progNorm . ' ', ' ' . $kw . ' ')) {
+                        if (str_contains($progNorm, $kw)) {
                             return true;
                         }
                     }
