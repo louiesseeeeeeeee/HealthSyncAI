@@ -306,7 +306,7 @@ class StudentIdentityImport extends Component
 
                 $matchesAllowed = function (array $list) use ($progNorm): bool {
                     foreach ($list as $kw) {
-                        if (preg_match('/\\b' . preg_quote($kw, '/') . '\\b/', $progNorm)) {
+                        if (str_contains(' ' . $progNorm . ' ', ' ' . $kw . ' ')) {
                             return true;
                         }
                     }
