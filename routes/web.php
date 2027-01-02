@@ -1,5 +1,7 @@
 <?php
 
+\Illuminate\Support\Facades\Route::get('/favicon.ico', fn () => response()->file(public_path('healthsyncai-favicon.svg'), ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'public, max-age=86400']));
+
 use App\Http\Controllers\PatientCheckInController;
 use App\Http\Controllers\PatientQrCodeController;
 use App\Http\Controllers\ProfilePhotoController;
