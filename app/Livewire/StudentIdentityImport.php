@@ -209,6 +209,7 @@ class StudentIdentityImport extends Component
 
     public function render(): View
     {
+        if ($this->previewRows !== []) { $this->previewRows = $this->classifyRows($this->previewRows); }
         return view('livewire.student-identity-import', [
             'yearLevels' => User::STUDENT_YEAR_LEVELS,
         ]);
@@ -279,13 +280,19 @@ class StudentIdentityImport extends Component
             $errors = array_values($validator->errors()->all());
             $schoolId = $row['school_id'];
             $campusMismatch = false;
-            $activeCampus = strtolower(trim((string) (auth()->user()?->campus ?: session('active_campus', 'qc'))));
+            $rawUserCampus = strtolower(trim((string) (auth()->user()?->campus ?? '')));
+            $rawSessCampus = strtolower(trim((string) session('active_campus', '')));
+            $activeCampus = in_array($rawUserCampus, ['qc', 'quezon_city', 'quezon city', 'ac', 'antipolo', 'antipolo_city', 'antipolo city'], true)
+                ? $rawUserCampus
+                : (in_array($rawSessCampus, ['qc', 'quezon_city', 'quezon city', 'ac', 'antipolo', 'antipolo_city', 'antipolo city'], true) ? $rawSessCampus : 'qc');
+            $isQcCampus = in_array($activeCampus, ['qc', 'quezon_city', 'quezon city'], true);
+            $isAntipoloCampus = in_array($activeCampus, ['ac', 'antipolo', 'antipolo_city', 'antipolo city'], true);
 
             if ($schoolId !== '') {
-                if (in_array($activeCampus, ['qc', 'quezon_city', 'quezon city'], true) && str_contains($schoolId, '-AC')) {
+                if ($isQcCampus && str_contains($schoolId, '-AC')) {
                     $campusMismatch = true;
                     $errors[] = 'This student ID belongs to Antipolo Campus (-AC), not Quezon City Campus.';
-                } elseif (in_array($activeCampus, ['ac', 'antipolo', 'antipolo_city', 'antipolo city'], true) && str_contains($schoolId, '-QC')) {
+                } elseif ($isAntipoloCampus && str_contains($schoolId, '-QC')) {
                     $campusMismatch = true;
                     $errors[] = 'This student ID belongs to Quezon City Campus (-QC), not Antipolo Campus.';
                 }
@@ -294,27 +301,24 @@ class StudentIdentityImport extends Component
             $progRaw = trim((string) ($row['program'] ?? ''));
             if ($progRaw !== '') {
                 $progNorm = strtolower((string) preg_replace('/[^a-z0-9]+/', ' ', $progRaw));
-                $qcOnlyKeys = ['radiologic technology', 'bsrt', 'entertainment and multimedia', 'bsemc', 'aviation', 'aeronautical', 'aircraft maintenance', 'avionics', 'flight operation'];
-                $antipoloOnlyKeys = ['biology', 'bs bio', 'pharmacy', 'bs pharm', 'physical therapy', 'bspt', 'nutrition and dietetics', 'bsnd', 'psychology', 'bs psych', 'accountancy', 'bsa', 'business administration', 'bsba', 'real estate', 'bsrem', 'information technology', 'bsit', 'hospitality management', 'bshm', 'tourism management', 'bstm', 'criminology', 'bscrim', 'communication', 'ba comm', 'public administration', 'bpa', 'secondary education', 'elementary education', 'education'];
-                $isQcCampus = in_array($activeCampus, ['qc', 'quezon_city', 'quezon city'], true);
-                $isAntipoloCampus = in_array($activeCampus, ['ac', 'antipolo', 'antipolo_city', 'antipolo city'], true);
+                $qcAllowed = ['nursing', 'bsn', 'medical technology', 'medical laboratory science', 'bsmt', 'bsmls', 'radiologic technology', 'bsrt', 'physical therapy', 'bspt', 'pharmacy', 'bsp', 'nutrition and dietetics', 'bsnd', 'psychology', 'bs psych', 'biology', 'bs bio'];
+                $antipoloAllowed = ['accountancy', 'bsa', 'business administration', 'bsba', 'information technology', 'bsit', 'entertainment and multimedia', 'bsemc', 'hospitality management', 'bshm', 'tourism management', 'bstm', 'nursing', 'bsn', 'criminology', 'bscrim', 'communication', 'ba comm', 'public administration', 'bpa', 'secondary education', 'elementary education', 'bsed', 'beed'];
 
-                if ($isQcCampus) {
-                    foreach ($antipoloOnlyKeys as $ak) {
-                        if (str_contains($progNorm, $ak)) {
-                            $campusMismatch = true;
-                            $errors[] = 'This course does not belong to WCC Quezon City Campus.';
-                            break;
+                $matchesAllowed = function (array $list) use ($progNorm): bool {
+                    foreach ($list as $kw) {
+                        if (preg_match('/\\b' . preg_quote($kw, '/') . '\\b/', $progNorm)) {
+                            return true;
                         }
                     }
-                } elseif ($isAntipoloCampus) {
-                    foreach ($qcOnlyKeys as $qk) {
-                        if (str_contains($progNorm, $qk)) {
-                            $campusMismatch = true;
-                            $errors[] = 'This course does not belong to WCC Antipolo Campus.';
-                            break;
-                        }
-                    }
+                    return false;
+                };
+
+                if ($isQcCampus && ! $matchesAllowed($qcAllowed)) {
+                    $campusMismatch = true;
+                    $errors[] = 'This course does not belong to WCC Quezon City Campus.';
+                } elseif ($isAntipoloCampus && ! $matchesAllowed($antipoloAllowed)) {
+                    $campusMismatch = true;
+                    $errors[] = 'This course does not belong to WCC Antipolo Campus.';
                 }
             }
 
